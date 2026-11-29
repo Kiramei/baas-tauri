@@ -3,6 +3,7 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
 import { DocumentLanguage } from "@/components/DocumentLanguage";
 import { LanguageMenu } from "@/components/LanguageMenu";
+import { GitHubRepositories } from "@/components/GitHubRepositories";
 import { LocalizedDocs } from "@/components/LocalizedDocs";
 import { SidebarFolder } from "@/components/SidebarFolder";
 import type { Locale } from "@/lib/locale";
@@ -19,8 +20,8 @@ function Document({ locale, slug }: { locale: Locale; slug: string[] }) {
   return (
     <DocsLayout
       tree={source.getPageTree(locale)}
-      githubUrl="https://github.com/Kiramei/baas-tauri"
       nav={{
+        children: <GitHubRepositories locale={locale} />,
         title: (
           <span className="baas-doc-nav-brand">
             <img src={`${basePath}/baas-icon.webp`} alt="" />

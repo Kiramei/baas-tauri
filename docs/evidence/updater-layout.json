@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-19T13:22:48.602Z",
+  "checkedAt": "2026-11-29T08:55:52.842Z",
   "cases": 8,
   "failures": 0,
   "testedSources": {
@@ -20,8 +20,8 @@
     "docs/content/docs/zh/reference/updater-internals.mdx": "1a71f29509fd236060e3df287e6bed6e77cca2bdfba3f1644fc668185d71f052",
     "docs/content/docs/en/reference/updater-internals.mdx": "0e7ef86ff3a9923cf97de1007f43120f35d2cba392d1b270885c69a87fe2c624"
   },
-  "searchIndexPath": "search-index/266dea57a22d36a2b8b1b5ae56bcc3d81714e1fbbf87812f42a8d2c8e1fa975f.json",
-  "searchIndexSha256": "f56cf2c30b8ce791bb44c2085bbb90b8f328583bfe40369db5663276290f397e",
+  "searchIndexPath": "search-index/e99fed7abba2962c864a623b1183e17a7dcdac25b987fea052e5e6ff3a0a870f.json",
+  "searchIndexSha256": "b3f66f0fb75022b9c8ff3a50488347811c7da428d03a7faf0032154906e81f0e",
   "results": [
     {
       "locale": "zh",

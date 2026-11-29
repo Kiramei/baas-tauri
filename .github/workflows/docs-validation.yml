@@ -101,6 +101,10 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
         run: node docs/scripts/check-deployment.mjs --channel chromium
+      - name: Check GitHub repository menu
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
+        run: node docs/scripts/check-github-repositories.mjs --channel chromium
       - name: Check native API examples and type popups
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
