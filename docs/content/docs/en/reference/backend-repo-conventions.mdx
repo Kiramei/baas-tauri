@@ -1,0 +1,49 @@
+---
+title: Backend Repository Conventions
+description: Why the BAAS backend repository omits a root .gitignore and how to configure local .git/info/exclude rules.
+---
+
+When contributing to the `blue_archive_auto_script` backend repository, follow this repository-level Git ignore convention alongside the entry points and test contracts in [Backend Development Guidelines](./backend-development).
+
+## No Root `.gitignore`
+
+- **Do not add or commit a root `.gitignore` file to the backend repository.**
+- Maintain personal ignore rules inside your clone's local `.git/info/exclude` file for virtual environments, IDE caches, runtime configs, and local logs.
+
+### Rationale
+
+- A tracked root `.gitignore` affects every contributor's workspace and can interfere with local packaging or inspection tools.
+- `.git/info/exclude` applies strictly to your local working copy, keeping `git status` clean without affecting other contributors.
+
+## Reference `.git/info/exclude` Allowlist
+
+If you prefer ignoring untracked runtime directories (such as `.venv/`, `config/`, and `log/`) by default while explicitly tracking repository source paths, you can adapt this local `.git/info/exclude` template:
+
+```gitignore
+/*
+
+!.editorconfig
+!.github
+!AGENTS.md
+!LICENSE
+!README.md
+!pyproject.toml
+!main.service.py
+!main.py
+!cli.example.py
+
+!core
+!deploy
+!develop_tools
+!device_operation
+!docs
+!module
+!service
+!src
+!tests
+
+*.pyc
+__pycache__/
+```
+
+> When using an allowlist-style `.git/info/exclude`, remember to add a matching `!<path>` entry whenever you introduce a new root-level file or directory so it is not hidden from `git status`.

@@ -1,0 +1,102 @@
+---
+title: Plugin System Specification (API v1)
+description: Backend plugin packaging, manifest schema, host automation capabilities, authenticated commands, lifecycle, and runtime limits.
+---
+
+The BAAS backend service owns plugin discovery, profile settings, and job execution. Desktop, Android, and WebUI clients share the same authenticated trigger commands and declarative interface. A plugin never supplies executable frontend JavaScript, HTML, Qt widgets, or CSS; the host renders names, schemas, and results using the application's own components and theme.
+
+For client command wiring and the built-in workspace UI, see [Plugin API](./plugin-api) and [Plugins and Tools](../features/plugins).
+
+> The mechanisms in [upstream PR #583](https://github.com/pur1fying/blue_archive_auto_script/pull/583) informed this design. Legacy Qt widgets and UI changes from [PR #2](https://github.com/sakurairsora/blue_archive_auto_script/pull/2) are not part of this implementation, and older tools are not silently imported as compatible v1 extensions.
+
+## Package and Compatibility
+
+A package contains `plugin.json` at its root and, for computation actions, ordinary Python source files:
+
+- **Bundled packages**: live under `service/plugins/bundled/<id>/`.
+- **User packages**: live under `plugins/<id>/`, outside tracked source code and outside other plugins' configuration namespaces. Clients upload a local ZIP over the authenticated channel; no `pip` commands, install hooks, or arbitrary download URLs are run.
+
+Version fields are independent:
+
+- `schema_version`: describes the manifest format.
+- `api_version`: describes the host contract.
+- `version`: describes the plugin's own release version.
+
+API v1 accepts integer `1` for `schema_version` and `api_version`; incompatible versions are reported in the catalog. A stable lowercase plugin ID may use namespaced dots, underscores, or hyphens, never path separators. Duplicate IDs cannot replace a bundled plugin or another installed plugin.
+
+Computation entry points use `module:function` syntax, such as `main:run`:
+
+```python
+def run(context, inputs):
+    # Both arguments are plain JSON values. No service objects or auth data.
+    prefix = context["settings"]["prefix"]
+    return {"text": prefix + inputs["text"]}
+```
+
+`context` provides `api_version`, `plugin_id`, `config_id`, and the validated settings snapshot. It never contains the login Key, session keys, core runtime, arbitrary configuration files, or device handles. Return JSON-compatible values only; invalid, non-finite, or oversized results fail the job. Standard output carries the worker protocol rather than UI output.
+
+## Manifest
+
+Required fields are `schema_version`, `api_version`, `id`, `version`, `name`, `description`, `permissions`, `settings_schema`, and `actions`. `name` and `description` may be strings or locale maps such as `{"en": "Notes", "zh": "笔记"}`. Clients prefer the active locale, then English, then the first available translation.
+
+Each action declares a stable `id`, localized `name`, optional `description`, `execution` kind, and `input_schema`, with an optional closed `output_schema` validated before publication:
+
+- **`compute`**: declares `entrypoint: "main:run"` and the `compute` permission; executes inside a separate, terminable Python worker process.
+- **`device_task`**: declares a host-supported `task_name` and the `device.tasks` permission; has no Python entry point and cannot invoke arbitrary core function names.
+
+Settings and action inputs use a deliberately restricted JSON Schema subset: object properties, `required`, `additionalProperties: false`, bounded arrays with an item schema, strings, booleans, numbers, integers, defaults, enums, numeric bounds, titles, and descriptions. Unsupported keywords or schema versions are rejected instead of silently ignored. The service validates every write and run; client-side validation only improves immediate feedback.
+
+An optional `contributions.home` array contains `{id, title, description?, action_id}` entries referencing declared actions. Hosts may display shortcuts for enabled plugins; opening a shortcut never executes the action automatically, and manifests cannot inject arbitrary UI or override application routes. New execution kinds, permissions, schema features, and contribution types require explicit host capability negotiation.
+
+## Bundled Automation Capability (`host.automation.v1`)
+
+Hosts advertising `host.automation.v1` accept `execution: "host_automation"` for a closed list of shipped tool/action pairs. These actions require `device.tasks` and declare neither an entry point nor a task name. External ZIP packages cannot request this execution mode, even by copying a bundled ID. The host dispatches its own adapter and never loads plugin Python into the device process.
+
+- **`baas.auto-push`**: provides independent Normal/Hard mission lists, story episodes, activity actions, and formation attributes. `current_stage` and `current_story` recognize supported screens and stop on unknown pages. Temporary task overrides are restored on success, failure, and cancellation while actual inventory updates remain persistent.
+- **`baas.hoard-ap`**: provides `plan` (pure forecast, optionally accepting `mailbox_snapshot`), `scan_mail` (read-only anonymous mailbox inventory without claiming rewards), and `start` (rescans the device and executes the plan). Both device actions share the profile's exclusive runtime ownership gate (`already-running` / `DEVICE_BUSY` on conflict) with a maximum seven-day deadline; backend restarts require replanning and restarting.
+  - Results separate `available_at_target` from projected remaining `summary`, and distinguish verified mail from manual estimates and forecasted deliveries. Pyroxene AP purchases remain manual: plans containing them report `executable: false` and `PREMIUM_PURCHASES_ARE_MANUAL`, and `start` rejects them before claiming any source.
+  - Verified mailbox/source adapters currently target the CN landscape layout normalized to `1280×720`; unsupported servers or uncertain recognition stop execution. Letters are indivisible: the executor clears whole-parcel headroom, rescans and relocates the letter, clicks its individual claim button, and verifies both exact AP gain and complete mailbox multiset removal without using collect-all or reusing stale locators.
+  - Expiry is recorded as conservative bounds (`expires_at` / `expires_before` and `expiry_precision`) rather than a newly granted lifetime; independent scans and backend restarts do not share a persistent deadline cache.
+  - Closed `scan_mail` output returns `complete`, `observed_at`, `mailbox_count`, `parcels`, `total_ap`, `fingerprint`, and `character_ap`. Compact 32-character digest locators keep 200 letters within the 64 KiB result cap while excluding mail titles, senders, raw OCR text, and screenshots from DTOs and logs.
+  - String schemas may declare `format: "date-time"` as a UI hint. Clients edit local date/time and submit an explicit ISO 8601 instant with time zone, while `baas.hoard-ap` computes game-day resets from `server_utc_offset_minutes` and `reset_hour`.
+
+## Authenticated Commands
+
+All commands use the existing `CommandMessage` envelope on the authenticated trigger channel. Successful replies return `status: "ok"` with `data`; failures return `status: "error"`, a stable `code`, and a human-readable `error`. There is no unauthenticated plugin HTTP endpoint.
+
+| Command | Scope and payload | Result |
+| --- | --- | --- |
+| `get_plugin_catalog` | Optional `config_id` | `{api_version: 1, capabilities, plugins, errors}` |
+| `get_plugin_settings` | `config_id`, `{plugin_id}` | `{plugin_id, config_id, revision, values}` |
+| `update_plugin_settings` | `config_id`, `{plugin_id, revision, values}` | Updated settings and `revision` |
+| `set_plugin_enabled` | `config_id`, `{plugin_id, enabled, trust_code?}` | Plugin descriptor |
+| `run_plugin_action` | `config_id`, `{plugin_id, action_id, input, request_id}` | Job snapshot |
+| `get_plugin_job` | `config_id`, `{job_id}` | Job snapshot |
+| `cancel_plugin_job` | `config_id`, `{job_id}` | Job snapshot |
+| `install_plugin` | Binary ZIP upload with `{binary: true, filename?}` | Installed descriptor |
+| `uninstall_plugin` | `{plugin_id}` | Removal result |
+
+Descriptors include the manifest alongside `source`, `enabled`, `trusted`, `state`, and an optional structured error. Catalog reads work without selecting a profile (still requiring authentication), whereas profile-scoped operations require an existing configuration ID. Older services return an unsupported-command error so clients can prompt for an upgrade.
+
+## Settings, Trust Boundary, and Limits
+
+- **Isolated settings storage**: settings live in each profile's separate `plugins.json` file rather than `ConfigSet` attributes, global defaults, `setup.toml`, or `service_auth.json`. Atomic writes and monotonically increasing `revision` numbers prevent silent overwrites (`REVISION_CONFLICT` requires reloading and reapplying edits). Invalid JSON is preserved and reported rather than overwritten. Profile copy/export/import keeps plugin settings while clearing external code trust and enablement on import.
+- **Not a security sandbox**: catalog discovery parses bounded JSON only, and disabled external plugins are not imported. Newly installed external packages start disabled; enabling external Python requires an explicit `trust_code: true` decision tied to the installed package. Python plugins are trusted backend code and **not a security sandbox**; child processes provide cancellation and failure isolation, not OS filesystem or network confinement.
+- **Jobs and resource caps**: jobs transition through `queued`, `running`, `succeeded`, `failed`, and `cancelled`, with `request_id` retry deduplication and profile-scoped polling/cancellation. Running jobs block uninstall and unsafe enable/disable changes; bundled plugins cannot be removed; v1 does not auto-update plugins or install dependencies.
+  - Upload limits: **10 MiB** ZIP, **32 MiB** unpacked, **256** package entries, **16** directory levels, **100** discovered packages.
+  - Execution limits: **2** concurrent workers, **8** active jobs, **128** retained job records, **64 KiB** result size.
+  - Timeouts: **30 s** default for compute actions (`0.1`–`120` s configurable); **30 min** default for device tasks (1 hour maximum).
+  - Process management: owned process groups on Linux/macOS; Windows Job Objects assigned before executable input is sent.
+- **Android compute processes**: Android's embedded Chaquopy runtime uses two private native service processes instead of spawning `sys.executable` or forking the JVM, speaking the same standard-library worker protocol over bounded private files. Native leases bind cancellation to a slot, random token, and process identity; older Android builds report `ANDROID_WORKER_UNAVAILABLE` until updated.
+
+## Included Plugins
+
+Five bundled tools ship using the host's native theme and components:
+
+- `baas.hoard-ap`: AP hoarding forecasts, mailbox scanning, and verified execution.
+- `baas.auto-push`: supported Normal/Hard/story/activity stage progression.
+- `baas.equipment-planner`: equipment planning, estimates, eleph calculations, and catalog lookup.
+- `baas.inventory-calculator`: inventory and farming calculations.
+- `baas.home-editor`: per-profile home card visibility and ordering (no executable actions).
+
+Device automation starts only when explicitly triggered by the user; opening shortcuts or editing settings never starts device actions.

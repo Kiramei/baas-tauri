@@ -1,0 +1,49 @@
+---
+title: 后端仓库开发约定
+description: BAAS 后端仓库不提交根目录 .gitignore 的约定及本地 .git/info/exclude 配置参考。
+---
+
+参与 `blue_archive_auto_script` 后端代码开发时，除[后端开发规范](./backend-development)中的入口与测试契约外，还需遵守仓库的本地忽略文件约定。
+
+## 不在根目录提交 `.gitignore`
+
+- **不在后端项目根目录新增或提交 `.gitignore` 文件。**
+- 每位开发者应在本地 `.git/info/exclude` 中维护自己的忽略规则，用于屏蔽个人 IDE、虚拟环境、临时日志与本地调试产物。
+
+### 原因
+
+- 根目录 `.gitignore` 属于仓库追踪文件，频繁增改容易影响其他开发者或打包脚本的文件可见性。
+- `.git/info/exclude` 仅对当前克隆副本生效，既能保持 `git status` 干净，又能让每位开发者的本地环境互不干扰。
+
+## `.git/info/exclude` 白名单参考
+
+如果你希望默认忽略根目录下的本地运行文件（如 `.venv/`、`config/`、`log/`、编辑器缓存等），只显式追踪仓库核心目录与文件，可在本地 `.git/info/exclude` 中参考如下白名单模板：
+
+```gitignore
+/*
+
+!.editorconfig
+!.github
+!AGENTS.md
+!LICENSE
+!README.md
+!pyproject.toml
+!main.service.py
+!main.py
+!cli.example.py
+
+!core
+!deploy
+!develop_tools
+!device_operation
+!docs
+!module
+!service
+!src
+!tests
+
+*.pyc
+__pycache__/
+```
+
+> 使用白名单规则前，若新增了根目录脚本或配置文件，记得在 `.git/info/exclude` 中补上对应的 `!<path>`，避免提交时漏掉新文件。
