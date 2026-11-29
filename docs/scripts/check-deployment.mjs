@@ -55,6 +55,8 @@ const sourceFiles = [
   "docs/scripts/read-search-artifact.mjs",
   "docs/components/LocaleEntry.tsx",
   "docs/components/LanguageMenu.tsx",
+  "docs/components/GitHubRepositories.tsx",
+  "docs/components/GitHubRepositories.css",
   "docs/lib/locale.ts",
   "docs/components/DocumentationLink.tsx",
   "docs/mdx-components.tsx",
