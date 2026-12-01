@@ -1122,6 +1122,17 @@
     "formationMethod": "Choix d'équipe",
     "maxRefreshCount": "Limite d'actualisation",
     "maxUnavailableStudentCount": "Élèves indisponibles max.",
+    "seasonActive": "En cours",
+    "seasonEnds": "Fin de la saison",
+    "seasonExpired": "Saison précédente terminée (mise à jour en attente)",
+    "seasonHighestStage": "Palier le plus élevé terminé",
+    "seasonNextOpens": "Prochaine ouverture prévue",
+    "seasonOffSeason": "Intersaison",
+    "seasonPreviousHighestStage": "Meilleur palier de la saison précédente",
+    "seasonStatus": "État de la saison",
+    "seasonUnrecorded": "Non enregistré",
+    "seasonWaiting": "La date d’ouverture de la prochaine saison reste à détecter.",
+    "seasonWindow": "Période de la saison",
     "useCurrentFormation": "Utiliser la formation actuelle"
   },
   "friend": {

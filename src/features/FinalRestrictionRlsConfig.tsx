@@ -1,12 +1,17 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ConfigurationGroup,
   ConfigurationInput,
+  ConfigurationRow,
   ConfigurationSelect,
 } from "@/components/configuration/ConfigurationControls";
 import { useAppTranslation } from "@/shared/useAppTranslation";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
+import {
+  FINAL_RESTRICTION_MAX_STAGE,
+  getFinalRestrictionSeason,
+} from "@/features/finalRestrictionSeason";
 import {
   isCopyClearUnit,
   normalizeFinalRestrictionConfig,
@@ -23,8 +28,24 @@ interface Draft {
   maxRefreshCount: string;
 }
 const FinalRestrictionRlsConfig: React.FC<FinalRestrictionRlsConfigProps> = ({ profileId }) => {
-  const { t } = useAppTranslation();
+  const { t, language } = useAppTranslation();
   const settings = useWebSocketStore((state) => state.configStore[profileId]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const season = getFinalRestrictionSeason(settings?.final_restriction_rls, now);
+  const phaseLabels = {
+    unrecorded: t("finalRestrictionRls.seasonUnrecorded"),
+    active: t("finalRestrictionRls.seasonActive"),
+    expired: t("finalRestrictionRls.seasonExpired"),
+    offSeason: t("finalRestrictionRls.seasonOffSeason"),
+  };
+  const dates = useMemo(
+    () => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }),
+    [language]
+  );
   const initial = useMemo<Draft>(() => {
     const current = normalizeFinalRestrictionConfig(settings);
     return {
@@ -58,6 +79,52 @@ const FinalRestrictionRlsConfig: React.FC<FinalRestrictionRlsConfigProps> = ({ p
   const copyClearEnabled = isCopyClearUnit(draft.formationMethod);
   return (
     <ConfigurationGroup title={t("finalRestrictionRls")}>
+      <ConfigurationRow
+        label={t("finalRestrictionRls.seasonStatus")}
+        description={
+          season.phase === "offSeason" && season.nextOpensAt === undefined
+            ? t("finalRestrictionRls.seasonWaiting")
+            : undefined
+        }
+      >
+        <span className="block text-right text-sm">{phaseLabels[season.phase]}</span>
+      </ConfigurationRow>
+      {season.phase !== "unrecorded" && (
+        <ConfigurationRow
+          label={
+            season.phase === "active"
+              ? t("finalRestrictionRls.seasonHighestStage")
+              : t("finalRestrictionRls.seasonPreviousHighestStage")
+          }
+        >
+          <span className="text-sm font-medium tabular-nums">
+            {season.highestStage === undefined
+              ? "—"
+              : `${season.highestStage} / ${FINAL_RESTRICTION_MAX_STAGE}`}
+          </span>
+        </ConfigurationRow>
+      )}
+      {season.endsAt !== undefined && (
+        <ConfigurationRow
+          label={
+            season.startsAt === undefined
+              ? t("finalRestrictionRls.seasonEnds")
+              : t("finalRestrictionRls.seasonWindow")
+          }
+        >
+          <span className="block text-right text-sm tabular-nums">
+            {season.startsAt !== undefined && <>{dates.format(season.startsAt)} – </>}
+            {dates.format(season.endsAt)}
+          </span>
+        </ConfigurationRow>
+      )}
+      {season.nextOpensAt !== undefined && (
+        <ConfigurationRow label={t("finalRestrictionRls.seasonNextOpens")}>
+          <span className="block text-right text-sm tabular-nums">
+            {dates.format(season.nextOpensAt)}
+          </span>
+        </ConfigurationRow>
+      )}
       <ConfigurationSelect
         label={t("finalRestrictionRls.formationMethod")}
         description={t("configurationHelp.finalMethod")}

@@ -93,6 +93,7 @@ export interface DynamicConfig {
   TacticalChallengeShopList: number[];
   CommonShopRefreshTime: string;
   CommonShopList: number[];
+  final_restriction_rls?: FinalRestrictionRlsStatus;
   final_restriction_rls_employ_formation_method: "default" | "copy_clear_unit";
   final_restriction_rls_employ_formation_copy_clear_unit_max_unavailable_student_count: number;
   final_restriction_rls_employ_formation_copy_clear_unit_max_refresh_count: number;
@@ -112,6 +113,14 @@ export interface DynamicConfig {
   _pass: Pass;
   assetsVisibility: boolean;
   hotkey_run: string;
+}
+
+export interface FinalRestrictionRlsStatus {
+  open?: "" | "Open" | "Close";
+  start_time?: number;
+  end_time?: number;
+  passed_stage?: number;
+  next_open_time?: number;
 }
 
 export interface Pass {

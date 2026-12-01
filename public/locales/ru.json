@@ -1122,6 +1122,17 @@
     "formationMethod": "Выбор команды",
     "maxRefreshCount": "Лимит обновления команд",
     "maxUnavailableStudentCount": "Лимит недоступных учениц",
+    "seasonActive": "В процессе",
+    "seasonEnds": "Окончание сезона",
+    "seasonExpired": "Предыдущий сезон завершён (ожидается обновление)",
+    "seasonHighestStage": "Наивысший пройденный этап",
+    "seasonNextOpens": "Ожидаемое начало следующего сезона",
+    "seasonOffSeason": "Межсезонье",
+    "seasonPreviousHighestStage": "Наивысший этап прошлого сезона",
+    "seasonStatus": "Статус сезона",
+    "seasonUnrecorded": "Нет данных",
+    "seasonWaiting": "Ожидается определение даты начала следующего сезона.",
+    "seasonWindow": "Период сезона",
     "useCurrentFormation": "Использовать текущую команду"
   },
   "friend": {
