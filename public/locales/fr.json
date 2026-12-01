@@ -62,6 +62,7 @@
   "log": {
     "$self": "Journaux",
     "copied": "Journaux copiés dans le presse-papiers",
+    "copy": "Copier les journaux",
     "empty": {
       "description": "Lancez une tâche pour voir sa progression ici.",
       "title": "Aucune activité pour le moment"
