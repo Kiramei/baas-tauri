@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-28T13:23:24.251688Z",
+  "checkedAt": "2026-12-01T06:26:48.495Z",
   "method": "Incremental Tesseract 5.5.0 OCR using Simplified Chinese tessdata_fast and visual review of each screenshot. Pattern checks cover local paths, identifiers, email addresses and credentials; OCR text is not published.",
   "modelSha256": "a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730",
   "limits": "OCR and visual review can miss private or illegible content. This review covers only these three static screenshots.",
@@ -13,17 +13,17 @@
     },
     {
       "file": "media/desktop/zh/macos-gatekeeper-open-anyway.webp",
-      "sha256": "d3e51b485e062cd3c7b0ea2e67f5fdd71c94ff46308bb759757ac71e29c7ca71",
+      "sha256": "d2de27c68b2ff9dd474118b90a012ab53df3e5226f4649a87030a83e9d9efa4b",
       "frames": 1,
       "unresolvedPatternFindings": 0,
-      "visualReview": "No personal identifiers, private paths, host names, or credentials observed."
+      "visualReview": "No personal identifiers, private paths, host names, or credentials observed; red highlight box added around the Open Anyway button."
     },
     {
       "file": "media/desktop/zh/macos-gatekeeper-privacy-security.webp",
-      "sha256": "5c8cabb2533da09f31bb9c1256d4a2416e5d8f4f352b2d9095ac7735710e5090",
+      "sha256": "80846d28aac19e2dcbfc8a50e22c25cad2710c396af947985e377eea6a64fdfa",
       "frames": 1,
       "unresolvedPatternFindings": 0,
-      "visualReview": "No personal identifiers, private paths, host names, or credentials observed."
+      "visualReview": "No personal identifiers, private paths, host names, or credentials observed; red highlight box added around the Open Anyway button."
     }
   ]
 }
