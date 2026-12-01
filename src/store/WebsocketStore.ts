@@ -41,6 +41,7 @@ import {
   publishScriptStatus,
   publishRejectedStopOutcome,
   statusTimestamp,
+  trackSchedulerStart,
 } from "@/shared/ScriptStatusEvents";
 
 import { resolveBackendAddress } from "@/shared/BackendAddress";
@@ -1877,8 +1878,12 @@ export const useWebSocketStore = create<WebSocketState>()(
       return cancel;
     },
 
-    trigger: (payload, callback) => {
+    trigger: (payload, callback, options) => {
       const timestamp = commandTimestamp(payload.timestamp, get());
+      const cancelRestore =
+        payload.command === "start_scheduler" && payload.config_id
+          ? trackSchedulerStart(payload.config_id, options?.restoringIdleScheduler === true)
+          : undefined;
       const stopConfigId = payload.command === "stop_scheduler" ? payload.config_id : undefined;
       const stoppedEntries = new Set<string>();
       if (stopConfigId || payload.command === "stop_all_tasks") {
@@ -1938,6 +1943,7 @@ export const useWebSocketStore = create<WebSocketState>()(
         // then so that it cannot accidentally resolve another command's wait.
         get().pendingCallbacks[timestamp] = (response) => {
           if (response?.status === "error") restoreUnsentStops();
+          if (response?.data?.status !== "started") cancelRestore?.();
           callback?.(response);
         };
       }
@@ -1948,6 +1954,7 @@ export const useWebSocketStore = create<WebSocketState>()(
       try {
         get().send("trigger", { type: "command", ...normalizedPayload });
       } catch (error) {
+        cancelRestore?.();
         restoreUnsentStops();
         delete get().pendingCallbacks[timestamp];
         throw error;

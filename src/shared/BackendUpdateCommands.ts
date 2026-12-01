@@ -30,7 +30,9 @@ export async function command(name: string, configId?: string): Promise<any> {
             reject(new Error("Backend command session changed"));
           else if (response.status === "error") reject(new Error(String(response.error ?? name)));
           else resolve(response.data);
-        }
+        },
+        // This updater only starts a scheduler to restore its saved running state.
+        { restoringIdleScheduler: name === "start_scheduler" }
       );
       callback = useWebSocketStore.getState().pendingCallbacks[allocated];
     } catch (error) {

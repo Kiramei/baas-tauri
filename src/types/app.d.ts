@@ -180,7 +180,11 @@ interface WebSocketState {
     onAcknowledged?: () => void
   ) => void | (() => void);
   patch: (path: string, value: any) => void;
-  trigger: (payload: CommandPayload, callback?: (e: any) => void) => number;
+  trigger: (
+    payload: CommandPayload,
+    callback?: (e: any) => void,
+    options?: { restoringIdleScheduler: boolean }
+  ) => number;
   triggerStream: (payload: CommandPayload, callback?: (e: any) => void) => number;
   triggerBinary: (
     payload: CommandPayload,

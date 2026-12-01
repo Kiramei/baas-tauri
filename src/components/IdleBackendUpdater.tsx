@@ -10,13 +10,13 @@ export { command } from "@/shared/BackendUpdateCommands";
 import {
   allProfilesIdle,
   captureUpdateResumeState,
+  IDLE_UPDATE_RESUME_KEY,
+  isUpdateResumeStateForRoot,
   performIdleUpdate,
   restoreUpdateResumeState,
   type IdleScriptStatus,
-  type UpdateResumeState,
 } from "@/shared/IdleUpdateState";
 
-const RESUME_KEY = "idleBackendUpdateResume";
 const ATTEMPT_KEY = "idleBackendUpdateAttempt";
 const RETRY_DELAY_MS = 5 * 60_000;
 let operationInProgress = false;
@@ -49,22 +49,17 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
       const ids = Object.keys(state.configStore);
       if (!ids.length || !ids.every((id) => state._receivedSnapshots[`config:${id}`])) return;
       const root = String(StorageUtil.get("base_dir") ?? "");
-      const saved = StorageUtil.get<UpdateResumeState>(RESUME_KEY);
+      const saved = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
       operationInProgress = true;
       try {
         // Finish an interrupted update's restoration even when the switch is now off.
         if (saved) {
-          if (
-            saved.schema !== 1 ||
-            saved.root !== root ||
-            !saved.running ||
-            Object.values(saved.running).some((running) => typeof running !== "boolean")
-          ) {
-            await StorageUtil.removeDurable(RESUME_KEY);
+          if (!isUpdateResumeStateForRoot(saved, root)) {
+            await StorageUtil.removeDurable(IDLE_UPDATE_RESUME_KEY);
             return;
           }
           await restoreUpdateResumeState(saved, ids, command);
-          await StorageUtil.removeDurable(RESUME_KEY);
+          await StorageUtil.removeDurable(IDLE_UPDATE_RESUME_KEY);
           idleSince.current = null;
           return;
         }
@@ -111,14 +106,14 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
         // Flush to disk before stopping scripts or entering the updater.
         await StorageUtil.setDurable(ATTEMPT_KEY, { version, time: Date.now() });
         await performIdleUpdate({
-          save: () => StorageUtil.setDurable(RESUME_KEY, snapshot),
+          save: () => StorageUtil.setDurable(IDLE_UPDATE_RESUME_KEY, snapshot),
           stop: () => command("stop_all_tasks"),
           update: async () => {
             reloadPending = true;
             reloadWithoutPrompt();
           },
           restore: () => restoreUpdateResumeState(snapshot, ids, command),
-          clear: () => StorageUtil.removeDurable(RESUME_KEY),
+          clear: () => StorageUtil.removeDurable(IDLE_UPDATE_RESUME_KEY),
         });
       } catch (error) {
         reloadPending = false;

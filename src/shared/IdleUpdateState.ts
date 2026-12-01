@@ -11,6 +11,26 @@ export type UpdateResumeState = {
   running: Record<string, boolean>;
 };
 
+export const IDLE_UPDATE_RESUME_KEY = "idleBackendUpdateResume";
+
+export function isUpdateResumeStateForRoot(
+  value: unknown,
+  root: string
+): value is UpdateResumeState {
+  if (!value || typeof value !== "object") return false;
+  const saved = value as Partial<UpdateResumeState>;
+  if (
+    saved.schema !== 1 ||
+    saved.root !== root ||
+    !saved.running ||
+    typeof saved.running !== "object" ||
+    Array.isArray(saved.running)
+  )
+    return false;
+  const states = Object.values(saved.running);
+  return states.length > 0 && states.every((running) => typeof running === "boolean");
+}
+
 // An absent/partial status is not evidence that a profile is idle.
 export function allProfilesIdle(ids: string[], statuses: Record<string, IdleScriptStatus>) {
   return (

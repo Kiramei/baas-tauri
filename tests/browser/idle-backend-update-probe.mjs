@@ -1,0 +1,261 @@
+// Run against a desktop Tauri-mode Vite server; the updater and script sessions are simulated.
+/* global window, document, sessionStorage, performance, URL, Event */
+import assert from "node:assert/strict";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL });
+const page = await browser.newPage();
+const errors = [];
+page.on("pageerror", (error) => errors.push(error.message));
+
+try {
+  // The probe deliberately reloads the real app. Ignore Vite file-change/optimization reloads.
+  await page.routeWebSocket(
+    (url) => url.searchParams.has("token"),
+    () => {}
+  );
+  await page.addInitScript(() => {
+    const callbacks = new Map();
+    const listeners = new Map();
+    let callbackId = 0;
+    const profileState = () => JSON.parse(sessionStorage.fixtureStore ?? "{}");
+    const hidden = () => sessionStorage.fixtureHidden === "true";
+    Object.defineProperty(document, "hasFocus", { value: () => !hidden() });
+    Object.defineProperty(document, "visibilityState", {
+      get: () => (hidden() ? "hidden" : "visible"),
+    });
+    Object.defineProperty(document, "hidden", { get: hidden });
+    if (hidden() && sessionStorage.fixtureUpdated) {
+      // Hidden WebView windows can suspend animation frames across a document reload.
+      const request = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      const queued = new Map();
+      let nextId = 0;
+      window.requestAnimationFrame = (callback) => {
+        queued.set(++nextId, callback);
+        return nextId;
+      };
+      window.cancelAnimationFrame = (id) => queued.delete(id);
+      window.foregroundFixture = () => {
+        delete sessionStorage.fixtureHidden;
+        window.requestAnimationFrame = request;
+        window.cancelAnimationFrame = cancel;
+        queued.forEach((callback) => request(callback));
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      };
+    }
+    window.backgroundFixture = () => {
+      sessionStorage.fixtureHidden = "true";
+      window.dispatchEvent(new Event("blur"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      const onBlur = callbacks.get(listeners.get("tauri://blur"));
+      onBlur?.({ event: "tauri://blur", payload: null });
+    };
+    window.record = (name) => {
+      const calls = JSON.parse(sessionStorage.fixtureCalls ?? "[]");
+      calls.push(name);
+      sessionStorage.fixtureCalls = JSON.stringify(calls);
+    };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+      transformCallback(fn) {
+        callbacks.set(++callbackId, fn);
+        return callbackId;
+      },
+      unregisterCallback() {},
+      async invoke(command, args) {
+        const saved = profileState();
+        switch (command) {
+          case "plugin:event|listen":
+            listeners.set(args.event, args.handler);
+            return args.handler;
+          case "plugin:store|load":
+            return 1;
+          case "plugin:store|entries":
+            return Object.entries({
+              uiSettings: {
+                lang: "en",
+                autoEnterAfterInstall: false,
+                idleAutoUpdate: true,
+                lowPerformanceMode: new URL(window.location.href).searchParams.has(
+                  "lowPerformance"
+                ),
+              },
+              ...saved,
+            });
+          case "plugin:store|set":
+            saved[args.key] = args.value;
+            sessionStorage.fixtureStore = JSON.stringify(saved);
+            return;
+          case "plugin:store|delete":
+            delete saved[args.key];
+            sessionStorage.fixtureStore = JSON.stringify(saved);
+            return;
+          case "plugin:window|is_focused":
+          case "plugin:window|is_visible":
+            return sessionStorage.fixtureHidden !== "true";
+          case "plugin:window|is_minimized":
+            return sessionStorage.fixtureHidden === "true";
+          case "plugin:app|version":
+            return "0.0.12.post1";
+          case "tauri_client_check_update":
+            return { updateAvailable: false, version: null };
+          case "updater_get_storage_state":
+            return { storePath: "/fixture/store.json", portable: false };
+          case "updater_get_startup_state":
+            return {
+              configPath: "/fixture/setup.toml",
+              config: { general: { transport: "shm" } },
+              defaultInstallPath: "/fixture",
+              installPath: "/fixture",
+              baasRootExistsNonEmpty: true,
+              portable: false,
+            };
+          case "updater_terminal_snapshot":
+            return {};
+          case "updater_start_workflow": {
+            window.record("workflow");
+            window.ready = true;
+            return;
+          }
+          case "splash_off":
+            window.record("splash_off");
+            return;
+          default:
+            return null;
+        }
+      },
+    };
+    window.connectFixtureBackend = () =>
+      callbacks.get(listeners.get("updater://backend-ready"))({
+        event: "updater://backend-ready",
+        payload: { baseBackendAddr: "127.0.0.1", baseBackendPort: 8192 },
+      });
+  });
+
+  async function finishWorkflow() {
+    await page.waitForFunction(() => window.ready === true, undefined, { polling: 100 });
+    await page.evaluate(async () => {
+      const module = performance
+        .getEntriesByType("resource")
+        .find((entry) => new URL(entry.name).pathname === "/src/store/WebsocketStore.ts");
+      const { useWebSocketStore: store } = await import(module.name);
+      store.setState({
+        startAuthFlow: async () => store.setState({ _auth_phase: "authenticated" }),
+        init: async () =>
+          store.setState({
+            _client_data_ready: true,
+            _all_data_initialized: true,
+            _initiating: false,
+            configStore: { a: {}, b: {} },
+            _receivedSnapshots: { "config:a": true, "config:b": true },
+            connections: { trigger: { readyState: 1 } },
+            versionStore: { local: sessionStorage.fixtureUpdated ? "new" : "old", remote: "new" },
+          }),
+        trigger(request, callback) {
+          if (request.command === "status") {
+            callback({
+              status: "ok",
+              data: {
+                a: { running: true, current_task: null, waiting_tasks: [], run_mode: "scheduler" },
+                b: { running: false, current_task: null, waiting_tasks: [] },
+              },
+            });
+          } else if (
+            ["stop_all_tasks", "start_scheduler", "stop_scheduler"].includes(request.command)
+          ) {
+            if (request.command === "stop_all_tasks") sessionStorage.fixtureUpdated = "true";
+            window.record(request.command + (request.config_id ? ":" + request.config_id : ""));
+            callback({ status: "ok", data: {} });
+          }
+          return request.timestamp;
+        },
+      });
+      window.connectFixtureBackend();
+    });
+  }
+
+  const origin = process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8191";
+  const homeButton = page.getByRole("button", { name: "Open Home", exact: true });
+  for (const backgroundBeforeReload of [true, false]) {
+    await page.goto(backgroundBeforeReload ? origin + "/?lowPerformance" : origin);
+    await finishWorkflow();
+    // Ordinary startup waits for the explicit entry action.
+    await homeButton.waitFor();
+    await homeButton.click();
+    await page.locator(".app-layout").waitFor();
+    if (backgroundBeforeReload) {
+      await page.evaluate(() => window.backgroundFixture());
+    }
+
+    await page.waitForFunction(
+      () =>
+        window.ready &&
+        performance.getEntriesByType("navigation")[0].type === "reload" &&
+        sessionStorage.fixtureUpdated,
+      undefined,
+      { polling: 100 }
+    );
+    await finishWorkflow();
+    if (!backgroundBeforeReload) {
+      // A completed automatic update in a focused window still offers manual entry.
+      await homeButton.waitFor();
+      await page.evaluate(() => window.backgroundFixture());
+    }
+
+    await page.waitForFunction(
+      () => {
+        const calls = JSON.parse(sessionStorage.fixtureCalls);
+        return (
+          calls.includes("stop_scheduler:b") &&
+          !JSON.parse(sessionStorage.fixtureStore).idleBackendUpdateResume
+        );
+      },
+      undefined,
+      { timeout: 10000, polling: 100 }
+    );
+    const calls = await page.evaluate(() => JSON.parse(sessionStorage.fixtureCalls));
+    assert.deepEqual(
+      calls.filter((c) => c.includes("scheduler") || c === "stop_all_tasks"),
+      ["stop_all_tasks", "start_scheduler:a", "stop_scheduler:b"]
+    );
+    if (backgroundBeforeReload) {
+      await page.waitForFunction(
+        () =>
+          document.hidden &&
+          document.documentElement.classList.contains("low-performance-mode") &&
+          document.querySelector(".app-layout") &&
+          !document.querySelector("[data-installer-phase]"),
+        undefined,
+        { polling: 100, timeout: 5000 }
+      );
+      await page.evaluate(() => window.foregroundFixture());
+      await page.locator("#baas-startup-shell").waitFor({ state: "detached", timeout: 3000 });
+    }
+    await homeButton.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS",
+      backgroundBeforeReload ? "background through reload" : "background after ready",
+      "restored both schedulers without clicking Open Home"
+    );
+    await page.evaluate(() => sessionStorage.clear());
+  }
+} catch (error) {
+  console.error("Fixture calls:", await page.evaluate(() => sessionStorage.fixtureCalls));
+  console.error(
+    "Installer phase:",
+    await page
+      .locator("[data-installer-phase]")
+      .getAttribute("data-installer-phase", { timeout: 1500 })
+      .catch(() => null)
+  );
+  console.error("Static shell count:", await page.locator("#baas-startup-shell").count());
+  console.error("Buttons:", await page.getByRole("button").allTextContents());
+  console.error("Page errors:", errors);
+  throw error;
+} finally {
+  await browser.close();
+}

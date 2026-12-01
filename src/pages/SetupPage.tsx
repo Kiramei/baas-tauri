@@ -8,6 +8,8 @@ import { useAppTranslation } from "@/shared/useAppTranslation";
 import { toast } from "sonner";
 
 import StorageUtil from "@/shared/StorageManager";
+import { IDLE_UPDATE_RESUME_KEY, isUpdateResumeStateForRoot } from "@/shared/IdleUpdateState";
+import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
 import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
 import { useGlobalLogStore } from "@/store/GlobalLogStore";
@@ -96,6 +98,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const [entering, setEntering] = useState(false);
   const enteringRef = useRef(false);
   const setupCompletedRef = useRef(false);
+  const resumingIdleUpdate = useRef(false);
   const abortingRef = useRef(false);
   const pendingWorkflowRef = useRef<{
     path: string;
@@ -136,7 +139,24 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const transport = config?.general?.transport ?? normalizeTransportMode(undefined);
 
   useEffect(() => {
-    if (canEnter && autoEnterAfterInstall) onEnter();
+    if (!canEnter) return;
+    if (autoEnterAfterInstall) {
+      onEnter();
+      return;
+    }
+    if (!resumingIdleUpdate.current) return;
+
+    // Returning to Home mounts the coordinator that restores the saved schedulers.
+    let active = true;
+    const continueInBackground = async () => {
+      if ((await isApplicationBackground()) && active && resumingIdleUpdate.current) onEnter();
+    };
+    void continueInBackground();
+    window.addEventListener("blur", continueInBackground);
+    return () => {
+      active = false;
+      window.removeEventListener("blur", continueInBackground);
+    };
   }, [autoEnterAfterInstall, canEnter, onEnter]);
 
   const showWorkflowFailure = useCallback((nextFailure: FailureInfo, preserveExisting = false) => {
@@ -321,6 +341,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const handleAbort = useCallback(async () => {
     if (abortingRef.current) return;
     abortingRef.current = true;
+    resumingIdleUpdate.current = false;
     pendingWorkflowRef.current = null;
     workflowStartedRef.current = false;
     setBackendReady(null);
@@ -497,6 +518,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           }
           await startInstall(path, startup.config, true);
         } else if (startup.baasRootExistsNonEmpty && root) {
+          resumingIdleUpdate.current = isUpdateResumeStateForRoot(
+            StorageUtil.get(IDLE_UPDATE_RESUME_KEY),
+            root
+          );
           await startInstall(root, startup.config);
         }
       } catch (error) {

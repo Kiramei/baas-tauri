@@ -109,7 +109,7 @@ export class ScriptNotificationTracker {
           tag: `script:${configId}:${kind}`,
         });
       };
-      if (started) emit("started");
+      if (started && !delivery.restoredSchedulers?.has(configId)) emit("started");
       if (next.stopRequested || started) continue;
       const stopped = !next.running;
       const previouslyFailed =
