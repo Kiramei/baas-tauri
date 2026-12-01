@@ -119,11 +119,23 @@ object DisplayInput {
         .setPackageName(ShellProcessIdentity.PACKAGE_NAME).build()
   }
 
-  private val manager by lazy {
-    Class.forName("android.hardware.input.InputManager").getMethod("getInstance").invoke(null)
-  }
-  private val inject by lazy {
-    manager.javaClass.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+  private val inject by lazy { resolveInjector() }
+
+  internal fun resolveInjector(loadClass: (String) -> Class<*> = { Class.forName(it) }): (InputEvent, Int) -> Boolean {
+    fun lookup(className: String): Pair<java.lang.reflect.Method, java.lang.reflect.Method> {
+      val type = loadClass(className)
+      return type.getMethod("getInstance") to
+        type.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    }
+
+    // Choose the API during lookup so a failed injection cannot replay an event.
+    val (getInstance, injectEvent) = try {
+      lookup("android.hardware.input.InputManagerGlobal")
+    } catch (_: ReflectiveOperationException) {
+      lookup("android.hardware.input.InputManager")
+    }
+    val manager = getInstance.invoke(null)
+    return { event, mode -> injectEvent.invoke(manager, event, mode) as Boolean }
   }
   private val setDisplay by lazy(::resolveSetDisplayMethod)
 
@@ -158,7 +170,7 @@ object DisplayInput {
       setDisplay.invoke(event, displayId)
       // A manual-to-automation handoff cannot start the next gesture until the
       // remembered manual CANCEL has completed. Other real-time events stay async.
-      return inject.invoke(manager, event, if (frame.maskedAction == MotionEvent.ACTION_CANCEL) 2 else 0) as Boolean
+      return inject(event, if (frame.maskedAction == MotionEvent.ACTION_CANCEL) 2 else 0)
     } finally { event.recycle() }
   }
 
@@ -187,7 +199,7 @@ object DisplayInput {
         "The privileged BAAS focus shield is not the verified top input window " +
           "(display=$displayId ${windowCheck.diagnostic})"
       }
-      val action: (InputEvent) -> Boolean = { event -> inject.invoke(manager, event, 2) as Boolean }
+      val action: (InputEvent) -> Boolean = { event -> inject(event, 2) }
       action
     }
     val downAt = SystemClock.uptimeMillis()
@@ -252,7 +264,7 @@ object DisplayInput {
     for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
       val event = android.view.KeyEvent(now, SystemClock.uptimeMillis(), action, keyCode, 0)
       setDisplay.invoke(event, displayId)
-      if (!(inject.invoke(manager, event, if (action == android.view.KeyEvent.ACTION_DOWN) 2 else 0) as Boolean)) return false
+      if (!inject(event, if (action == android.view.KeyEvent.ACTION_DOWN) 2 else 0)) return false
     }
     return true
   }
@@ -270,7 +282,7 @@ object DisplayInput {
         arrayOf(pointer), arrayOf(position), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
       try {
         setDisplay.invoke(event, displayId)
-        return inject.invoke(manager, event, mode) as Boolean
+        return inject(event, mode)
       } finally { event.recycle() }
     }
     if (!send(MotionEvent.ACTION_DOWN, x1.toFloat(), y1.toFloat(), 2)) return false
@@ -316,7 +328,7 @@ object DisplayInput {
         properties, coordinates, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
       try {
         setDisplay.invoke(event, displayId)
-        return inject.invoke(manager, event, mode) as Boolean
+        return inject(event, mode)
       } finally { event.recycle() }
     }
     if (!send(MotionEvent.ACTION_DOWN, start, 1, 2)) return false

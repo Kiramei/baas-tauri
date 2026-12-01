@@ -4,6 +4,10 @@
     "[版本历史](/docs/reference/release-history)",
     "[故障排查](/docs/reference/troubleshooting)",
     "[反馈问题与卸载](/docs/reference/report-uninstall)",
-    "[安装配置 setup.toml](/docs/reference/setup-toml)"
+    "[安装配置 setup.toml](/docs/reference/setup-toml)",
+    "[PC 端 USB 连接安卓真机](/docs/reference/usb-android-adb)",
+    "[Telegram 推送配置指南](/docs/reference/telegram-push-guide)",
+    "[官方 QQ 群与社区规范](/docs/reference/community)",
+    "[致谢名单](/docs/reference/credits)"
   ]
 }

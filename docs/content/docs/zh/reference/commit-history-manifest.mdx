@@ -1,0 +1,60 @@
+---
+title: 脚本更新历史清单
+description: 后端 get_commit_history 的渠道隔离缓存、离线清单 .baas-commit-history.json 格式与回退顺序。
+---
+
+客户端与 WebUI 通过已认证的 `/ws/trigger` 通道调用 `get_commit_history` 查询脚本提交记录，参数如下：
+
+- `channel`：`stable` 或 `dev`（默认跟随当前更新渠道配置）。
+- `limit`：`1`–`500`（默认 `100`）。
+- `refresh`：布尔值，是否跳过新鲜缓存主动拉取。
+
+该功能不暴露匿名 HTTP 接口，也不会修改更新渠道配置或 Mirror CDK。
+
+## 渠道隔离与元数据范围
+
+更新历史按更新渠道严格隔离，均查询 `master` 分支：
+
+- **稳定版（`stable`）**：`pur1fying/blue_archive_auto_script`
+- **开发版（`dev`）**：`Kiramei/baas-dev`
+
+服务优先使用有效期 10 分钟的元数据缓存，过期后查询 GitHub 提交列表 API。每条记录仅保留完整 commit Hash、作者名与提交信息首行；不请求单次提交的文件详情，也不保存邮件地址、提交正文、树对象或 diff。界面展示时可截取 Hash 前 6 位。
+
+## 缓存与离线回退顺序
+
+缓存保存于 `config/commit-history/{channel}.json`，上限 500 条、2 MiB，采用原子替换写入。网络请求失败时按以下优先级回退：
+
+1. 同渠道的本地元数据缓存（`config/commit-history/{channel}.json`）；
+2. 匹配上游来源且位于 `master` 的本地 Git 提交历史；
+3. 安装包根目录随包分发的 `.baas-commit-history.json`。
+
+响应中的 `source`、`stale`、`partial` 与 `issue` 字段用于描述实际来源与数据完整度；分页拉取部分失败时仍保留已成功获取的记录。缓存并非 Git 对象库，查询历史**不会**执行 `fetch`、`deepen`、`unshallow`、`checkout` 或任何安装更新操作。
+
+## 打包生成 `.baas-commit-history.json`
+
+仓库快照工作流在裁剪 `.git` 目录前运行以下脚本生成轻量清单：
+
+```sh
+python3 develop_tools/package_commit_history.py --repository pur1fying/blue_archive_auto_script
+```
+
+生成的 `.baas-commit-history.json` 结构如下（Schema v1）：
+
+```json
+{
+  "schema": 1,
+  "repository": "pur1fying/blue_archive_auto_script",
+  "reference": "master",
+  "entries": [
+    {
+      "hash": "0123456789abcdef0123456789abcdef01234567",
+      "author": "Example",
+      "message": "Example subject"
+    }
+  ]
+}
+```
+
+CI 浅克隆环境通过 GitHub 元数据 API 补齐提交记录，后续分页固定到当前打包提交，不下载历史 Git 对象。可选的 `GITHUB_TOKEN` 仅用于该 CI 请求，不会写入清单或日志；API 不可用时保留本地已有记录。
+
+Mirror 渠道缺少下载地址或 CDK 校验失败均不影响 GitHub、本地 Git 与缓存历史来源。若旧快照既无清单、又无本地 Git/缓存/网络，界面仅提示记录不可用，不会为此下载完整仓库，也不应将历史元数据视作安装包完整性证明。

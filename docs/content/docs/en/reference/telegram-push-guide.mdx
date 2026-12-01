@@ -1,0 +1,64 @@
+---
+title: Telegram Push Notification Guide
+description: Create a Telegram Bot, obtain a Chat ID, configure BAAS notifications, and run local test scripts and troubleshooting.
+---
+
+BAAS can send **error** and **task completion** notifications to a Telegram bot chat so you can monitor unattended runs from your phone. For every push field in the client UI, see [Maintenance · Push Notifications](../features/maintenance#push-notifications).
+
+## 1. Client Settings Entry
+
+In BAAS, open **Configuration → Maintenance → Push Notifications** and fill in the Telegram fields:
+
+| Field | Description |
+| --- | --- |
+| Telegram Bot Token | Token issued by BotFather (for example `123456:ABC-DEF...`); leave blank to disable |
+| Telegram Chat ID | Destination private chat or group ID (group IDs are usually negative), stored as a string |
+| Telegram proxy | Optional HTTP/HTTPS proxy (for example `http://127.0.0.1:7890`) when the backend cannot reach Telegram directly |
+| Telegram API address | Optional custom API base URL; leave blank to use `https://api.telegram.org` |
+
+- Telegram push activates only when **both Bot Token and Chat ID** are filled in. It works independently alongside ServerChan, Feishu, WeCom, and generic JSON webhooks.
+- Proxy requests are initiated by the **script backend**: in Docker, `127.0.0.1` refers to the container; on Android, it refers to the phone itself.
+
+## 2. Create a Bot Token
+
+1. Search for **@BotFather** in Telegram and start a chat.
+2. Send `/newbot` and follow the prompts to choose a display name and a username ending in `bot`.
+3. Copy the Bot Token returned by BotFather.
+
+## 3. Obtain Your Chat ID
+
+1. Send any message (such as `/start`) to your newly created bot. For group notifications, add the bot to the group and send a message there first.
+2. Open the following URL in your browser (replace `<YOUR_TOKEN>`):
+
+```text
+https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates
+```
+
+3. Locate `message.chat.id` in the JSON response; that numeric value is your Chat ID.
+
+> Bots cannot initiate private chats on their own. If `getUpdates` returns `[]`, send a message to the bot first and reload the URL.
+
+## 4. Local Verification Without Starting the Game
+
+From the BAAS backend repository root, use the project `.venv` Python to verify payload formatting offline or send a real test message:
+
+```bat
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py --offline
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py --token <TOKEN> --chat-id <CHAT_ID> --proxy http://127.0.0.1:7890
+```
+
+Credential precedence: CLI arguments > environment variables (`BAAS_TELEGRAM_BOT_TOKEN`, `BAAS_TELEGRAM_CHAT_ID`, `BAAS_TELEGRAM_PROXY`, `BAAS_TELEGRAM_API`) > `config/<region>/config.json`.
+
+Run offline unit tests (no network required):
+
+```bat
+.venv\Scripts\python.exe -m unittest develop_tools.test.test_telegram_push -v
+```
+
+## 5. Common Troubleshooting
+
+- **`push exception: ConnectionError`**: the backend cannot reach Telegram directly; configure a working proxy or custom API URL. Tokens and sensitive URLs are redacted from logs.
+- **`push failed: chat not found`**: Chat ID is incorrect, you have not messaged the bot yet, or the bot has not been added to the target group.
+- **`push failed: Unauthorized`**: the Bot Token is invalid or was revoked/reset via BotFather.
+- **Occasional timeouts over proxy**: requests default to a 30-second timeout and only log an error without blocking the task scheduler.

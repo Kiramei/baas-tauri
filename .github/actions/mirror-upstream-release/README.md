@@ -12,15 +12,15 @@
 2. 在源仓库配置变量 `UPSTREAM_MIRROR_APP_ID`，以及秘密 `UPSTREAM_MIRROR_APP_PRIVATE_KEY`。
 3. 工作流创建目标仓库的短期安装令牌，并通过 `target-token` 传入 action。
 
-**启用生产镜像前，还需由目标仓库所有者确认已有 Release 自动化会过滤 `tauri-` 标签。** 上游的 `mirrorchyan_release_note.yml` 监听 `release` 的 `edited`、`released` 事件，当前只限制仓库，未排除客户端标签。首次发布 prerelease 不会产生 `released`，但后续编辑镜像标题或正文会产生 `edited`，仍可能误触原 BAAS 的 MirrorChyan 发布说明。
+**启用生产镜像前，需由目标仓库所有者确认已移除或过滤旧版 Release 自动化。** 如果上游仍有监听 `release`（`published`、`released`、`edited`）的工作流且未排除 `tauri-` 标签，发布正式镜像或编辑标题/正文时可能误触原 BAAS 的发布说明或上传流程。
 
-建议在上游对应 job 使用以下条件，同时保留手动触发：
+如需保留上游其他 Release 工作流，建议在对应 job 使用以下条件（同时保留手动触发）：
 
 ```yaml
 if: ${{ github.repository == 'pur1fying/blue_archive_auto_script' && !startsWith(github.event.release.tag_name, 'tauri-') }}
 ```
 
-本次没有修改目标仓库的工作流。镜像脚本在标题、正文与发布状态一致时应跳过更新，减少重复事件；**prerelease 本身不能隔离所有上游 Release 事件**。
+本次没有修改目标仓库的工作流。镜像脚本在标题、正文、发布状态与 Latest 指向均已一致时会跳过写入，减少重复事件。
 
 备用方式是在源仓库配置秘密 `UPSTREAM_MIRROR_TOKEN`：由**目标仓库所有者**签发、只选择目标仓库、具有 **Contents: Read and write** 的 fine-grained PAT。[GitHub 当前列出的限制](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations)包括 outside/repository collaborator 场景；Kiramei 的协作者写权限不代表 Kiramei 自己签发的 fine-grained PAT 能选择 `pur1fying` 的仓库。
 
@@ -37,13 +37,13 @@ if: ${{ github.repository == 'pur1fying/blue_archive_auto_script' && !startsWith
 | `tag-name` | 必填 | 已发布的源稳定版标签。 |
 | `dry-run` | `false` | 只读取元数据并输出计划，不修改 Release、标签或附件。 |
 
-输出为 `target-tag`、`release-url` 和 `status`；`status` 为 `planned` 或 `synced`。
+输出为 `target-tag`、`release-url`、`status` 和 `make-latest`；`status` 为 `planned` 或 `synced`，`make-latest` 为 `true` 或 `false`。
 
 ## 标签与附件行为
 
 - 源 Release 必须已发布且为稳定版；draft 或 prerelease 不会镜像。源标签可带 `v` 前缀或稳定版 `.postN` 后缀，规范化后使用 `tauri-<canonicalVersion>`，例如 `0.0.10` 对应 `tauri-0.0.10`。
 - 目标标签首次创建时指向**目标仓库默认分支自己的提交**。已有标签不移动；没有归属镜像 Release 的同名孤立标签会拒绝复用，不会把客户端仓库的 Git 对象推入上游。
-- 目标 Release 的归属标记绑定源 Release。首次同步先创建 draft；需要修复的已有镜像也会暂转 draft，并在 draft 内更新标题与正文。待附件集合、内容摘要及源快照复核通过后，再发布为 **prerelease**，并设置 `make_latest=false`。失败时可能保留 draft，重试完成后才重新公开。
+- 目标 Release 的归属标记绑定源 Release。首次同步先创建 draft；需要修复的已有镜像也会暂转 draft，并在 draft 内更新标题与正文。待附件集合、内容摘要及源快照复核通过后，再发布为**正式稳定版（`prerelease=false`）**；仅当源 Release 同时是源仓库的 `/releases/latest` 时设置 `make_latest=true`，手动补同步旧版本则设置 `make_latest=false`（不倒挂目标仓库 Latest）。失败时可能保留 draft，重试完成后才重新公开。
 - 只选择当前版本 `BAAS.Tauri_<version>_` 前缀的安装文件：Windows `*-setup.exe`（含固定 WebView2 安装版）、Linux `.deb` / `.rpm` / `.AppImage`、macOS `.dmg`、Android `.apk`。不传 Windows 便携版、Updater 专用归档、签名或校验清单。
 - 在版本号后、架构前插入 `win_`、`linux_`、`macos_` 或 `android_`。已有相同平台标识不重复添加。例如 `BAAS.Tauri_0.0.10_x64-setup.exe` → `BAAS.Tauri_0.0.10_win_x64-setup.exe`；`BAAS.Tauri_0.0.10_android_arm64-v8a.apk` 保持原名。
 - 选中文件为空或改名后发生碰撞时，在任何目标写入前失败。最终数量、名称和 SHA-256 校验以筛选、改名后的安装文件集合为准；报告同时记录 `source-name` 和目标 `name`。源端完整附件集合仍参与快照稳定性检查。

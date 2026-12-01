@@ -72,7 +72,41 @@ The saved fields are `drill_enable_sweep`, `drill_fight_formation_list` and `dri
 
 Switching back to current formation disables the two number fields but retains their values. Both fields must remain valid even while disabled.
 
-**Backend compatibility:** these controls are present in the audited desktop client, but their corresponding task/fields were not found in the default backend snapshot used for this documentation. Saving them does not establish that formation copying or the task executes. Confirm implementation in your actual backend before enabling it.
+**Backend compatibility:** newer backends (`module/final_restriction_rls.py`) implement this task and the fields above. Against older backend snapshots, saving these controls does not guarantee execution; confirm your connected backend version supports the task before enabling it.
+
+### Scheduling and Season Transitions
+
+Deduplication within a season and automatic transition to the next season are driven by the scheduler's `next_tick` in `event.json` using a **two-stage handoff**, rather than checking the saved `passed_stage` field:
+
+1. **Saved progress does not skip runs:** the persisted `final_restriction_rls` object (`open`, `start_time`, `end_time`, `next_open_time`, `passed_stage`) records the latest observed state only. Each time the task actually runs, it reads the live highest cleared stage in-game; if triggered manually or while `next_tick` is `0`, it still attempts to push stages whenever the live cleared stage is below 124.
+2. **Stage 1 (active season → wait for season end):** when an active season (`state-open`) finishes pushing to the account's limit or stage 124, the backend reads the season end timestamp and advances `next_tick` to **season end + 1 minute**, preventing repeated runs during the rest of the season. If pushing aborts early, `next_tick` is not jumped forward so normal retry scheduling applies.
+3. **Stage 2 (off-season wakeup → wait for next season open):** waking up after season end checks whether the mode is closed:
+   - **Servers with a `state-close` template (currently JP):** once `state-close` matches, the backend OCRs the next opening date (`MM/DD`, without a year), combines it with a per-server default hour (`11:00` for CN, `10:00` for JP/Global), and advances `next_tick` to that opening time. Because the UI omits the year, when the parsed timestamp `next_open <= now`, it handles two cases separately: it **rolls forward by +1 year** only when `now - next_open > 7 days` (a genuine year boundary, such as reading a January opening date in late December); when `now - next_open <= 7 days` (for example, opening day before the actual unlock hour such as JP `11:00` or CN `14:00`, or a delayed unlock), it schedules a **`+1 hour` short retry** instead of skipping a full year.
+   - **Servers without a `state-close` template yet (currently CN and Global):** the backend waits up to **5 seconds** for `state-open`; if it times out, it records `open = "Close"`, skips next-open-time OCR, and leaves `next_time = 0` so the scheduler falls back to its default daily/interval checks without hanging. Once a `state-close` template is added for that server pack, exact off-season OCR scheduling activates automatically.
+4. **Next season start:** once the next season opens, the task wakes up on `state-open`, sees the reset in-game record (`0`), and starts pushing the new season automatically.
+
+> Note: during server maintenance the client cannot enter the lobby, so the task will not trigger. If the lobby is already online on opening day before Final Restriction Release actually unlocks, the 7-day rollover threshold switches to a `+1 hour` retry instead of jumping ahead by a year. Server packs without `state-close` templates (CN and Global) gracefully degrade to the 5-second `state-open` fallback and default scheduler cadence until off-season templates are added.
+
+### Persisted Run State
+
+After a run, only the following status fields are persisted in configuration files (boss name, last-run timestamp, per-stage win/loss breakdown, elapsed duration and skip reasons remain in runtime logs only):
+
+| File          | Field                                  | Default | Meaning and update timing                                                                                                                                      |
+| ------------- | -------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json` | `final_restriction_rls.open`           | `""`    | Last detected season state (`"Open"` or `"Close"`)                                                                                                             |
+| `config.json` | `final_restriction_rls.start_time`     | `-1`    | Current season start timestamp (epoch seconds, written via OCR during active season)                                                                           |
+| `config.json` | `final_restriction_rls.end_time`       | `-1`    | Current season end timestamp (epoch seconds, written via OCR during active season)                                                                             |
+| `config.json` | `final_restriction_rls.passed_stage`   | `-1`    | Highest cleared stage: written when reading reward details and updated immediately after each new clear                                                        |
+| `config.json` | `final_restriction_rls.next_open_time` | `-1`    | Next season open timestamp (epoch seconds, written via OCR during off-season when `state-close` exists; preserved otherwise)                                   |
+| `event.json`  | `next_tick`                            | `0`     | Next scheduled wakeup epoch seconds (`end_time + 60` after active push; `next_open_time` off-season with `state-close`, or default interval without the asset) |
+
+### Manual Re-Run Behavior
+
+If the task has already run in the current season and you manually reset `next_tick` or force another run, the backend does **not** restart from stage 1 and does **not** spend AP or tickets. Behavior depends on the live `curr_stage` read in-game:
+
+- **Stage 124 cleared (`curr_stage == 124`):** exits immediately after reading `124` (0 battles) and resets `next_tick` to `end_time + 1 minute`.
+- **Stages 1–123 cleared:** never replays already-cleared stages (`<= curr_stage`); instead, it locates the next bracket ceiling above `curr_stage` (for example, stage `62` maps to `[50, 74]`) and re-runs the upper-bound probe plus binary search over `(curr_stage, bracket_max]` (such as `74 → 68 → 65 → 64 → 63`). If your roster improved or `copy_clear_unit` finds a stronger clear team, it can push higher and update `passed_stage`; otherwise it converges and resets `next_tick` back to `end_time + 1 minute`. The only side effects are battle time and overwriting preset slot `1-1` again when using `copy_clear_unit`.
+- **Off-season:** servers with a `state-close` template re-OCR the next opening date and refresh `next_open_time` and `next_tick` (using a `+1 hour` retry on opening day before actual unlock); servers without `state-close` mark `Close` after the 5-second `state-open` check and keep the default scheduler interval. Neither path enters battle.
 
 Exported keys are `final_restriction_rls_employ_formation_method`, `final_restriction_rls_employ_formation_copy_clear_unit_max_unavailable_student_count` and `final_restriction_rls_employ_formation_copy_clear_unit_max_refresh_count`.
 

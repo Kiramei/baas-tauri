@@ -1,3 +1,12 @@
+## 0.0.12
+
+> Android 17 background controls, installer documentation, and client release mirroring.
+
+- Restored automated taps and fullscreen touch controls on Android 17 devices that expose `InputManagerGlobal`. Systems without the newer interface fall back to the legacy input API.
+- Updated the documentation with macOS Gatekeeper screenshots, migrated guides and redirects for their old links, and revised the Final Restriction Release guide.
+- The upstream mirror marks the current stable client release as Latest. Backfills leave the current Latest release in place.
+- This release also includes the refreshed macOS installer layout and previously merged fixes to backend updates and source diagnostics in Docker WebUI.
+
 ## 0.0.11.post1
 
 > Keep desktop setup available when a legacy migration directory cannot be accessed.

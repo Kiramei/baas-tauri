@@ -1,0 +1,102 @@
+---
+title: 插件系统规范（API v1）
+description: BAAS 后端插件包结构、Manifest 字段、宿主自动化能力、认证命令、生命周期与运行限制规范。
+---
+
+BAAS 后端服务负责插件发现、配置档级设置与任务生命周期管理。桌面端、Android 与 WebUI 共享同一套已认证的 Trigger 命令与声明式界面协议。插件**不提供**可执行的前端 JavaScript、HTML、Qt 控件或 CSS；宿主统一使用自身组件与主题渲染插件名称、设置 schema 与执行结果。
+
+关于客户端侧的调用命令与内置工具界面入口，另见[插件接口](./plugin-api)与[插件与工具](../features/plugins)。
+
+> 本设计参考了上游 [PR #583](https://github.com/pur1fying/blue_archive_auto_script/pull/583) 的思路，但不包含旧版 Qt 界面或 [PR #2](https://github.com/sakurairsora/blue_archive_auto_script/pull/2) 的前端改动，也不会把旧工具静默导入为兼容 v1 的扩展。
+
+## 插件包与兼容性
+
+每个插件包根目录必须包含 `plugin.json`；计算型插件可附带普通 Python 源码文件。
+
+- **内置插件**：位于 `service/plugins/bundled/<id>/`。
+- **外部用户插件**：位于 `plugins/<id>/`，与仓库追踪源码以及其他插件的配置命名空间隔离。客户端通过认证通道上传本地 ZIP 安装，不执行 `pip` 命令、安装钩子或任意远程下载。
+
+版本语义彼此独立：
+
+- `schema_version`：清单（manifest）格式版本。
+- `api_version`：宿主通信契约版本。
+- `version`：插件自身版本号。
+
+API v1 仅接受整数 `1` 的 `schema_version` 与 `api_version`；不兼容版本会在插件目录中标记报错。插件 ID 必须为稳定的小写标识（允许点号、下划线、连字符），严禁包含路径分隔符，且重复 ID 不可覆盖内置插件或已安装的外部插件。
+
+计算型动作入口使用 `module:function` 语法（例如 `main:run`）：
+
+```python
+def run(context, inputs):
+    # 两个参数均为纯 JSON 值，不包含服务对象或认证凭据。
+    prefix = context["settings"]["prefix"]
+    return {"text": prefix + inputs["text"]}
+```
+
+`context` 仅包含 `api_version`、`plugin_id`、`config_id` 与校验后的设置快照，**不包含**登录 Key、会话密钥、核心运行时、任意配置文件或设备对象。返回值必须是合法 JSON 值；无效、非有限浮点或超限输出都会令任务失败。标准输出用于 worker 协议通信，不作为 UI 渲染通道。
+
+## Manifest 清单字段
+
+必填字段为：`schema_version`、`api_version`、`id`、`version`、`name`、`description`、`permissions`、`settings_schema` 与 `actions`。`name` 和 `description` 可为纯字符串或语言映射表（如 `{"en": "Notes", "zh": "笔记"}`），客户端优先使用当前语言，其次回退英文或首个可用译文。
+
+每个动作（action）声明稳定的 `id`、多语言 `name`、可选 `description`、`execution` 类型与 `input_schema`，并可附带封闭的 `output_schema` 在发布前校验结果：
+
+- **`compute` 动作**：声明 `entrypoint: "main:run"` 与 `compute` 权限，在独立可终止的 Python 子进程中运行。
+- **`device_task` 动作**：声明宿主支持的 `task_name` 与 `device.tasks` 权限，无 Python 入口，不可调用任意内核函数名。
+
+设置与动作输入仅支持受限 JSON Schema 子集：对象属性、`required`、`additionalProperties: false`、有界数组及元素 schema、字符串/布尔/数值/整数、默认值、枚举、数值边界、标题与描述。未支持的关键字或版本会被直接拒绝而非静默忽略。服务端在每次写入与执行时强制校验，前端校验仅用于即时反馈。
+
+可选的 `contributions.home` 数组包含 `{id, title, description?, action_id}` 条目，用于向已启用插件提供主页快捷入口；打开快捷入口不会自动执行动作，清单也无法注入任意界面或覆盖已有应用路由。新增执行类型、权限、schema 特性或贡献点均需显式宿主能力协商。
+
+## 宿主内置自动化能力（`host.automation.v1`）
+
+当宿主广播 `host.automation.v1` 能力时，可对内置白名单内的工具/动作对接受 `execution: "host_automation"`。该类型动作要求 `device.tasks` 权限，不声明 `entrypoint` 或 `task_name`；外部 ZIP 即使仿冒内置 ID 也无法请求此执行模式。宿主直接调度内置适配器，不会把插件包 Python 代码加载进设备执行进程。
+
+- **`baas.auto-push`**：提供独立的普通/困难关卡推图列表、剧情章节、活动动作与编队属性；`current_stage` 与 `current_story` 识别受支持界面并在未知页面停止。临时任务覆盖在成功、失败或取消后均会恢复，真实库存更新保持持久。
+- **`baas.hoard-ap`**：提供 `plan`（纯预测，可接受 `mailbox_snapshot`）、`scan_mail`（只读采集匿名邮箱库存，不领取奖励）、`start`（重新扫描设备并执行计划）。设备动作共享配置档独占运行锁，冲突时返回 `already-running` / `DEVICE_BUSY`；单次启动最长 7 天截止期，后端重启后需重新规划与启动。
+  - 结果区分目标时刻可用量（`available_at_target`）与预计结余（`summary`）；库存区分已核验邮件、手动估算与预测来源。使用青辉石买体始终保持人工操作：含购体步骤的计划标记 `executable: false` 与 `PREMIUM_PURCHASES_ARE_MANUAL`，且 `start` 会拒绝执行。
+  - 已核验的邮箱/来源适配器当前支持标准化为 `1280×720` 的国服横屏界面；未支持区服或识别存疑时立即停止。单封邮件不可拆分，执行器先腾出整封邮件所需体力空间、重新定位并逐封点击领取，再核对角色体力增量与完整邮箱多重集合变化；不使用一键全领，也不复用过期定位器。
+  - 过期时间按保守区间（`expires_at` / `expires_before` 与 `expiry_precision`）记录，不赋予新有效期；跨次独立扫描与后端重启不共享持久过期缓存。
+  - `scan_mail` 返回封闭结构（`complete`、`observed_at`、`mailbox_count`、`parcels`、`total_ap`、`fingerprint`、`character_ap`），32 位摘要定位器确保 200 封邮件不超过 64 KiB 限制；邮件标题、发件人、原始 OCR 文本与截图均不进入 DTO 或日志。
+  - 字符串 schema 支持 `format: "date-time"` 渲染提示：客户端编辑本地时间并提交带显式时区的 ISO 8601 时间点；囤体工具另按 `server_utc_offset_minutes` 与 `reset_hour` 计算游戏日切，避免浏览器 UTC 偏移导致日切错位。
+
+## 已认证命令
+
+所有插件命令通过已认证的 Trigger 通道以 `CommandMessage` 封装传输；成功时返回 `status: "ok"` 与 `data`，失败时返回 `status: "error"`、稳定错误码 `code` 与可读说明 `error`。系统不暴露匿名插件 HTTP 接口。
+
+| 命令 | 作用域与请求体 | 返回结果 |
+| --- | --- | --- |
+| `get_plugin_catalog` | 可选 `config_id` | `{api_version: 1, capabilities, plugins, errors}` |
+| `get_plugin_settings` | `config_id`, `{plugin_id}` | `{plugin_id, config_id, revision, values}` |
+| `update_plugin_settings` | `config_id`, `{plugin_id, revision, values}` | 更新后的设置与 `revision` |
+| `set_plugin_enabled` | `config_id`, `{plugin_id, enabled, trust_code?}` | 插件描述符 |
+| `run_plugin_action` | `config_id`, `{plugin_id, action_id, input, request_id}` | 任务快照 |
+| `get_plugin_job` | `config_id`, `{job_id}` | 任务快照 |
+| `cancel_plugin_job` | `config_id`, `{job_id}` | 任务快照 |
+| `install_plugin` | 二进制 ZIP 上传 `{binary: true, filename?}` | 已安装描述符 |
+| `uninstall_plugin` | `{plugin_id}` | 卸载结果 |
+
+描述符包含清单及 `source`、`enabled`、`trusted`、`state` 和可选结构化错误。未选定配置档时仍可在认证会话下读取目录；配置档相关操作必须传入真实存在的配置 ID。旧版后端返回不支持命令错误，客户端据此提示升级后端。
+
+## 设置存储、安全边界与运行限制
+
+- **独立设置命名空间**：插件设置保存于配置档的 `plugins.json` 中，不写入 `ConfigSet` 属性、全局默认配置、`setup.toml` 或 `service_auth.json`。通过原子写入与单调递增 `revision` 防止并发静默覆盖；遇 `REVISION_CONFLICT` 需重载后显式重提。损坏的 JSON 会保留并报错，不会被默认值静默覆盖。复制/导出/导入配置档会保留插件设置，但导入时自动清除代码信任与启用状态。
+- **非安全沙箱声明**：目录扫描仅解析有界 JSON，未启用的外部插件不会被导入；安装外部包默认保持禁用，启用外部 Python 代码需显式传入 `trust_code: true`（绑定到已安装包而非显示名）。Python 插件属于受信任后端代码，**不构成安全沙箱**；独立子进程仅提供取消与故障隔离，不限制其访问系统文件或网络，请仅安装信任来源的插件。
+- **任务与资源配额**：任务状态为 `queued`、`running`、`succeeded`、`failed`、`cancelled`，`request_id` 用于重试去重，轮询与取消严格隔离在所属配置档内。存在运行中任务时禁止卸载或危险启停切换，内置插件不可卸载，v1 不提供自动更新或依赖安装。
+  - 上传 ZIP 上限 **10 MiB**，解压上限 **32 MiB**，最多 **256** 个文件/节点、**16** 层目录、**100** 个已发现包。
+  - 最多 **2** 个并发计算 worker、**8** 个活跃任务、保留 **128** 条历史任务记录；结果上限 **64 KiB**。
+  - 计算任务默认超时 **30 秒**（可声明 `0.1`–`120` 秒）；设备任务默认 **30 分钟**（最长 1 小时）。
+  - Linux/macOS 使用独立进程组，Windows 在输入可执行数据前将 worker 纳入 Job Object 管理生命周期。
+- **Android 独立计算进程**：Android 嵌入式 Chaquopy 运行时不直接启动 `sys.executable` 或 fork JVM，而是通过两个私有原生 Service 进程经有界私有文件执行相同的标准库 worker 协议。原生租约把取消操作绑定到槽位、随机令牌与进程标识，防止旧取消指令误杀新任务；旧版 Android 客户端会返回 `ANDROID_WORKER_UNAVAILABLE` 并提示升级。
+
+## 内置插件一览
+
+五个随客户端与后端分发的内置工具均使用宿主主题与组件：
+
+- `baas.hoard-ap`：体力囤积预测、邮箱扫描与核验执行。
+- `baas.auto-push`：受支持的普通/困难/剧情/活动推图自动化。
+- `baas.equipment-planner`：装备规划、消耗估算、神名文字计算与目录查询。
+- `baas.inventory-calculator`：库存与刷取计算。
+- `baas.home-editor`：按配置档保存主页卡片显隐与排序（无可执行动作）。
+
+设备自动化动作仅在用户显式触发时启动，打开快捷入口或修改设置均不会自动执行。
