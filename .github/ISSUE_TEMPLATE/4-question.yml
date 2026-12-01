@@ -1,0 +1,43 @@
+name: 使用提问 / Usage question
+description: 在安装、配置或运行 BAAS 时寻求帮助。/ Ask for help installing, configuring, or running BAAS.
+labels:
+  - Question
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能模块 / Affected area
+      description: 安装、更新或 Docker 部署选 Installation & Updates，ADB 或投屏选 Device & Streaming。/ Choose the closest area, or Other / Unsure.
+      options:
+        - Client UI
+        - Installation & Updates
+        - BAASX
+        - WebUI
+        - Profiles & Configuration
+        - Scheduler
+        - Plugins
+        - Device & Streaming
+        - Backend Connection
+        - Build & Release
+        - Other / Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 想完成的操作 / What are you trying to do?
+      description: 说明使用的客户端、所在页面或命令，以及你想达到的目标。/ Name the client, screen or command, and what you want to achieve.
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 遇到的疑问 / Where are you stuck?
+      description: 说明卡在哪一步、看到什么，以及需要澄清的地方。/ Describe the step, what you see, and what you need clarified.
+    validations:
+      required: true
+  - type: textarea
+    id: attempts
+    attributes:
+      label: 已尝试的方法 / What you have tried
+      description: 可附上参考过的文档、已试过的设置或命令。/ Include any relevant documentation, settings, or commands you have tried.

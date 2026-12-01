@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Bug",
+    "color": "d73a4a",
+    "description": "A crash, regression, or feature that behaves unexpectedly"
+  },
+  {
+    "name": "Feature Request",
+    "color": "a2eeef",
+    "description": "A new feature or an improvement to an existing workflow"
+  },
+  {
+    "name": "Docs",
+    "color": "0075ca",
+    "description": "Guides, README files, translations, or the baas.wiki documentation site"
+  },
+  {
+    "name": "Question",
+    "color": "d4c5f9",
+    "description": "Help with installing, configuring, or using BAAS"
+  },
+  {
+    "name": "Client UI",
+    "color": "c19abe",
+    "description": "Client screens, navigation, layout, themes, and accessibility"
+  },
+  {
+    "name": "Installation & Updates",
+    "color": "9fb971",
+    "description": "Installation, updates, download mirrors, and running the Docker images"
+  },
+  {
+    "name": "BAASX",
+    "color": "1d76db",
+    "description": "The BAASX terminal, commands, and script packages"
+  },
+  {
+    "name": "WebUI",
+    "color": "1d76db",
+    "description": "The browser client and its connection to a deployed BAAS service"
+  },
+  {
+    "name": "Profiles & Configuration",
+    "color": "1d76db",
+    "description": "Profile management, task settings, and configuration import or export"
+  },
+  {
+    "name": "Scheduler",
+    "color": "1d76db",
+    "description": "Task queues, execution times, intervals, and task dependencies"
+  },
+  {
+    "name": "Plugins",
+    "color": "1d76db",
+    "description": "Plugin management, built-in tools, and home shortcuts"
+  },
+  {
+    "name": "Device & Streaming",
+    "color": "1d76db",
+    "description": "Device discovery, ADB, remote display, input, and video decoding"
+  },
+  {
+    "name": "Backend Connection",
+    "color": "1d76db",
+    "description": "Client-service communication, transports, authentication, and reconnection"
+  },
+  {
+    "name": "Build & Release",
+    "color": "1d76db",
+    "description": "CI, packaging, signing, and publishing app, BAASX, or Docker releases"
+  },
+  {
+    "name": "Windows",
+    "color": "c2e0c6",
+    "description": "Specific to the Windows host or installer"
+  },
+  {
+    "name": "macOS",
+    "color": "c2e0c6",
+    "description": "Specific to macOS on Apple Silicon or Intel"
+  },
+  {
+    "name": "Linux",
+    "color": "c2e0c6",
+    "description": "Specific to Linux hosts, desktop packages, or runtime integration"
+  },
+  {
+    "name": "Android",
+    "color": "c2e0c6",
+    "description": "Specific to the Android app, permissions, or on-device runtime"
+  },
+  {
+    "name": "dependencies",
+    "color": "0366d6",
+    "description": "Dependency updates and lockfile maintenance tracked by Renovate"
+  },
+  {
+    "name": "Needs Form",
+    "color": "fbca04",
+    "description": "Intake closed this issue until its author completes a supported form"
+  }
+]

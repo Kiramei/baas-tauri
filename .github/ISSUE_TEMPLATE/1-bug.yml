@@ -1,0 +1,65 @@
+name: 故障报告 / Bug report
+description: 报告崩溃、错误或与预期不符的行为。/ Report a crash, error, or unexpected behavior.
+labels:
+  - Bug
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能模块 / Affected area
+      description: 安装、更新或 Docker 部署选 Installation & Updates，ADB 或投屏选 Device & Streaming。/ Choose the closest area, or Other / Unsure.
+      options:
+        - Client UI
+        - Installation & Updates
+        - BAASX
+        - WebUI
+        - Profiles & Configuration
+        - Scheduler
+        - Plugins
+        - Device & Streaming
+        - Backend Connection
+        - Build & Release
+        - Other / Unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 受影响版本 / Affected version
+      description: 填写客户端版本、发行标签或提交 SHA。BAASX 可运行 `baasx --version`。/ Give the client version, release tag, or commit SHA. For BAASX, run `baasx --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 使用入口与系统 / Client and environment
+      description: 说明在哪个客户端和系统上遇到问题。涉及设备时，请注明设备或模拟器。/ Include the client, OS and version, and device or emulator if relevant.
+      placeholder: BAAS Tauri 桌面端 / Desktop, Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 从哪一步开始，做了什么？偶发问题请写最近一次的操作和出现频率。/ List the steps. For intermittent bugs, describe the last occurrence and how often it happens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 / Expected behavior
+      description: 完成这些操作后，应该发生什么？/ What should happen after those steps?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为 / Actual behavior
+      description: 实际发生了什么？如有报错，请写出原文。/ What happened? Include the exact error if available.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志或截图 / Logs or screenshots
+      description: 请移除账号、令牌、CDK 和私有地址后再粘贴或上传。/ Remove account details, tokens, CDKs, and private addresses before attaching.

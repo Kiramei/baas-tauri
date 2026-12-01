@@ -1,0 +1,29 @@
+name: Issue intake
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  intake:
+    if: github.event.action == 'opened' || contains(github.event.issue.labels.*.name, 'Needs Form')
+    concurrency:
+      group: issue-intake-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/ISSUE_TEMPLATE
+            scripts/ci
+      - name: Validate the issue and apply its labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby scripts/ci/issue_intake.rb

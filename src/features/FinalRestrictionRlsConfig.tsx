@@ -164,7 +164,7 @@ const FinalRestrictionRlsConfig: React.FC<FinalRestrictionRlsConfigProps> = ({ p
         disabled={!copyClearEnabled}
       />
       {!copyClearEnabled && (
-        <p className="px-4 pb-4 text-xs leading-5 text-muted-foreground">
+        <p className="settings-description py-3">
           {t("finalRestrictionRls.copyClearUnavailableHint")}
         </p>
       )}

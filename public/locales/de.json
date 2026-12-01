@@ -62,6 +62,7 @@
   "log": {
     "$self": "Protokolle",
     "copied": "Protokolle in die Zwischenablage kopiert",
+    "copy": "Protokolle kopieren",
     "empty": {
       "description": "Starte eine Aufgabe, um ihren Fortschritt hier zu sehen.",
       "title": "Noch keine Aktivität"
