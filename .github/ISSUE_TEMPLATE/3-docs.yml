@@ -1,7 +1,7 @@
 name: 文档反馈 / Documentation feedback
 description: 报告说明错误、步骤缺失或翻译问题。/ Report inaccurate instructions, missing steps, or a translation issue.
 labels:
-  - Documentation
+  - Docs
 body:
   - type: input
     id: source

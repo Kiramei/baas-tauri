@@ -118,7 +118,7 @@ class IssueIntake(unittest.TestCase):
         state["issue"]["body"] = self.body(feature, area="Scheduler", **{"use-case": example})
         state = self.submit(state, "edited")
         self.assertEqual(state["issue"]["state"], "open")
-        self.assertEqual({x["name"] for x in state["issue"]["labels"]}, {"Enhancement", "Scheduler"})
+        self.assertEqual({x["name"] for x in state["issue"]["labels"]}, {"Feature Request", "Scheduler"})
 
     def test_existing_reports_and_renovate(self):
         historical = self.fresh("An existing report")

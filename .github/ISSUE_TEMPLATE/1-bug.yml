@@ -1,16 +1,16 @@
 name: 故障报告 / Bug report
 description: 报告崩溃、错误或与预期不符的行为。/ Report a crash, error, or unexpected behavior.
 labels:
-  - Malfunction
+  - Bug
 body:
   - type: dropdown
     id: area
     attributes:
       label: 功能模块 / Affected area
-      description: 安装、更新或 Docker 部署选 Deployment，ADB 或投屏选 Device & Streaming。/ Choose the closest area, or Other / Unsure.
+      description: 安装、更新或 Docker 部署选 Installation & Updates，ADB 或投屏选 Device & Streaming。/ Choose the closest area, or Other / Unsure.
       options:
-        - UI
-        - Deployment
+        - Client UI
+        - Installation & Updates
         - BAASX
         - WebUI
         - Profiles & Configuration

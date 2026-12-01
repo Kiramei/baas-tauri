@@ -1,16 +1,16 @@
 [
   {
-    "name": "Malfunction",
+    "name": "Bug",
     "color": "d73a4a",
     "description": "A crash, regression, or feature that behaves unexpectedly"
   },
   {
-    "name": "Enhancement",
+    "name": "Feature Request",
     "color": "a2eeef",
     "description": "A new feature or an improvement to an existing workflow"
   },
   {
-    "name": "Documentation",
+    "name": "Docs",
     "color": "0075ca",
     "description": "Guides, README files, translations, or the baas.wiki documentation site"
   },
@@ -20,12 +20,12 @@
     "description": "Help with installing, configuring, or using BAAS"
   },
   {
-    "name": "UI",
+    "name": "Client UI",
     "color": "c19abe",
     "description": "Client screens, navigation, layout, themes, and accessibility"
   },
   {
-    "name": "Deployment",
+    "name": "Installation & Updates",
     "color": "9fb971",
     "description": "Installation, updates, download mirrors, and running the Docker images"
   },
@@ -98,10 +98,5 @@
     "name": "Needs Form",
     "color": "fbca04",
     "description": "Intake closed this issue until its author completes a supported form"
-  },
-  {
-    "name": "Deprecated",
-    "color": "754f36",
-    "description": "Superseded, tracked elsewhere, or no longer planned"
   }
 ]
