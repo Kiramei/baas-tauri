@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "Schüler hinzufügen",
-    "search": "Schüler suchen"
+    "addCustomName": "„{{name}}“ hinzufügen",
+    "search": "Schüler suchen",
+    "searchOrEnterName": "Schüler suchen oder Namen eingeben"
   },
   "sweepPlan": {
     "add": "Stufe hinzufügen",

@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "Add Student",
-    "search": "Search Student"
+    "addCustomName": "Add “{{name}}”",
+    "search": "Search Student",
+    "searchOrEnterName": "Search or enter a student name"
   },
   "sweepPlan": {
     "add": "Add stage",

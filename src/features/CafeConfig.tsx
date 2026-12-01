@@ -22,6 +22,8 @@ import {
 import "@/components/configuration/configuration-forms.css";
 
 type CafeConfigProps = { onClose: () => void; profileId?: string };
+const EMPTY_STUDENT_NAMES: string[] = [];
+
 type Draft = {
   cafe_reward_collect_hour_reward: boolean;
   cafe_reward_use_invitation_ticket: boolean;
@@ -59,7 +61,9 @@ const CafeConfig: React.FC<CafeConfigProps> = ({ profileId }) => {
   const { t } = useAppTranslation();
   const settings = useWebSocketStore((state) => state.configStore[profileId!]);
   const supportsShotDelay = hasConfigurationField(settings, "cafe_reward_interaction_shot_delay");
-  const studentNames = useWebSocketStore((state) => state.staticStore.student_names ?? []);
+  const studentNames = useWebSocketStore(
+    (state) => state.staticStore.student_names ?? EMPTY_STUDENT_NAMES
+  );
   const ext = useMemo<Draft>(
     () => ({
       cafe_reward_collect_hour_reward: settings.cafe_reward_collect_hour_reward ?? false,
@@ -299,19 +303,22 @@ const CafeConfig: React.FC<CafeConfigProps> = ({ profileId }) => {
           <TabsContent value="cafe2">{renderInvitation(2)}</TabsContent>
         )}
       </Tabs>
-      <StudentSelectorModal
-        isOpen={selector !== null}
-        onClose={() => setSelector(null)}
-        allStudents={studentNames}
-        selected={selector === 2 ? draft.favorStudent2 : draft.favorStudent1}
-        onChange={(list) =>
-          setDraft((current) => ({
-            ...current,
-            [selector === 2 ? "favorStudent2" : "favorStudent1"]: list,
-          }))
-        }
-        lang={serverMap[settings.server]}
-      />
+      {selector !== null && (
+        <StudentSelectorModal
+          isOpen
+          onClose={() => setSelector(null)}
+          allStudents={studentNames}
+          selected={selector === 2 ? draft.favorStudent2 : draft.favorStudent1}
+          onChange={(list) =>
+            setDraft((current) => ({
+              ...current,
+              [selector === 2 ? "favorStudent2" : "favorStudent1"]: list,
+            }))
+          }
+          lang={serverMap[settings.server]}
+          allowCustomNames
+        />
+      )}
     </div>
   );
 };

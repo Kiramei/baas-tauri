@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "添加学生",
-    "search": "搜索学生"
+    "addCustomName": "添加「{{name}}」",
+    "search": "搜索学生",
+    "searchOrEnterName": "搜索或输入学生姓名"
   },
   "sweepPlan": {
     "add": "添加关卡",
