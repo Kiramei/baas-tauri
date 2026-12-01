@@ -15,6 +15,7 @@ import AssetsDisplay from "@/components/AssetsDisplay";
 import PluginHomeShortcuts from "@/components/plugins/PluginHomeShortcuts";
 import {
   ArrowDownToLine,
+  Copy,
   FileDown,
   Keyboard,
   Logs,
@@ -23,6 +24,7 @@ import {
   Square,
   Webcam,
 } from "lucide-react";
+import { toast } from "sonner";
 import { LogItem, ProfileProps } from "@/types/app";
 import { TaskStatus } from "@/components/HomeTaskStatus.tsx";
 import { useWebSocketStore } from "@/store/WebsocketStore";
@@ -30,6 +32,7 @@ import { formatIsoToReadable, getTimestampMs } from "@/shared/GlobalUtilities.ts
 import { useSetUISettings, useUISetting } from "@/context/UISettingsProvider.tsx";
 import { RemoteDisplay } from "@/components/RemoteDisplay.tsx";
 import StorageUtil from "@/shared/StorageManager.ts";
+import { copyBrowserText } from "@/shared/BrowserClipboard";
 import {
   androidManualControl,
   resumeAndroidAutomationBeforeStart,
@@ -397,11 +400,7 @@ const HomePage: React.FC<ProfileProps> = ({ profileId }) => {
     return () => window.removeEventListener("baas:toggle-primary-run", toggleRun);
   });
 
-  /**
-   * Serializes the on-screen log buffer and triggers a local download for auditing or support.
-   */
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  const exportLog = async () => {
+  const getLogText = () => {
     const serverLogs = activeConfigId
       ? (useWebSocketStore.getState().logStore[`config:${activeConfigId}`] ?? EMPTY_LOGS)
       : EMPTY_LOGS;
@@ -409,14 +408,24 @@ const HomePage: React.FC<ProfileProps> = ({ profileId }) => {
       serverLogs,
       profileNotices(useProfileNoticeStore.getState().logs, activeConfigId)
     );
-    const content = activeLogs
+    return activeLogs
       .map((entry) => `[${formatIsoToReadable(entry.time)}] ${entry.level}: ${entry.message}`)
       .join("\n");
+  };
+
+  const copyLog = async () => {
+    const copied = await copyBrowserText(getLogText());
+    if (copied) toast.success(t("log.copied"));
+    else toast.error(t("settings.systemLogs.copyFailed"));
+  };
+
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  const exportLog = async () => {
     const now = new Date();
     const formattedDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
     await StorageUtil.download(
       `logs-${activeConfigId ?? "profile"}-${formattedDate}.txt`,
-      content,
+      getLogText(),
       t
     );
   };
@@ -681,6 +690,16 @@ const HomePage: React.FC<ProfileProps> = ({ profileId }) => {
                   className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <FileDown className="h-3.5 w-3.5" strokeWidth={1.6} />
+                </button>
+              </IconTooltip>
+              <IconTooltip content={t("log.copy")}>
+                <button
+                  type="button"
+                  onClick={copyLog}
+                  aria-label={t("log.copy")}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.6} />
                 </button>
               </IconTooltip>
             </div>
