@@ -1123,6 +1123,17 @@
     "formationMethod": "Teamauswahl",
     "maxRefreshCount": "Team-Aktualisierungslimit",
     "maxUnavailableStudentCount": "Nicht verfügbare Schülerinnen",
+    "seasonActive": "Läuft",
+    "seasonEnds": "Saisonende",
+    "seasonExpired": "Vorherige Saison beendet (Aktualisierung ausstehend)",
+    "seasonHighestStage": "Höchste abgeschlossene Stufe",
+    "seasonNextOpens": "Voraussichtlicher nächster Beginn",
+    "seasonOffSeason": "Saisonpause",
+    "seasonPreviousHighestStage": "Höchste Stufe der vorherigen Saison",
+    "seasonStatus": "Saisonstatus",
+    "seasonUnrecorded": "Nicht erfasst",
+    "seasonWaiting": "Der Beginn der nächsten Saison wurde noch nicht erkannt.",
+    "seasonWindow": "Saisonzeitraum",
     "useCurrentFormation": "Aktuelle Formation verwenden"
   },
   "friend": {

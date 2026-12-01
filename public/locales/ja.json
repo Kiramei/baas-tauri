@@ -1123,6 +1123,17 @@
     "formationMethod": "編成方法",
     "maxRefreshCount": "編成更新の上限",
     "maxUnavailableStudentCount": "使用不可生徒の上限",
+    "seasonActive": "開催中",
+    "seasonEnds": "今シーズンの終了日時",
+    "seasonExpired": "前シーズン終了（更新待ち）",
+    "seasonHighestStage": "最高クリア階層",
+    "seasonNextOpens": "次回の開催予定",
+    "seasonOffSeason": "シーズン期間外",
+    "seasonPreviousHighestStage": "前シーズンの最高クリア階層",
+    "seasonStatus": "シーズンの状態",
+    "seasonUnrecorded": "未記録",
+    "seasonWaiting": "次回の開催日時が検出されるまでお待ちください。",
+    "seasonWindow": "シーズンの開催期間",
     "useCurrentFormation": "現在の編成を使用"
   },
   "friend": {
