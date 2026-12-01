@@ -52,6 +52,7 @@ export type TranslationKey =
   | "language.russian"
   | "log"
   | "log.copied"
+  | "log.copy"
   | "log.empty.description"
   | "log.empty.title"
   | "log.export"

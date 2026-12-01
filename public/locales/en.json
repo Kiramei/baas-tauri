@@ -62,6 +62,7 @@
   "log": {
     "$self": "Logs",
     "copied": "Logs copied to clipboard",
+    "copy": "Copy logs",
     "empty": {
       "description": "Start a task to see its progress here.",
       "title": "No activity yet"
