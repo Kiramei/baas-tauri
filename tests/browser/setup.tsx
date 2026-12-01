@@ -35,9 +35,8 @@ const subscribeAuthAttempts = (listener: () => void) => {
   return () => authAttemptListeners.delete(listener);
 };
 const getAuthAttemptCount = () => authAttemptCount;
-function AuthenticationCounter() {
+function AuthenticationCounter({ entered }: { entered: boolean }) {
   const count = React.useSyncExternalStore(subscribeAuthAttempts, getAuthAttemptCount);
-  const entered = useWebSocketStore((state) => state._all_data_initialized);
   return (
     <>
       Auth attempts: <output data-fixture-auth-attempts="">{count}</output>
@@ -45,16 +44,6 @@ function AuthenticationCounter() {
         Entered: <output data-fixture-entered="">{String(entered)}</output>
       </span>
     </>
-  );
-}
-function InstallerPreview() {
-  const entered = useWebSocketStore((state) => state._all_data_initialized);
-  return entered ? (
-    <div className="flex h-full items-center justify-center" data-fixture-home="">
-      已进入主页
-    </div>
-  ) : (
-    <SetupPage />
   );
 }
 let cleanupAbortCount = 0;
@@ -122,7 +111,7 @@ const edges = [
   { from: "uv-compile", to: "uv-sync" },
 ];
 const send = (name: string, payload: Record<string, unknown>) => {
-  if (name === "updater://backend-ready" && mode !== "completed")
+  if (name === "updater://backend-ready" && !["completed", "runtime-error"].includes(mode))
     throw new Error("Only the completed fixture can simulate backend readiness");
   return emit(name, { sessionId, ...payload });
 };
@@ -182,7 +171,7 @@ async function startPreview() {
         await send("term:session-finished", { success: false });
       })();
     }, 900);
-  } else if (mode === "completed") {
+  } else if (["completed", "runtime-error"].includes(mode)) {
     later(() => {
       void (async () => {
         for (const node of nodes)
@@ -220,7 +209,9 @@ mockIPC(
           portable,
           defaultInstallPath: previewInstallPath,
           installPath: portable ? "." : previewInstallPath,
-          baasRootExistsNonEmpty: ["running", "failure", "completed"].includes(mode),
+          baasRootExistsNonEmpty: ["running", "failure", "completed", "runtime-error"].includes(
+            mode
+          ),
         };
       case "updater_update_config":
         return config;
@@ -240,6 +231,7 @@ mockIPC(
         cancelTimers();
         return;
       case "updater_resize_term":
+      case "open_backend_config_folder":
         return;
       case "updater_terminal_snapshot":
         return { sessionId, workflowPlan: { nodes, edges } };
@@ -263,7 +255,24 @@ useWebSocketStore.setState({
     useWebSocketStore.setState({ _auth_phase: "server_verified", _server_verified: true });
   },
   init: async () => {
-    useWebSocketStore.setState({ _all_data_initialized: true });
+    if (mode === "runtime-error") {
+      useWebSocketStore.setState({
+        _runtime_failure: {
+          stage: "ocr",
+          message: "Load model ch_PP-OCRv4_det_infer.onnx failed: Protobuf parsing failed.",
+          log_path: "config/logs/baas-service.jsonl",
+        },
+      });
+    } else {
+      useWebSocketStore.setState({ _all_data_initialized: true, _client_data_ready: true });
+    }
+  },
+  setTransportMode: async () => {
+    useWebSocketStore.setState({
+      _runtime_failure: null,
+      _all_data_initialized: true,
+      _client_data_ready: true,
+    });
   },
   submitPassword: async () => {
     useWebSocketStore.setState({ _auth_phase: "authenticated" });
@@ -281,9 +290,10 @@ if (import.meta.hot)
     clearMocks();
   });
 
-createRoot(document.getElementById("root")!).render(
-  <ThemeProvider>
-    <UISettingsProvider>
+function InstallerPreview() {
+  const [entered, setEntered] = React.useState(false);
+  return (
+    <>
       <GlobalAppearanceEffects />
       <div
         className="flex h-full min-h-0 flex-col bg-background text-foreground"
@@ -295,9 +305,9 @@ createRoot(document.getElementById("root")!).render(
             Cleanup aborts: <CleanupAbortCounter />
           </span>
           <span className="shrink-0 text-muted-foreground">
-            <AuthenticationCounter />
+            <AuthenticationCounter entered={entered} />
           </span>
-          {["preflight", "running", "failure", "completed"].map((state) => (
+          {["preflight", "running", "failure", "runtime-error", "completed"].map((state) => (
             <a
               key={state}
               href={`/tests/browser/setup.html?state=${state}&lang=${query.get("lang") || "zh"}&theme=${query.get("theme") || "light"}${portable ? "&portable=1" : ""}${query.get("autoEnter") === "0" ? "&autoEnter=0" : ""}`}
@@ -308,9 +318,22 @@ createRoot(document.getElementById("root")!).render(
           ))}
         </header>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <InstallerPreview />
+          {entered ? (
+            <div className="flex h-full items-center justify-center" data-fixture-home="">
+              已进入主页
+            </div>
+          ) : (
+            <SetupPage onEnter={() => setEntered(true)} />
+          )}
         </div>
       </div>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <ThemeProvider>
+    <UISettingsProvider>
+      <InstallerPreview />
     </UISettingsProvider>
   </ThemeProvider>
 );

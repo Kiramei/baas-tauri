@@ -39,7 +39,7 @@ snapshot.entries;
 | `native_window_controls_state` | None | Reads native window-control state. |
 | `native_window_controls_set_blocked` | `{ blocked }` | Updates native window-control blocking. |
 | `set_backend_locale` | `{ lang }` | Updates desktop host/tray language; the mobile implementation is a no-op. |
-| `open_backend_config_folder` | None | Opens the managed backend configuration directory. |
+| `open_backend_config_folder` | Optional `logs` boolean | Opens the managed backend configuration directory, or its `logs` subdirectory when requested. |
 | `set_minimize_to_tray` | `{ enabled }` | Returns whether tray handling is available; mobile returns `false`. |
 | `shortcut_apply_bindings` | `{ bindings }` | Registers desktop global hotkeys; Android reports enabled bindings as rejected. |
 | `open_main_devtools` | None | Opens desktop WebView DevTools; Android is a no-op. |

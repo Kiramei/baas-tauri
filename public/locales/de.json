@@ -321,7 +321,6 @@
     "directoryHint": "Laufzeitumgebung und Skriptdateien werden in diesem Ordner installiert.",
     "duration": "Dauer",
     "enter": "Startseite öffnen",
-    "entering": "Wird geöffnet…",
     "errorHint": "Kehren Sie zur Einrichtung zurück, um den Installationspfad zu ändern oder es erneut zu versuchen. Kopieren Sie die Protokolle, bevor Sie das Problem melden.",
     "errorTitle": "Installationsfehler",
     "exit": "Installation abbrechen",
@@ -334,8 +333,14 @@
     "logs": "Installationsprotokoll",
     "noOutput": "Noch keine Terminalausgabe.",
     "noStructuredLogs": "Keine strukturierten Protokolle erfasst.",
+    "ocrFailed": "OCR-Initialisierung fehlgeschlagen",
+    "openRuntimeLogs": "Protokollordner öffnen",
     "portableHint": "Im portablen Modus wird der Ordner der Anwendung verwendet.",
     "preparing": "Terminal wird vorbereitet…",
+    "retryRuntime": "Initialisierung wiederholen",
+    "runtimeFailed": "Backend-Initialisierung fehlgeschlagen",
+    "runtimeHint": "Prüfe das Dienstprotokoll, behebe den gemeldeten Fehler und wiederhole die Initialisierung.",
+    "runtimeTimeout": "Zeitüberschreitung beim Warten auf {{resource}}. Prüfe config/logs/baas-service.jsonl und versuche es erneut.",
     "setting": "Installationseinstellungen",
     "start": "Installation starten",
     "started": "Begonnen",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "Einrichtungsassistent"
     },
+    "waitingRuntime": "Warten auf die Backend-Initialisierung…",
     "workflowFailed": "Installation oder Update wurde nicht erfolgreich abgeschlossen."
   },
   "auth": {

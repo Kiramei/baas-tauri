@@ -119,6 +119,12 @@ interface InitState {
   [key: string]: any;
 }
 
+export interface RuntimeFailure {
+  stage: string;
+  message: string;
+  log_path?: string;
+}
+
 interface SyncOperation {
   op: string;
   path: string;
@@ -188,9 +194,10 @@ interface WebSocketState {
   pendingBinaryQueue: number[];
 
   _all_data_initialized: boolean;
+  _runtime_failure: RuntimeFailure | null;
   _heartbeat_time: number;
   _initiating: boolean;
-  _android_ui_ready: boolean;
+  _client_data_ready: boolean;
   _auth_phase: AuthPhase;
   _auth_error: string | null;
   _server_initialized: boolean;

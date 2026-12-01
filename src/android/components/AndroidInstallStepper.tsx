@@ -134,7 +134,7 @@ export default function AndroidInstallStepper({ text }: { text: string }) {
   const verified = useWebSocketStore((s) => s._server_verified);
   const phase = useWebSocketStore((s) => s._auth_phase);
   const authError = useWebSocketStore((s) => s._auth_error);
-  const uiReady = useWebSocketStore((s) => s._android_ui_ready);
+  const uiReady = useWebSocketStore((s) => s._client_data_ready);
   const startupUpdate = useAndroidStartupUpdateStore();
 
   useEffect(() => {

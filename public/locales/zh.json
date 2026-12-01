@@ -321,7 +321,6 @@
     "directoryHint": "运行环境与脚本文件将安装到此目录。",
     "duration": "耗时",
     "enter": "进入主页",
-    "entering": "正在进入…",
     "errorHint": "返回安装设置可修改安装路径或重试。反馈此问题前请先复制日志。",
     "errorTitle": "安装出错",
     "exit": "取消安装",
@@ -334,8 +333,14 @@
     "logs": "安装日志",
     "noOutput": "暂无终端输出。",
     "noStructuredLogs": "尚未捕获结构化日志。",
+    "ocrFailed": "OCR 初始化失败",
+    "openRuntimeLogs": "打开日志目录",
     "portableHint": "便携模式使用程序所在目录。",
     "preparing": "正在准备终端…",
+    "retryRuntime": "重试初始化",
+    "runtimeFailed": "后端初始化失败",
+    "runtimeHint": "请查看服务日志。修复报错后，可以在此重试初始化。",
+    "runtimeTimeout": "等待 {{resource}} 超时。请查看 config/logs/baas-service.jsonl 后重试。",
     "setting": "安装配置",
     "start": "开始安装",
     "started": "开始时间",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "安装向导"
     },
+    "waitingRuntime": "正在等待后端初始化…",
     "workflowFailed": "安装或更新未能成功完成。"
   },
   "auth": {

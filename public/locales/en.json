@@ -321,7 +321,6 @@
     "directoryHint": "The runtime and script files will be installed in this directory.",
     "duration": "Duration",
     "enter": "Open Home",
-    "entering": "Opening…",
     "errorHint": "Return to setup to change the install path or retry. Copy logs before reporting this issue.",
     "errorTitle": "Setup error",
     "exit": "Cancel Installation",
@@ -334,8 +333,14 @@
     "logs": "Installation logs",
     "noOutput": "No terminal output yet.",
     "noStructuredLogs": "No structured logs captured.",
+    "ocrFailed": "OCR initialization failed",
+    "openRuntimeLogs": "Open log folder",
     "portableHint": "Portable mode uses the directory beside the app.",
     "preparing": "Preparing terminal…",
+    "retryRuntime": "Retry initialization",
+    "runtimeFailed": "Backend initialization failed",
+    "runtimeHint": "Check the service log, fix the reported problem, then retry initialization.",
+    "runtimeTimeout": "Timed out waiting for {{resource}}. Check config/logs/baas-service.jsonl and retry.",
     "setting": "Installation Settings",
     "start": "Start Installation",
     "started": "Started",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "Setup Wizard"
     },
+    "waitingRuntime": "Waiting for the backend to initialize…",
     "workflowFailed": "The installation or update did not complete successfully."
   },
   "auth": {
