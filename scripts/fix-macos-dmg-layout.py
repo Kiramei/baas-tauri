@@ -11,6 +11,8 @@ hidden.
 The icon location is a fixed-size `Iloc` record in the volume's .DS_Store, so it
 is patched in place: Finder is not involved, and the window bounds and every
 other layout setting written by Tauri stay byte-for-byte unchanged.
+Finder can omit icon locations for hidden items. An image without those
+records needs no layout rewrite.
 
 Usage: fix-macos-dmg-layout.py <file.dmg> [<file.dmg> ...]
 
@@ -79,7 +81,8 @@ def patch_icon_locations(store, names, position):
         value = offset + len(record)
         data[value:value + 8] = struct.pack(">II", *position)
         patched.append(name)
-    store.write_bytes(bytes(data))
+    if patched:
+        store.write_bytes(bytes(data))
     return patched
 
 
@@ -126,8 +129,9 @@ def fix(dmg):
             if not store.is_file():
                 raise LayoutError("{} has no Finder layout (.DS_Store)".format(dmg))
             patched = patch_icon_locations(store, HIDDEN_ITEMS, position)
-            if ".background" not in patched:
-                raise LayoutError("No icon location for .background in {}".format(dmg))
+            if not patched:
+                log("No explicit hidden icon locations to move in {}".format(dmg))
+                return
             # A writable mount makes the system create .fseventsd; create-dmg removes it too.
             shutil.rmtree(mountpoint / ".fseventsd", ignore_errors=True)
             run(["sync"])

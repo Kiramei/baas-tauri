@@ -391,6 +391,23 @@ class DmgLayoutFixTests(unittest.TestCase):
         self.assertEqual(LAYOUT.patch_icon_locations(self.store, LAYOUT.HIDDEN_ITEMS, (280, 140)), [])
         self.assertEqual(self.store.read_bytes(), original)
 
+    def test_image_without_hidden_icon_locations_is_not_recompressed(self):
+        dmg = self.store.with_name("BAAS.dmg")
+        dmg.write_bytes(b"original signed app image")
+
+        def attach(_image, mountpoint):
+            (mountpoint / ".DS_Store").write_bytes(b"\x00Bud1" + iloc_record("BAAS.app", 160, 140))
+
+        with mock.patch.object(LAYOUT, "attach", side_effect=attach), \
+                mock.patch.object(LAYOUT, "detach") as detach, \
+                mock.patch.object(LAYOUT, "run") as run:
+            LAYOUT.fix(dmg)
+
+        detach.assert_called_once()
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][:5], ["hdiutil", "convert", dmg.resolve(), "-format", "UDRW"])
+        self.assertEqual(dmg.read_bytes(), b"original signed app image")
+
     def test_ambiguous_background_location_is_rejected(self):
         self.store.write_bytes(iloc_record(".background", 860, 100) * 2)
         with self.assertRaisesRegex(LAYOUT.LayoutError, "Several icon locations"):
