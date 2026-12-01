@@ -1,5 +1,5 @@
 name: Mirror app release upstream
-description: Mirror verified platform installers with explicit platform filenames to an isolated upstream prerelease, without building.
+description: Mirror verified platform installers with explicit platform filenames to an isolated upstream release, without building.
 inputs:
   source-token:
     description: Token with read-only source repository contents access.
@@ -28,11 +28,14 @@ outputs:
     description: Isolated tauri-<canonicalVersion> target tag.
     value: ${{ steps.mirror.outputs.target-tag }}
   release-url:
-    description: Target prerelease URL.
+    description: Target release URL.
     value: ${{ steps.mirror.outputs.release-url }}
   status:
     description: planned for dry-run, or synced after complete verification.
     value: ${{ steps.mirror.outputs.status }}
+  make-latest:
+    description: true when the mirrored tag is the source repository's latest release, otherwise false.
+    value: ${{ steps.mirror.outputs.make-latest }}
 runs:
   using: composite
   steps:

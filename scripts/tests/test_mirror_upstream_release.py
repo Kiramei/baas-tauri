@@ -49,6 +49,8 @@ class FakeGitHub:
         self.hidden_drafts_by_list = False
         self.target_tag_gets = 0
         self.on_target_tag_get = None
+        self.source_latest = None
+        self.target_latest = None
 
     def asset(self, repo, name, data, *, digest=True, label="", state="uploaded"):
         asset = {"id": self.next_id, "name": name, "label": label, "state": state,
@@ -75,14 +77,14 @@ class FakeGitHub:
         options.setdefault("select_assets", lambda assets, version: assets)
         return mirror.Mirror(source, target, "v1.2.3", sleep=self.sleeps.append, **options).run()
 
-    def owned_release(self, *, draft=False):
+    def owned_release(self, *, draft=False, prerelease=False, make_latest="true"):
         source, target = self.clients()
         runner = mirror.Mirror(source, target, "v1.2.3")
         body = runner.marker + "\nMirror of [example/client v1.2.3](https://github.com/example/client/releases/tag/v1.2.3).\n\n" + (
             "The mirror tag points to the target repository's own commit, not the Tauri source commit. "
             "Use the source release above for Tauri source and history.\n\nPublished release notes")
         self.releases[self.target] = {"id": 2, "tag_name": runner.target_tag, "name": "App 1.2.3",
-            "body": body, "draft": draft, "prerelease": True, "make_latest": "false"}
+            "body": body, "draft": draft, "prerelease": prerelease, "make_latest": make_latest}
         self.existing_tag = True
         return runner
 
@@ -123,6 +125,18 @@ class FakeGitHub:
             if self.existing_tag:
                 return self.json({"object": {"sha": "a" * 40}})
             raise HTTPError(request.full_url, 404, "not found", {}, io.BytesIO())
+        if relative == "/releases/latest" and method == "GET":
+            override = self.source_latest if repo == self.source else self.target_latest
+            if override is False:
+                raise HTTPError(request.full_url, 404, "not found", {}, io.BytesIO())
+            if override is not None:
+                return self.json(override)
+            release = self.releases.get(repo)
+            if release and not release.get("draft") and not release.get("prerelease") and (
+                repo == self.source or release.get("make_latest") == "true"
+            ):
+                return self.json(release)
+            raise HTTPError(request.full_url, 404, "not found", {}, io.BytesIO())
         if relative.startswith("/releases/tags/") and method == "GET":
             if repo == self.target:
                 self.target_tag_gets += 1
@@ -146,6 +160,8 @@ class FakeGitHub:
             return self.json(self.releases[repo])
         if relative == "/releases/2" and method == "PATCH":
             self.releases[repo].update(payload)
+            if repo == self.target and payload.get("draft") is False and payload.get("prerelease") is False and payload.get("make_latest") == "true":
+                self.target_latest = None
             return self.json(self.releases[repo])
         if relative == "/releases/2" and method == "GET":
             release = self.releases.get(repo)
@@ -196,14 +212,16 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual({asset["name"]: fake.content[fake.target, asset["id"]] for asset in fake.assets[fake.target]}, data)
         created = next(event["payload"] for event in fake.events if event["method"] == "POST" and event["route"] == "/releases")
         self.assertTrue(created["draft"])
-        self.assertTrue(created["prerelease"])
+        self.assertFalse(created["prerelease"])
+        self.assertEqual(created["make_latest"], "false")
         self.assertIn("Published release notes", created["body"])
         self.assertIn("not the Tauri source commit", created["body"])
         self.assertEqual(created["name"], "App 1.2.3")
         self.assertEqual(created["target_commitish"], "a" * 40)
         published = [event["payload"] for event in fake.events if event["method"] == "PATCH" and event["route"] == "/releases/2"][-1]
-        self.assertEqual(published, {"draft": False, "prerelease": True, "make_latest": "false"})
-        self.assertEqual(fake.releases[fake.target]["prerelease"], True)
+        self.assertEqual(published, {"draft": False, "prerelease": False, "make_latest": "true"})
+        self.assertEqual(fake.releases[fake.target]["prerelease"], False)
+        self.assertTrue(result["make-latest"])
         self.assertFalse(any(event["route"].startswith("/git/") and event["method"] != "GET" for event in fake.events))
 
     def test_idempotent_server_digests_skip_all_binary_downloads_and_metadata_edits(self):
@@ -434,7 +452,7 @@ class MirrorTests(unittest.TestCase):
                 self.assertFalse(fake.releases[fake.target]["draft"])
 
     def test_invalid_creation_response_never_receives_asset_writes(self):
-        for field, value in (("id", -1), ("tag_name", "unrelated"), ("body", "foreign"), ("draft", False), ("prerelease", False)):
+        for field, value in (("id", -1), ("tag_name", "unrelated"), ("body", "foreign"), ("draft", False), ("prerelease", True)):
             with self.subTest(field=field):
                 fake = FakeGitHub()
                 fake.asset(fake.source, "app.zip", b"new")
@@ -531,6 +549,7 @@ class MirrorTests(unittest.TestCase):
         fake.asset(fake.source, "large.zip", b"pretend GBs")
         result = fake.run(dry_run=True)
         self.assertEqual(result["status"], "planned")
+        self.assertTrue(result["make-latest"])
         self.assertFalse(result["sha256-verified"])
         self.assertEqual(fake.downloads, [])
         self.assertNotIn(fake.target, fake.releases)
@@ -573,7 +592,68 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(len(patches), 2)
         self.assertTrue(patches[0]["draft"])
         self.assertIn("body", patches[0])
-        self.assertEqual(patches[1], {"draft": False, "prerelease": True, "make_latest": "false"})
+        self.assertEqual(patches[1], {"draft": False, "prerelease": False, "make_latest": "true"})
+
+    def test_backfill_older_release_publishes_stable_without_moving_latest(self):
+        fake = FakeGitHub()
+        fake.asset(fake.source, "app.zip", b"older")
+        fake.source_latest = {"id": 99, "tag_name": "v1.3.0", "draft": False, "prerelease": False}
+        planned = fake.run(dry_run=True)
+        self.assertFalse(planned["make-latest"])
+        fake.events.clear()
+        result = fake.run()
+        self.assertFalse(result["make-latest"])
+        published = [event["payload"] for event in fake.events if event["method"] == "PATCH" and event["route"] == "/releases/2"][-1]
+        self.assertEqual(published, {"draft": False, "prerelease": False, "make_latest": "false"})
+        fake.events.clear()
+        repeated = fake.run()
+        self.assertEqual(repeated["skipped"], 1)
+        self.assertTrue(all(event["method"] == "GET" for event in fake.events))
+
+    def test_source_missing_latest_404_keeps_make_latest_false(self):
+        fake = FakeGitHub()
+        fake.asset(fake.source, "app.zip", b"new")
+        fake.source_latest = False
+        result = fake.run()
+        self.assertFalse(result["make-latest"])
+        published = [event["payload"] for event in fake.events if event["method"] == "PATCH" and event["route"] == "/releases/2"][-1]
+        self.assertEqual(published, {"draft": False, "prerelease": False, "make_latest": "false"})
+
+    def test_source_latest_change_mid_sync_keeps_draft_unpublished(self):
+        fake = FakeGitHub()
+        fake.asset(fake.source, "app.zip", b"new")
+        def supersede(api):
+            if api.source_lists == 6:
+                api.source_latest = {"id": 99, "tag_name": "v1.3.0", "draft": False, "prerelease": False}
+        fake.on_source_list = supersede
+        with self.assertRaisesRegex(mirror.MirrorError, "changed"):
+            fake.run()
+        self.assertTrue(fake.releases[fake.target]["draft"])
+        self.assertFalse(any(event["method"] == "PATCH" and event["route"] == "/releases/2" and event["payload"].get("draft") is False for event in fake.events))
+
+    def test_existing_prerelease_or_non_latest_mirror_is_promoted_to_latest(self):
+        for case, prerelease, immutable in (
+            ("legacy-prerelease", True, False),
+            ("non-latest-stable", False, False),
+            ("non-latest-immutable", False, True),
+        ):
+            with self.subTest(case=case):
+                fake = FakeGitHub()
+                fake.asset(fake.source, "app.zip", b"same")
+                fake.asset(fake.target, "app.zip", b"same")
+                fake.owned_release(prerelease=prerelease, make_latest="false")
+                fake.target_latest = {"id": 88, "tag_name": "v1.4.3", "draft": False, "prerelease": False}
+                if immutable:
+                    fake.releases[fake.target]["immutable"] = True
+                    with self.assertRaisesRegex(mirror.MirrorError, "immutable"):
+                        fake.run()
+                    self.assertTrue(all(event["method"] == "GET" for event in fake.events))
+                else:
+                    result = fake.run()
+                    self.assertTrue(result["make-latest"])
+                    patches = [event["payload"] for event in fake.events if event["method"] == "PATCH" and event["route"] == "/releases/2"]
+                    self.assertEqual(patches[-1], {"draft": False, "prerelease": False, "make_latest": "true"})
+                    self.assertFalse(fake.releases[fake.target]["prerelease"])
 
 
 class InstallerPolicyTests(unittest.TestCase):
