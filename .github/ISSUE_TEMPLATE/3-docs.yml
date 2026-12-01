@@ -1,0 +1,26 @@
+name: 文档反馈 / Documentation feedback
+description: 报告说明错误、步骤缺失或翻译问题。/ Report inaccurate instructions, missing steps, or a translation issue.
+labels:
+  - Documentation
+body:
+  - type: input
+    id: source
+    attributes:
+      label: 页面或位置 / Page or location
+      description: 填写链接或文件路径。如建议新增内容，写明应放在哪一节。/ Give the URL or file path. For a missing page, name the section where you looked.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 文档问题 / Documentation problem
+      description: 引用有问题的句子或指出缺失的步骤。/ Quote the passage or identify the missing step.
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: 期望的说明 / Expected guidance
+      description: 你需要文档讲清楚什么？如果知道正确写法，也可以附上。/ What should the reader learn here? Include a correction if you know it.
+    validations:
+      required: true
