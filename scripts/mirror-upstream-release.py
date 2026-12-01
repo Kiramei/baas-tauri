@@ -114,7 +114,8 @@ class GitHub:
         self.sleep(delay)
         return True
 
-    def request(self, method, route, payload=None, *, upload=None, name=None, label=None, destination=None):
+    def request(self, method, route, payload=None, *, upload=None, name=None, label=None, destination=None,
+                before_attempt=None):
         if self.read_only and method != "GET":
             raise MirrorError("A read-only GitHub client cannot mutate a repository")
         host = "uploads.github.com" if upload is not None else "api.github.com"
@@ -133,6 +134,8 @@ class GitHub:
             headers["Content-Type"] = "application/octet-stream"
             headers["Content-Length"] = str(upload.stat().st_size)
         for attempt in range(self.attempts):
+            if before_attempt is not None:
+                before_attempt()
             if self.clock() >= self.deadline:
                 raise MirrorError("Mirror deadline reached")
             try:
@@ -181,6 +184,14 @@ class GitHub:
     def release(self, tag):
         try:
             return self.request("GET", "/releases/tags/" + quote(tag, safe=""))
+        except APIError as error:
+            if error.status != 404:
+                raise
+            return None
+
+    def latest_release(self):
+        try:
+            return self.request("GET", "/releases/latest")
         except APIError as error:
             if error.status != 404:
                 raise
@@ -283,6 +294,7 @@ class Snapshot:
     release: dict
     assets: dict
     signature: str
+    is_latest: bool
 
 
 class Mirror:
@@ -307,15 +319,19 @@ class Mirror:
             raise MirrorError("Source must be an existing published stable release")
         if release.get("tag_name") != self.tag:
             raise MirrorError("Source release tag does not match the requested tag")
-        assets = asset_map(self.source.assets(identifier(release.get("id"))), source=True)
+        release_id = identifier(release.get("id"))
+        assets = asset_map(self.source.assets(release_id), source=True)
         if not assets:
             raise MirrorError("Source release has no uploaded assets")
+        latest = self.source.latest_release()
+        is_latest = bool(latest and latest.get("id") == release_id and latest.get("tag_name") == self.tag)
         state = {"release": {key: release.get(key) for key in
                  ("id", "tag_name", "draft", "prerelease", "name", "body", "published_at", "updated_at")},
+                 "is_latest": is_latest,
                  "assets": [{key: asset.get(key) for key in
                  ("id", "name", "size", "state", "digest", "label", "content_type", "updated_at")}
                  for _, asset in sorted(assets.items())]}
-        return Snapshot(release, self.select_assets(assets, self.version), json.dumps(state, sort_keys=True))
+        return Snapshot(release, self.select_assets(assets, self.version), json.dumps(state, sort_keys=True), is_latest)
 
     def unchanged(self):
         if self.snapshot().signature != self.baseline.signature:
@@ -450,7 +466,8 @@ class Mirror:
             if existing_tag:
                 raise MirrorError("Existing target tag has no owned mirror release")
         result = {"status": "planned" if self.dry_run else "synced", "target-tag": self.target_tag,
-                  "release-url": f"https://github.com/{self.target.repo}/releases/tag/{self.target_tag}"}
+                  "release-url": f"https://github.com/{self.target.repo}/releases/tag/{self.target_tag}",
+                  "make-latest": self.baseline.is_latest}
         if self.dry_run:
             result.update({"sha256-verified": False, "assets": [{"name": name, "source-name": asset.get("_source_name", name), "size": asset["size"],
                 "action": "skip-by-server-digest" if name in current and asset["size"] == current[name]["size"] and digest(asset) and digest(asset) == digest(current[name]) else ("verify-or-replace" if name in current else "upload"),
@@ -474,9 +491,9 @@ class Mirror:
             self.unchanged()
             # Editing a draft does not trigger GitHub's release:edited Actions.
             # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release
-            if release.get("draft") is not True or any(release.get(key) != value for key, value in desired.items()) or release.get("prerelease") is not True:
+            if release.get("draft") is not True or any(release.get(key) != value for key, value in desired.items()) or release.get("prerelease") is not False:
                 release = self.target.request("PATCH", f"/releases/{release['id']}", {
-                    **desired, "draft": True, "prerelease": True, "make_latest": "false"})
+                    **desired, "draft": True, "prerelease": False, "make_latest": "false"})
             mutating = True
 
         self.unchanged()
@@ -491,11 +508,11 @@ class Mirror:
             try:
                 release = self.target.request("POST", "/releases", {"tag_name": self.target_tag,
                     "target_commitish": sha, **desired,
-                    "draft": True, "prerelease": True, "make_latest": "false"})
+                    "draft": True, "prerelease": False, "make_latest": "false"})
                 identifier(release.get("id"))
                 self.owned(release)
-                if release.get("draft") is not True or release.get("prerelease") is not True:
-                    raise MirrorError("GitHub did not create the requested draft prerelease")
+                if release.get("draft") is not True or release.get("prerelease") is not False:
+                    raise MirrorError("GitHub did not create the requested draft release")
             except (NetworkError, APIError) as error:
                 # Even a gateway 5xx may follow a committed creation. Only GET
                 # reconciliation may retry; a temporarily empty list is not
@@ -549,17 +566,22 @@ class Mirror:
                     begin_changes()
                     self.target.request("DELETE", f"/releases/assets/{asset['id']}")
             release = self.refresh_target(release, "before publication")
-            if mutating and (release.get("draft") is not True or release.get("prerelease") is not True or any(release.get(key) != value for key, value in desired.items())):
+            if mutating and (release.get("draft") is not True or release.get("prerelease") is not False or any(release.get(key) != value for key, value in desired.items())):
                 raise MirrorError("Target draft metadata changed before publication; leaving it unpublished")
-            if release.get("draft") is not False or release.get("prerelease") is not True or any(release.get(key) != value for key, value in desired.items()):
+            needs_latest = False
+            if not mutating and self.baseline.is_latest and release.get("draft") is False and release.get("prerelease") is False:
+                target_latest = self.target.latest_release()
+                needs_latest = not (target_latest and target_latest.get("id") == release.get("id"))
+            if release.get("draft") is not False or release.get("prerelease") is not False or any(release.get(key) != value for key, value in desired.items()) or needs_latest:
                 begin_changes()
             if mutating:
-                self.unchanged()
                 self.target.request("PATCH", f"/releases/{release['id']}", {
-                    "draft": False, "prerelease": True, "make_latest": "false"})
+                    "draft": False, "prerelease": False,
+                    "make_latest": "true" if self.baseline.is_latest else "false"},
+                    before_attempt=self.unchanged)
             published = self.refresh_target(release, "after publication")
-            if published.get("draft") is not False or published.get("prerelease") is not True:
-                raise MirrorError("Target was not published as a prerelease")
+            if published.get("draft") is not False or published.get("prerelease") is not False:
+                raise MirrorError("Target was not published as a stable release")
             if any(published.get(key) != value for key, value in desired.items()):
                 raise MirrorError("Published target title or notes did not match the source release")
             final = self.inventory(published)
@@ -588,8 +610,9 @@ def main():
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            for key in ("target-tag", "release-url", "status"):
-                output.write(f"{key}={result[key]}\n")
+            for key in ("target-tag", "release-url", "status", "make-latest"):
+                value = result[key]
+                output.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
 
 
 if __name__ == "__main__":
