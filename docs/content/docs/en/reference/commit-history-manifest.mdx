@@ -1,0 +1,60 @@
+---
+title: Script Commit History Manifest
+description: Channel-isolated caching, fallback chain, and .baas-commit-history.json schema for backend get_commit_history.
+---
+
+Clients and WebUI query backend script commits via `get_commit_history` on the authenticated `/ws/trigger` channel with three parameters:
+
+- `channel`: `stable` or `dev` (defaults to the configured update channel).
+- `limit`: `1`–`500` (defaults to `100`).
+- `refresh`: boolean indicating whether to bypass the fresh cache.
+
+No unauthenticated HTTP endpoint is exposed, and querying commit history never modifies the configured update channel or Mirror CDK.
+
+## Channel Isolation and Metadata Scope
+
+Commit history is strictly isolated by update channel and tracks the `master` branch:
+
+- **`stable`**: `pur1fying/blue_archive_auto_script`
+- **`dev`**: `Kiramei/baas-dev`
+
+The backend first checks a 10-minute metadata cache before querying GitHub's commits list API. Each record retains only the full commit hash, author name, and subject first line; individual commit file diffs, email addresses, bodies, and tree objects are neither fetched nor stored. UI views may display the first six characters of each hash.
+
+## Caching and Offline Fallback Order
+
+Cached entries live in `config/commit-history/{channel}.json` (capped at 500 entries and 2 MiB, written via atomic replacement). When network requests fail, the service falls back in order:
+
+1. Same-channel local metadata cache (`config/commit-history/{channel}.json`);
+2. Local Git commit history matching the channel upstream on `master`;
+3. The packaged `.baas-commit-history.json` manifest in the installation root.
+
+Response fields `source`, `stale`, `partial`, and `issue` report data origin and completeness; partial pagination failures still return entries already collected. The cache is not a Git object store, and history queries never run `fetch`, `deepen`, `unshallow`, `checkout`, or any update operation.
+
+## Packaging `.baas-commit-history.json`
+
+Snapshot packaging workflows generate the lightweight manifest before stripping `.git`:
+
+```sh
+python3 develop_tools/package_commit_history.py --repository pur1fying/blue_archive_auto_script
+```
+
+Manifest format (Schema v1):
+
+```json
+{
+  "schema": 1,
+  "repository": "pur1fying/blue_archive_auto_script",
+  "reference": "master",
+  "entries": [
+    {
+      "hash": "0123456789abcdef0123456789abcdef01234567",
+      "author": "Example",
+      "message": "Example subject"
+    }
+  ]
+}
+```
+
+Shallow CI clones backfill entries through GitHub's metadata API anchored to the packaged commit without downloading historical Git objects. An optional `GITHUB_TOKEN` is used solely for that CI query and never written into the manifest or logs; if the API is unavailable, locally available commits are retained.
+
+Missing Mirror dev URLs or Mirror CDK validation failures do not affect GitHub, local Git, or cache history sources. When an older archive lacks a manifest and has no local Git, cache, or network access, the UI simply reports history as unavailable without downloading a repository or treating commit metadata as package authenticity proof.

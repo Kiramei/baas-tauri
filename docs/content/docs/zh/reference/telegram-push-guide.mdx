@@ -1,0 +1,64 @@
+---
+title: Telegram 推送配置指南
+description: 创建 Telegram Bot、获取 Chat ID、在 BAAS 中配置推送以及使用脚本本地验证和排查的完整步骤。
+---
+
+BAAS 支持在**运行出错**或**任务完成**时向指定 Telegram 会话发送通知，适合挂机时通过手机接收状态。界面中各个推送字段的完整说明见[维护功能 · 推送通知](../features/maintenance#推送通知)。
+
+## 1. 客户端配置入口
+
+打开 BAAS 客户端：**配置 → 维护 → 推送通知**，在 Telegram 区域填写以下字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| Telegram Bot Token | 由 BotFather 颁发的机器人 Token，形如 `123456:ABC-DEF...`；留空不启用 |
+| Telegram Chat ID | 接收消息的私聊或群组 ID（群组通常为负数）；以字符串保存 |
+| Telegram 代理 | 可选，形如 `http://127.0.0.1:7890`；在无法直连 Telegram 的网络环境中填写 |
+| Telegram API 地址 | 可选自定义反向代理或 API 基址，留空默认使用 `https://api.telegram.org` |
+
+- 仅当 **Bot Token 与 Chat ID 同时填写** 时，Telegram 推送才会启用；与 Server 酱、飞书、企业微信等其他渠道互不影响。
+- 若使用代理，代理请求由**脚本后端**发起：Docker 部署时 `127.0.0.1` 指容器自身，Android 部署时指手机本机。
+
+## 2. 获取 Bot Token
+
+1. 在 Telegram 中搜索 **@BotFather** 并开始对话。
+2. 发送 `/newbot`，按提示依次设置机器人显示名与以 `bot` 结尾的用户名。
+3. 创建完成后，复制 BotFather 返回的 Bot Token。
+
+## 3. 获取 Chat ID
+
+1. 先主动给你创建的机器人发送任意一条消息（例如 `/start`）；若是群组推送，先把机器人拉进群并在群里发一条消息。
+2. 在浏览器打开以下地址（替换 `<你的Token>`）：
+
+```text
+https://api.telegram.org/bot<你的Token>/getUpdates
+```
+
+3. 在返回的 JSON 中找到 `message.chat.id`，该数字即为 Chat ID。
+
+> 机器人无法主动发起私聊；如果 `getUpdates` 返回 `[]`，请先向机器人发送一条消息再刷新查询。
+
+## 4. 本地脚本验证（无需启动游戏）
+
+在 BAAS 后端项目根目录，可用项目 `.venv` 里的 Python 运行测试脚本验证离线格式或真实推送：
+
+```bat
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py --offline
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py
+.venv\Scripts\python.exe develop_tools\demo_telegram_push.py --token <TOKEN> --chat-id <CHAT_ID> --proxy http://127.0.0.1:7890
+```
+
+凭据读取优先级为：命令行参数 ＞ 环境变量（`BAAS_TELEGRAM_BOT_TOKEN` / `BAAS_TELEGRAM_CHAT_ID` / `BAAS_TELEGRAM_PROXY` / `BAAS_TELEGRAM_API`）＞ `config/<region>/config.json`。
+
+运行离线单元测试（无需外网）：
+
+```bat
+.venv\Scripts\python.exe -m unittest develop_tools.test.test_telegram_push -v
+```
+
+## 5. 常见问题排查
+
+- **日志出现 `push exception: ConnectionError`**：后端网络无法直连 Telegram，请配置可用代理或自定义 API 地址；日志不会输出 Token 与敏感 URL。
+- **日志出现 `push failed: chat not found`**：Chat ID 填写有误、未先给机器人发过消息，或目标为群组但机器人尚未入群。
+- **日志出现 `push failed: Unauthorized`**：Bot Token 填写错误或已在 BotFather 中被撤销/重置。
+- **代理可用但偶发超时**：后端推送默认 30 秒超时，超时仅记录错误日志，不会阻塞主任务调度继续运行。

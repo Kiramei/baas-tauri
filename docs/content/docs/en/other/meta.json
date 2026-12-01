@@ -4,6 +4,10 @@
     "[Release History](/docs/reference/release-history)",
     "[Troubleshooting](/docs/reference/troubleshooting)",
     "[Reporting Issues and Uninstalling](/docs/reference/report-uninstall)",
-    "[Installer Configuration setup.toml](/docs/reference/setup-toml)"
+    "[Installer Configuration setup.toml](/docs/reference/setup-toml)",
+    "[USB Android Device via PC BAAS](/docs/reference/usb-android-adb)",
+    "[Telegram Push Notification Guide](/docs/reference/telegram-push-guide)",
+    "[Official QQ Groups and Community Rules](/docs/reference/community)",
+    "[Credits and Acknowledgements](/docs/reference/credits)"
   ]
 }

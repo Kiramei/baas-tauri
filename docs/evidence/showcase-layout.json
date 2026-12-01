@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-28T13:32:01.672Z",
+  "checkedAt": "2026-12-01T12:56:38.859Z",
   "cases": 40,
   "failures": 0,
   "staticReferences": 231,
@@ -7,7 +7,7 @@
   "testedSources": {
     "docs/scripts/check-showcase.mjs": "c681b0079d51494ef37411eb8ef103d8cd93a467f357e3d5e01e55740b65a61e",
     "docs/lib/reviewed-desktop-assets.mjs": "1bdaaabd7621280291d80579eee56429c1ce188bbff79c0d3bc52dd32c77cd48",
-    "docs/evidence/webp-publication.json": "ace890c7b0e10f0e94d51b5df649873fc62c9ae4082f9b4c1851223443669174",
+    "docs/evidence/webp-publication.json": "baca726d986b960634326c237f6aa89c0e592d6bfabdd3e9343a94b0f563183c",
     "docs/lib/showcase-media.mjs": "7754f36ce8b51a68147e3ecef93e9dbdf05dc940241a946bd524a2dd8a3b0ef9",
     "docs/lib/showcase-assets.json": "a49133241a1c9ae045f28f4fc14efb71f5d8ef206d6c927543a1ae1982730177",
     "docs/lib/remark-doc-links.mjs": "c5fe1c58ad85243c363c21e7ba9fbec349b8dc17caefda356079f57a1edd6f05",

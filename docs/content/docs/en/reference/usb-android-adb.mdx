@@ -1,0 +1,42 @@
+---
+title: USB Android Device via PC BAAS
+description: Run Blue Archive on a physical Android phone connected over USB ADB to desktop BAAS with temporary 720×1280 resolution scaling.
+---
+
+If you want to run BAAS on a PC while running the game on a physical Android phone connected over USB, follow these steps to configure ADB and temporarily set the screen resolution.
+
+> If you prefer running BAAS natively on the Android phone itself without a PC, see the [Android Guide](../guide/android) instead.
+
+## 1. Enable USB Debugging and Find the Device Serial
+
+1. Connect the Android phone to your PC with a USB cable.
+2. Enable **Developer Options → USB Debugging** on the phone and authorize the computer when prompted.
+3. Run `adb devices` in a terminal to retrieve the device serial:
+
+```shell
+adb devices
+# List of devices attached
+# xxxxxxxx        device
+```
+
+Note the identifier shown next to `device` (referred to as `<serial>` below).
+
+## 2. Temporarily Set Resolution to `720×1280`
+
+BAAS recognition expects a 16:9 baseline (`1280×720` landscape / `720×1280` portrait). Before starting automation, override the device display resolution via ADB:
+
+```shell
+adb -s <serial> shell wm size 720x1280
+```
+
+## 3. Configure the Device Serial in BAAS
+
+Open [Emulator and Connection Settings](../features/emulator) in BAAS, configure the ADB target using `<serial>` (or the corresponding connection string), verify capture and input control methods, and start your schedule.
+
+## 4. Restore the Native Display Resolution Afterward
+
+When finished, restore the phone's default display resolution:
+
+```shell
+adb -s <serial> shell wm size reset
+```
