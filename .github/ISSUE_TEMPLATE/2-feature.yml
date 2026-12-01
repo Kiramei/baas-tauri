@@ -1,0 +1,43 @@
+name: 功能建议 / Feature request
+description: 提出新功能或改进现有操作的建议。/ Suggest a new feature or an improvement.
+labels:
+  - Feature Request
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 功能模块 / Affected area
+      description: 安装、更新或 Docker 部署选 Installation & Updates，ADB 或投屏选 Device & Streaming。/ Choose the closest area, or Other / Unsure.
+      options:
+        - Client UI
+        - Installation & Updates
+        - BAASX
+        - WebUI
+        - Profiles & Configuration
+        - Scheduler
+        - Plugins
+        - Device & Streaming
+        - Backend Connection
+        - Build & Release
+        - Other / Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: use-case
+    attributes:
+      label: 使用场景 / Use case
+      description: 你想完成什么？现有流程在哪一步遇到限制？/ What are you trying to do, and where does the current workflow fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期望的改进 / Desired improvement
+      description: 描述改进后你能完成的操作，以及怎样判断需求已经满足。/ Describe what you would be able to do and how you would know the change works.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 替代方案 / Workarounds
+      description: 如已有临时解决办法，请说明做法及其局限。/ If you have a workaround, describe it and its limitations.
