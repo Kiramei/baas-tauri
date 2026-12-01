@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "학생 추가",
-    "search": "학생 검색"
+    "addCustomName": "‘{{name}}’ 추가",
+    "search": "학생 검색",
+    "searchOrEnterName": "학생 검색 또는 이름 입력"
   },
   "sweepPlan": {
     "add": "스테이지 추가",

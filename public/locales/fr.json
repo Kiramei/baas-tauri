@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "Ajouter élève",
-    "search": "Rechercher un étudiant"
+    "addCustomName": "Ajouter « {{name}} »",
+    "search": "Rechercher un étudiant",
+    "searchOrEnterName": "Rechercher ou saisir un nom"
   },
   "sweepPlan": {
     "add": "Ajouter un niveau",

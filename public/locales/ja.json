@@ -1456,7 +1456,9 @@
   },
   "student": {
     "add": "生徒を追加",
-    "search": "生徒を検索"
+    "addCustomName": "「{{name}}」を追加",
+    "search": "生徒を検索",
+    "searchOrEnterName": "生徒を検索、または名前を入力"
   },
   "sweepPlan": {
     "add": "任務を追加",
