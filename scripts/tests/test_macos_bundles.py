@@ -405,7 +405,7 @@ class DmgLayoutFixTests(unittest.TestCase):
 
         detach.assert_called_once()
         run.assert_called_once()
-        self.assertEqual(run.call_args.args[0][:5], ["hdiutil", "convert", dmg, "-format", "UDRW"])
+        self.assertEqual(run.call_args.args[0][:5], ["hdiutil", "convert", dmg.resolve(), "-format", "UDRW"])
         self.assertEqual(dmg.read_bytes(), b"original signed app image")
 
     def test_ambiguous_background_location_is_rejected(self):
