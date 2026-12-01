@@ -82,6 +82,7 @@ RULES = [
     (("scripts/portable-fixed-webview2.mjs",), CONTRACTS),
     (("scripts/ci/*", ".github/workflows/*", ".github/actions/*", "scripts/*updat*", "scripts/*release*", "scripts/normalize-linux-release.mjs", "scripts/archive-signatures.mjs", "scripts/tests/test_mirror_upstream_release.py",
       "scripts/audit-archived-shm.py", "scripts/backend-smoke.py", "scripts/prepare-local-preview.py"), CONTRACTS),
+    ((".github/ISSUE_TEMPLATE/*", ".github/labels.json"), CONTRACTS),
     ((".github/*", ".git*", ".prettier*", "renovate.json", "LICENSE"), set()),
 ]
 

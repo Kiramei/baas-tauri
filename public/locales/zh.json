@@ -1123,6 +1123,17 @@
     "formationMethod": "编队方式",
     "maxRefreshCount": "队伍刷新上限",
     "maxUnavailableStudentCount": "不可用学生上限",
+    "seasonActive": "进行中",
+    "seasonEnds": "本期结束时间",
+    "seasonExpired": "上期已结束（待同步）",
+    "seasonHighestStage": "最高通关层",
+    "seasonNextOpens": "预计下期开放时间",
+    "seasonOffSeason": "休赛期",
+    "seasonPreviousHighestStage": "上期最高通关层",
+    "seasonStatus": "赛季状态",
+    "seasonUnrecorded": "未记录",
+    "seasonWaiting": "等待检测下期开放时间。",
+    "seasonWindow": "本期时间",
     "useCurrentFormation": "使用当前编队"
   },
   "friend": {

@@ -1123,6 +1123,17 @@
     "formationMethod": "편성 방식",
     "maxRefreshCount": "편성 새로고침 한도",
     "maxUnavailableStudentCount": "사용 불가 학생 한도",
+    "seasonActive": "진행 중",
+    "seasonEnds": "이번 시즌 종료 시간",
+    "seasonExpired": "이전 시즌 종료 (업데이트 대기 중)",
+    "seasonHighestStage": "최고 클리어 층",
+    "seasonNextOpens": "다음 시즌 시작 예정",
+    "seasonOffSeason": "비시즌",
+    "seasonPreviousHighestStage": "이전 시즌 최고 클리어 층",
+    "seasonStatus": "시즌 상태",
+    "seasonUnrecorded": "기록 없음",
+    "seasonWaiting": "다음 시즌 시작 시간 확인을 기다리는 중입니다.",
+    "seasonWindow": "이번 시즌 기간",
     "useCurrentFormation": "현재 편성 사용"
   },
   "friend": {

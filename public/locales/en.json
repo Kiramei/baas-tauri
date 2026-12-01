@@ -1123,6 +1123,17 @@
     "formationMethod": "Team selection",
     "maxRefreshCount": "Team refresh limit",
     "maxUnavailableStudentCount": "Unavailable student limit",
+    "seasonActive": "In progress",
+    "seasonEnds": "Season ends",
+    "seasonExpired": "Previous season ended (awaiting update)",
+    "seasonHighestStage": "Highest cleared stage",
+    "seasonNextOpens": "Expected next opening",
+    "seasonOffSeason": "Off-season",
+    "seasonPreviousHighestStage": "Previous season’s highest stage",
+    "seasonStatus": "Season status",
+    "seasonUnrecorded": "Not recorded",
+    "seasonWaiting": "Waiting for the next season to be detected.",
+    "seasonWindow": "Season period",
     "useCurrentFormation": "Use current formation"
   },
   "friend": {
