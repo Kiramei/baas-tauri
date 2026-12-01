@@ -7,22 +7,20 @@ import { openDocumentation } from "@/shared/Documentation";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { formatBackendConnectionStatus } from "@/shared/BackendConnectionStatus";
 import { useBackendConnectionStatus } from "@/shared/useBackendConnectionStatus";
-import { useClientHistory } from "@/context/AboutBaasProvider";
 
 const frontendProjectUrl = "https://github.com/Kiramei/baas-tauri";
 const scriptProjectUrl = "https://github.com/pur1fying/blue_archive_auto_script";
 
 interface AboutBaasModalProps {
-  open: boolean;
   onClose: () => void;
+  onOpenHistory: () => void;
 }
 
-export default function AboutBaasModal({ open, onClose }: AboutBaasModalProps) {
+export default function AboutBaasModal({ onClose, onOpenHistory }: AboutBaasModalProps) {
   const { t } = useTranslation();
   const versions = useWebSocketStore((state) => state.versionStore);
   const transportMode = useWebSocketStore((state) => state.transportMode);
   const backendStatus = useBackendConnectionStatus();
-  const openHistory = useClientHistory();
 
   const clientVersion = resolveClientVersion(versions.tauri?.currentVersion);
   const commit =
@@ -58,7 +56,7 @@ export default function AboutBaasModal({ open, onClose }: AboutBaasModalProps) {
   ];
 
   return (
-    <Modal isOpen={open} onClose={onClose} title={t("about.title")}>
+    <Modal isOpen onClose={onClose} title={t("about.title")}>
       <div className="space-y-6">
         <div className="flex items-center gap-4">
           <img
@@ -100,7 +98,7 @@ export default function AboutBaasModal({ open, onClose }: AboutBaasModalProps) {
             {
               id: "client-history",
               label: t("clientHistory.title"),
-              onOpen: openHistory,
+              onOpen: onOpenHistory,
             },
             {
               id: "documentation",

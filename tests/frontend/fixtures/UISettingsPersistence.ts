@@ -15,7 +15,18 @@ Object.defineProperty(globalThis, "localStorage", {
   },
 });
 const { createUISettingsStore } = await import("../../../src/context/UISettingsProvider");
+for (const zoomScale of [0, null, -10]) {
+  values.set("uiSettings", JSON.stringify({ zoomScale, theme: "dark" }));
+  const repaired = createUISettingsStore();
+  assert.equal(repaired.getSnapshot().zoomScale, 100);
+  assert.equal(JSON.parse(values.get("uiSettings")!).zoomScale, 100);
+  assert.equal(repaired.getSnapshot().theme, "dark");
+}
 const store = createUISettingsStore();
+store.set((settings) => ({ ...settings, zoomScale: 125 }));
+store.set((settings) => ({ ...settings, zoomScale: Number("") }));
+assert.equal(store.getSnapshot().zoomScale, 125);
+assert.equal(JSON.parse(values.get("uiSettings")!).zoomScale, 125);
 let notifications = 0;
 store.subscribe(() => {
   notifications += 1;
