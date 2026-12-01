@@ -631,6 +631,25 @@ class MirrorTests(unittest.TestCase):
         self.assertTrue(fake.releases[fake.target]["draft"])
         self.assertFalse(any(event["method"] == "PATCH" and event["route"] == "/releases/2" and event["payload"].get("draft") is False for event in fake.events))
 
+    def test_publication_retry_stops_if_source_latest_advances(self):
+        fake = FakeGitHub()
+        fake.asset(fake.source, "app.zip", b"client")
+
+        def fail_publication(request, event):
+            self.assertEqual(event["payload"]["make_latest"], "true")
+            fake.source_latest = {"id": 99, "tag_name": "v1.3.0", "draft": False, "prerelease": False}
+            raise HTTPError(request.full_url, 503, "fixture", {}, io.BytesIO(b"{}"))
+
+        fake.failures["PATCH", "/releases/2"] = [fail_publication]
+        with self.assertRaisesRegex(mirror.MirrorError, "Source release or asset set changed"):
+            fake.run()
+
+        publish_attempts = [event for event in fake.events if event["method"] == "PATCH"
+                            and event["route"] == "/releases/2" and event["payload"]["draft"] is False]
+        self.assertEqual(len(publish_attempts), 1)
+        self.assertEqual(fake.sleeps[-1:], [1])
+        self.assertTrue(fake.releases[fake.target]["draft"])
+
     def test_existing_prerelease_or_non_latest_mirror_is_promoted_to_latest(self):
         for case, prerelease, immutable in (
             ("legacy-prerelease", True, False),

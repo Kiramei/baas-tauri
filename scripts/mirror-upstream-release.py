@@ -114,7 +114,8 @@ class GitHub:
         self.sleep(delay)
         return True
 
-    def request(self, method, route, payload=None, *, upload=None, name=None, label=None, destination=None):
+    def request(self, method, route, payload=None, *, upload=None, name=None, label=None, destination=None,
+                before_attempt=None):
         if self.read_only and method != "GET":
             raise MirrorError("A read-only GitHub client cannot mutate a repository")
         host = "uploads.github.com" if upload is not None else "api.github.com"
@@ -133,6 +134,8 @@ class GitHub:
             headers["Content-Type"] = "application/octet-stream"
             headers["Content-Length"] = str(upload.stat().st_size)
         for attempt in range(self.attempts):
+            if before_attempt is not None:
+                before_attempt()
             if self.clock() >= self.deadline:
                 raise MirrorError("Mirror deadline reached")
             try:
@@ -572,10 +575,10 @@ class Mirror:
             if release.get("draft") is not False or release.get("prerelease") is not False or any(release.get(key) != value for key, value in desired.items()) or needs_latest:
                 begin_changes()
             if mutating:
-                self.unchanged()
                 self.target.request("PATCH", f"/releases/{release['id']}", {
                     "draft": False, "prerelease": False,
-                    "make_latest": "true" if self.baseline.is_latest else "false"})
+                    "make_latest": "true" if self.baseline.is_latest else "false"},
+                    before_attempt=self.unchanged)
             published = self.refresh_target(release, "after publication")
             if published.get("draft") is not False or published.get("prerelease") is not False:
                 raise MirrorError("Target was not published as a stable release")
