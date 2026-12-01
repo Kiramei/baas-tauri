@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-29T08:51:04.590Z",
+  "checkedAt": "2026-12-01T19:57:32.179Z",
   "cases": 8,
   "failures": 0,
   "nativeCommandsExecuted": false,
@@ -24,8 +24,8 @@
     "src-tauri/src/commands.rs": "127e39614322775e88931c1d12d1ca095505a2795a587d797d4c1826532395df",
     "src-tauri/src/mobile_commands.rs": "c29d337da0d18e44e1c7b69792ae645ed5ed1d2a60d1379d314d2a209381272a",
     ".github/workflows/docs-validation.yml": "ff7abfd701b00568f35a89acdcc4513198dba7f20be72a7f805b6e21b8d46a2a",
-    "docs/content/docs/en/reference/client-api.mdx": "b906321d99d3c645cf8bbdc8221d768ba0468719f88bafa1c109e4032477c5d5",
-    "docs/content/docs/zh/reference/client-api.mdx": "3d58b9c9fd5c81aff7f828a6737bc36d059c1779c0d0a69ca4c035ca06f88590"
+    "docs/content/docs/en/reference/client-api.mdx": "30b996d47de600d4b80fb74c5e7bebca36e2622689b020c9def17c5c284fd253",
+    "docs/content/docs/zh/reference/client-api.mdx": "73d2f15a073f35314abd2c6cd927c178ea1e1fd8982124b29ae700317d5d2cb3"
   },
   "results": [
     {

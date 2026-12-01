@@ -91,7 +91,7 @@ try {
   clearTimeout(initializationTimer);
 }
 assert.equal(
-  store.getState()._android_ui_ready,
+  store.getState()._client_data_ready,
   true,
   "zero user profiles is a valid initialized Android workspace"
 );
@@ -213,7 +213,7 @@ stop();
 // Missing IPC snapshots must expose a retryable stage rather than spin forever.
 omitStaticSnapshot = true;
 store.setState({
-  _android_ui_ready: false,
+  _client_data_ready: false,
   _auth_error: null,
   staticStore: {},
   _receivedSnapshots: {},
@@ -223,7 +223,7 @@ globalThis.setTimeout = ((callback: TimerHandler, delay?: number, ...args: any[]
   originalSetTimeout(callback, delay === 90_000 ? 0 : delay, ...args)) as typeof setTimeout;
 try {
   await store.getState().init();
-  assert.equal(store.getState()._android_ui_ready, false);
+  assert.equal(store.getState()._client_data_ready, false);
   assert.equal(store.getState()._initiating, false);
   assert.match(store.getState()._auth_error ?? "", /static configuration/);
 } finally {
@@ -232,7 +232,7 @@ try {
 omitStaticSnapshot = false;
 await store.getState().init();
 assert.equal(
-  store.getState()._android_ui_ready,
+  store.getState()._client_data_ready,
   true,
   "a valid retry completes the same initialization path"
 );

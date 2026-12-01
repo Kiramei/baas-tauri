@@ -41,6 +41,7 @@ import {
   publishScriptStatus,
   publishRejectedStopOutcome,
   statusTimestamp,
+  trackSchedulerStart,
 } from "@/shared/ScriptStatusEvents";
 
 import { resolveBackendAddress } from "@/shared/BackendAddress";
@@ -296,7 +297,8 @@ const resetConnectionStores = (): Partial<WebSocketState> => ({
   pendingBinaryCallbacks: {},
   pendingBinaryQueue: [],
   _all_data_initialized: false,
-  _android_ui_ready: false,
+  _runtime_failure: null,
+  _client_data_ready: false,
   _heartbeat_time: 0,
   _initiating: false,
 });
@@ -342,6 +344,24 @@ const closeBusinessConnections = (closeControl: boolean): number => {
       : {}),
   }));
   return transportGeneration;
+};
+
+/** Discards channels and callbacks belonging to the previous installer attempt. */
+export const resetSetupConnection = (address?: {
+  baseBackendAddr: string;
+  baseBackendPort: number;
+}) => {
+  transportRecoveryEpoch += 1;
+  desiredConnectionNames.clear();
+  closeBusinessConnections(true);
+  if (address) applyManagedBackendAddress(address);
+  useWebSocketStore.setState({
+    ...resetDataStores(),
+    _auth_phase: "idle",
+    _auth_error: null,
+    _server_initialized: false,
+    _pwd_epoch: 0,
+  });
 };
 
 /** Reopens every core channel that the application had requested. */
@@ -645,7 +665,8 @@ export const useWebSocketStore = create<WebSocketState>()(
     pendingBinaryQueue: [],
 
     _all_data_initialized: false,
-    _android_ui_ready: false,
+    _runtime_failure: null,
+    _client_data_ready: false,
     _heartbeat_time: 0,
     _initiating: false,
     _auth_phase: "idle",
@@ -1176,7 +1197,28 @@ export const useWebSocketStore = create<WebSocketState>()(
           "status": (message: WsMessageItem) => {
             const data = message.status;
             if (typeof data === "string" || !data) return;
-            if ("is_all_data_initialized" in data) {
+            if (
+              __WITH_TAURI__ &&
+              !__WITH_ANDROID__ &&
+              name === "provider" &&
+              isPlainObject(data.runtime_initialization)
+            ) {
+              const runtime = data.runtime_initialization;
+              if (["initializing", "failed", "ready"].includes(runtime.status)) {
+                set({
+                  _all_data_initialized: runtime.status === "ready",
+                  _runtime_failure:
+                    runtime.status === "failed"
+                      ? {
+                          stage: typeof runtime.stage === "string" ? runtime.stage : "runtime",
+                          message: typeof runtime.message === "string" ? runtime.message : "",
+                          log_path:
+                            typeof runtime.log_path === "string" ? runtime.log_path : undefined,
+                        }
+                      : null,
+                });
+              }
+            } else if ("is_all_data_initialized" in data) {
               set({ _all_data_initialized: data.is_all_data_initialized === true });
             } else if ("version" in data) {
               const version = (data as any).version;
@@ -1515,8 +1557,8 @@ export const useWebSocketStore = create<WebSocketState>()(
       if (transportSwitching) return;
       if (
         get()._initiating ||
-        (!__WITH_ANDROID__ && get()._all_data_initialized) ||
-        (__WITH_ANDROID__ && get()._android_ui_ready)
+        (get()._client_data_ready && (__WITH_ANDROID__ || get()._all_data_initialized)) ||
+        get()._runtime_failure
       ) {
         return;
       }
@@ -1535,16 +1577,21 @@ export const useWebSocketStore = create<WebSocketState>()(
           await waitFor(
             get,
             api.subscribe,
-            (state: WebSocketState) => ({ current: isCurrent(), value: selector(state) }),
+            (state: WebSocketState) => ({
+              current: isCurrent() && !state._runtime_failure,
+              value: selector(state),
+            }),
             ({ current, value }: { current: boolean; value: T }) => !current || predicate(value),
-            __WITH_ANDROID__ ? 90_000 : Infinity
+            __WITH_TAURI__ || __WITH_ANDROID__ ? 90_000 : Infinity
           );
-        } catch (error) {
-          if (!__WITH_ANDROID__) throw error;
+        } catch {
+          if (!__WITH_ANDROID__) throw new Error(t("installer.runtimeTimeout", { resource }));
           throw new Error(
             `Timed out while loading Android ${resource}; retry setup and inspect the startup log`
           );
         }
+        const failure = get()._runtime_failure;
+        if (failure) throw new Error(failure.message);
       };
 
       set((state) => ({
@@ -1677,26 +1724,25 @@ export const useWebSocketStore = create<WebSocketState>()(
           startBackendUpdaterPolling();
         }
 
-        if (__WITH_ANDROID__) {
-          // Android renders its received config snapshots without waiting for
-          // the desktop provider initialization flag.
-          set({ _android_ui_ready: true });
-        } else {
+        if (!__WITH_ANDROID__) {
           await waitForInitialization(
             (state: WebSocketState) => state._all_data_initialized,
             (status) => status
           );
         }
         if (!isCurrent()) return;
+        set({ _client_data_ready: true });
         console.info(
           `[transport] data ready mode=${get().transportMode} duration_ms=${(performance.now() - initializationStarted).toFixed(1)}`
         );
       } catch (error) {
-        if (!__WITH_ANDROID__) throw error;
         if (!isCurrent()) return;
+        if (!__WITH_TAURI__ && !__WITH_ANDROID__) throw error;
         const detail = error instanceof Error ? error.message : String(error);
         appendGlobalLog({ level: "error", message: detail } as any);
-        set({ _auth_error: detail });
+        if (__WITH_ANDROID__) set({ _auth_error: detail });
+        else if (!get()._runtime_failure)
+          set({ _runtime_failure: { stage: "runtime", message: detail } });
       } finally {
         if (initializationGeneration === transportGeneration) set({ _initiating: false });
       }
@@ -1832,8 +1878,12 @@ export const useWebSocketStore = create<WebSocketState>()(
       return cancel;
     },
 
-    trigger: (payload, callback) => {
+    trigger: (payload, callback, options) => {
       const timestamp = commandTimestamp(payload.timestamp, get());
+      const cancelRestore =
+        payload.command === "start_scheduler" && payload.config_id
+          ? trackSchedulerStart(payload.config_id, options?.restoringIdleScheduler === true)
+          : undefined;
       const stopConfigId = payload.command === "stop_scheduler" ? payload.config_id : undefined;
       const stoppedEntries = new Set<string>();
       if (stopConfigId || payload.command === "stop_all_tasks") {
@@ -1893,6 +1943,7 @@ export const useWebSocketStore = create<WebSocketState>()(
         // then so that it cannot accidentally resolve another command's wait.
         get().pendingCallbacks[timestamp] = (response) => {
           if (response?.status === "error") restoreUnsentStops();
+          if (response?.data?.status !== "started") cancelRestore?.();
           callback?.(response);
         };
       }
@@ -1903,6 +1954,7 @@ export const useWebSocketStore = create<WebSocketState>()(
       try {
         get().send("trigger", { type: "command", ...normalizedPayload });
       } catch (error) {
+        cancelRestore?.();
         restoreUnsentStops();
         delete get().pendingCallbacks[timestamp];
         throw error;

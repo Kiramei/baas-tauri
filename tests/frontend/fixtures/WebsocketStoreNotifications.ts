@@ -252,6 +252,46 @@ assert.deepEqual(
   [...beforeReconnect, "failed"],
   "a fresh initialization error can fail before a running status exists"
 );
+
+// A restored scheduler's startup status comes on a different channel from the command ACK.
+const { command: updateCommand } = await import("../../../src/shared/BackendUpdateCommands");
+for (const ackFirst of [true, false]) {
+  const beforeRestore = [...events];
+  const id = `restored-${ackFirst}`;
+  const prior = new Set(Object.keys(useWebSocketStore.getState().pendingCallbacks));
+  const restart = updateCommand("start_scheduler", id);
+  const timestamp = Object.keys(useWebSocketStore.getState().pendingCallbacks).find(
+    (key) => !prior.has(key)
+  );
+  const ack = () =>
+    opened.get("trigger")!.receive!({
+      type: "command_response",
+      command: "start_scheduler",
+      timestamp,
+      status: "ok",
+      data: { status: "started", config_id: id },
+    });
+  const report = (running: boolean, timestamp: number, exit_code: number | null = null) =>
+    provider.receive!({
+      type: "status",
+      status: {
+        config_id: id,
+        status: { running, run_mode: "scheduler", current_task: null, timestamp, exit_code },
+      },
+    });
+  if (ackFirst) ack();
+  report(true, 401);
+  if (!ackFirst) ack();
+  await restart;
+  assert.deepEqual(events, beforeRestore, "automatic scheduler restoration should be silent");
+  report(false, 402, 1);
+  report(true, 403);
+  assert.deepEqual(
+    events,
+    [...beforeRestore, "failed", "started"],
+    "a real failure and a subsequent scheduler start should still notify"
+  );
+}
 unsubscribe();
 useWebSocketStore.getState().disconnect("provider");
 useWebSocketStore.getState().disconnect("trigger");

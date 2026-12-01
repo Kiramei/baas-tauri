@@ -260,20 +260,11 @@ export const Main: React.FC<{ onReady?: () => void }> = ({ onReady = ignoreReady
     </MainLayout>
   );
 };
-const SetupPage = React.lazy(() => import("@/pages/SetupPage"));
-
 /** Renders the initial page without clearing the startup shell to an empty Suspense fallback. */
 const InitialPage: React.FC = () => {
   // LoadingPage hands off the original animated HTML shell only after the real
   // Android installer has committed, not when its lazy fallback commits.
   if (__WITH_ANDROID__) return <LoadingPage />;
-  if (__WITH_TAURI__ && !__WITH_ANDROID__ && !__WITH_WEBUI__) {
-    return (
-      <StartupShellHandoff>
-        <SetupPage />
-      </StartupShellHandoff>
-    );
-  }
   return (
     <StartupShellHandoff>
       <LoadingPage />

@@ -221,11 +221,11 @@ export const Main: React.FC = () => {
   );
 };
 /** Renders the initial page without clearing the startup shell to an empty Suspense fallback. */
-const InitialPage: React.FC = () => {
+const InitialPage = ({ onEnter }: { onEnter: () => void }) => {
   if (__WITH_TAURI__ && !__WITH_ANDROID__ && !__WITH_WEBUI__) {
     return (
       <StartupShellHandoff>
-        <SetupPage />
+        <SetupPage onEnter={onEnter} />
       </StartupShellHandoff>
     );
   }
@@ -239,6 +239,10 @@ const InitialPage: React.FC = () => {
 /** Renders the wrapped app component. */
 const WrappedApp: React.FC = () => {
   const [ready, setReady] = useState(false);
+  const [setupFinished, setSetupFinished] = useState(
+    !(__WITH_TAURI__ && !__WITH_ANDROID__ && !__WITH_WEBUI__)
+  );
+  const finishSetup = useCallback(() => setSetupFinished(true), []);
   const [hasReadyOnce, setHasReadyOnce] = useState(false);
   const [hideLoading, setHideLoading] = useState(false);
   const lowPerformanceMode = useUISetting((settings) => settings.lowPerformanceMode);
@@ -253,10 +257,10 @@ const WrappedApp: React.FC = () => {
   }, [enableBACursors, hasReadyOnce]);
 
   useEffect(() => {
-    if (ready) {
+    if (ready && setupFinished) {
       setHasReadyOnce(true);
     }
-  }, [ready]);
+  }, [ready, setupFinished]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("low-performance-mode", lowPerformanceMode);
@@ -288,7 +292,7 @@ const WrappedApp: React.FC = () => {
           }}
           className="absolute inset-0 z-100"
         >
-          <InitialPage />
+          <InitialPage onEnter={finishSetup} />
         </motion.div>
       )}
 

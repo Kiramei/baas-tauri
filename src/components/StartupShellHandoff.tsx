@@ -21,6 +21,8 @@ const StartupShellHandoff: React.FC<{ children: React.ReactNode }> = ({ children
       cancelAnimationFrame(firstFrame);
       if (secondFrame) cancelAnimationFrame(secondFrame);
       if (removalTimer) clearTimeout(removalTimer);
+      // A hidden WebView can finish setup and unmount before its first animation frame.
+      if (document.hidden) shell.remove();
     };
   }, []);
 

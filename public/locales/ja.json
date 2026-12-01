@@ -321,7 +321,6 @@
     "directoryHint": "ランタイムとスクリプトファイルはこのフォルダーにインストールされます。",
     "duration": "所要時間",
     "enter": "ホームを開く",
-    "entering": "開いています…",
     "errorHint": "セットアップに戻ってインストール先を変更するか、再試行してください。問題を報告する前にログをコピーしてください。",
     "errorTitle": "セットアップエラー",
     "exit": "キャンセル",
@@ -334,8 +333,14 @@
     "logs": "インストールログ",
     "noOutput": "ターミナル出力はまだありません。",
     "noStructuredLogs": "構造化ログはまだ記録されていません。",
+    "ocrFailed": "OCR の初期化に失敗しました",
+    "openRuntimeLogs": "ログフォルダーを開く",
     "portableHint": "ポータブルモードではアプリと同じフォルダーを使用します。",
     "preparing": "ターミナルを準備中…",
+    "retryRuntime": "初期化を再試行",
+    "runtimeFailed": "バックエンドの初期化に失敗しました",
+    "runtimeHint": "サービスログを確認し、問題を修正してから初期化を再試行してください。",
+    "runtimeTimeout": "{{resource}} の待機がタイムアウトしました。config/logs/baas-service.jsonl を確認して再試行してください。",
     "setting": "インストール設定",
     "start": "インストール開始",
     "started": "開始時刻",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "セットアップウィザード"
     },
+    "waitingRuntime": "バックエンドを初期化しています…",
     "workflowFailed": "インストールまたは更新が正常に完了しませんでした。"
   },
   "auth": {

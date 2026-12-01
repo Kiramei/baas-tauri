@@ -321,7 +321,6 @@
     "directoryHint": "L’environnement d’exécution et les scripts seront installés dans ce dossier.",
     "duration": "Durée",
     "enter": "Ouvrir l’accueil",
-    "entering": "Ouverture…",
     "errorHint": "Retournez à la configuration pour modifier le chemin d’installation ou réessayer. Copiez les journaux avant de signaler ce problème.",
     "errorTitle": "Erreur d’installation",
     "exit": "Annuler l'installation",
@@ -334,8 +333,14 @@
     "logs": "Journal d’installation",
     "noOutput": "Aucune sortie du terminal pour le moment.",
     "noStructuredLogs": "Aucun journal structuré enregistré.",
+    "ocrFailed": "Échec de l’initialisation de l’OCR",
+    "openRuntimeLogs": "Ouvrir le dossier des journaux",
     "portableHint": "Le mode portable utilise le dossier de l’application.",
     "preparing": "Préparation du terminal…",
+    "retryRuntime": "Relancer l’initialisation",
+    "runtimeFailed": "Échec de l’initialisation du backend",
+    "runtimeHint": "Consultez le journal du service, corrigez le problème signalé puis relancez l’initialisation.",
+    "runtimeTimeout": "Délai dépassé pour {{resource}}. Consultez config/logs/baas-service.jsonl et réessayez.",
     "setting": "Paramètres d'installation",
     "start": "Démarrer l'installation",
     "started": "Début",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "Assistant d'installation"
     },
+    "waitingRuntime": "Initialisation du backend en cours…",
     "workflowFailed": "L’installation ou la mise à jour n’a pas abouti."
   },
   "auth": {

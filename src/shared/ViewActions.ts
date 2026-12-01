@@ -12,10 +12,10 @@ export function canToggleWorkspaceSidebar(
   return available && desktop && !sidebarLocked;
 }
 
-export function normalizeWorkspaceZoom(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value)
+export function normalizeWorkspaceZoom(value: unknown, fallback = 100): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
     ? Math.min(MAX_WORKSPACE_ZOOM, Math.max(MIN_WORKSPACE_ZOOM, value))
-    : 100;
+    : fallback;
 }
 
 /** Use the same ten-percent scale choices as Settings, including custom intermediate values. */

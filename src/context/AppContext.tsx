@@ -29,7 +29,8 @@ export const AppProvider: React.FC<{ children: ReactNode; setReady: (value: bool
   const init = useWebSocketStore((s) => s.init);
   const authPhase = useWebSocketStore((s) => s._auth_phase);
   const allDataInitialized = useWebSocketStore((s) => s._all_data_initialized);
-  const androidUiReady = useWebSocketStore((s) => s._android_ui_ready);
+  const clientDataReady = useWebSocketStore((s) => s._client_data_ready);
+  const runtimeFailure = useWebSocketStore((s) => s._runtime_failure);
   const startupUpdateCycle = useAndroidStartupUpdateStore((state) => state.cycle);
   const androidResourcesReady = useAndroidResourcesReady(
     authPhase === "authenticated" && allDataInitialized,
@@ -65,13 +66,10 @@ export const AppProvider: React.FC<{ children: ReactNode; setReady: (value: bool
   }, [unsortedProfiles]);
 
   useEffect(() => {
-    if (
-      authPhase === "authenticated" &&
-      (__WITH_ANDROID__ ? !androidUiReady : !allDataInitialized)
-    ) {
+    if (authPhase === "authenticated" && !clientDataReady && !runtimeFailure) {
       void init();
     }
-  }, [authPhase, allDataInitialized, androidUiReady, init]);
+  }, [authPhase, clientDataReady, runtimeFailure, init]);
 
   useEffect(() => {
     setActiveProfile((prev) => {
@@ -84,13 +82,16 @@ export const AppProvider: React.FC<{ children: ReactNode; setReady: (value: bool
     setReady(
       authPhase === "authenticated" &&
         allDataInitialized &&
-        (!__WITH_ANDROID__ || (androidUiReady && androidResourcesReady && androidUpdatesReady)) &&
+        clientDataReady &&
+        !runtimeFailure &&
+        (!__WITH_ANDROID__ || (androidResourcesReady && androidUpdatesReady)) &&
         !initiating
     );
   }, [
     authPhase,
     allDataInitialized,
-    androidUiReady,
+    clientDataReady,
+    runtimeFailure,
     androidResourcesReady,
     androidUpdatesReady,
     setReady,

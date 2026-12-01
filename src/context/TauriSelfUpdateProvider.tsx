@@ -33,7 +33,10 @@ interface TauriSelfUpdateContextType {
 const TauriSelfUpdateContext = createContext<TauriSelfUpdateContextType | undefined>(undefined);
 
 /** Renders the tauri self update provider component. */
-export const TauriSelfUpdateProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export const TauriSelfUpdateProvider: React.FC<{
+  children: ReactNode;
+  backendReady?: boolean;
+}> = ({ children, backendReady = true }) => {
   const { t } = useTranslation();
   const trigger = useWebSocketStore((state) => state.trigger);
   const [updating, setUpdating] = useState(false);
@@ -59,6 +62,7 @@ export const TauriSelfUpdateProvider: React.FC<{ children: ReactNode }> = ({ chi
   const runUpdate = useCallback(async (): Promise<void> => {
     if (!__WITH_TAURI__ || running.current) return;
     running.current = true;
+    let restarting = false;
     setUpdating(true);
     setProgressOpen(true);
     setProgress(null);
@@ -79,7 +83,7 @@ export const TauriSelfUpdateProvider: React.FC<{ children: ReactNode }> = ({ chi
         toast.success(t("update.tauriUpToDate"));
         return;
       }
-      await stopAllTasks();
+      if (backendReady) await stopAllTasks();
       let downloaded = 0;
       let contentLength = 0;
       setStatus(t("update.tauriDownloading", { version }));
@@ -115,20 +119,24 @@ export const TauriSelfUpdateProvider: React.FC<{ children: ReactNode }> = ({ chi
         const { relaunch } = await import("@tauri-apps/plugin-process");
         await relaunch();
       });
+      // The portable helper exits this process shortly after the IPC returns.
+      restarting = true;
     } catch (error) {
       setErrorDetail(error instanceof Error ? error.message : String(error));
       setStatus(t("update.tauriFailed"));
     } finally {
-      running.current = false;
-      setUpdating(false);
+      if (!restarting) {
+        running.current = false;
+        setUpdating(false);
+      }
     }
-  }, [stopAllTasks, t]);
+  }, [backendReady, stopAllTasks, t]);
 
   const value = useMemo(() => ({ updating, runUpdate }), [runUpdate, updating]);
 
   return (
     <TauriSelfUpdateContext.Provider value={value}>
-      <IdleBackendUpdater clientUpdating={updating} />
+      {backendReady && <IdleBackendUpdater clientUpdating={updating} />}
       {children}
       {progressOpen && (
         <React.Suspense fallback={null}>

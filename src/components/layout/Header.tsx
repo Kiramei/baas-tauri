@@ -57,7 +57,7 @@ const Header: React.FC<{
   const canManageProfiles = useWebSocketStore(
     (state) =>
       state._auth_phase === "authenticated" &&
-      (__WITH_ANDROID__ ? state._android_ui_ready : state._all_data_initialized)
+      (__WITH_ANDROID__ ? state._client_data_ready : state._all_data_initialized)
   );
   const lowPerformanceMode = useUISetting((settings) => settings.lowPerformanceMode);
   const [desktop, setDesktop] = React.useState(

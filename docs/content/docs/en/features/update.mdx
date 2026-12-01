@@ -23,6 +23,8 @@ Native workflows, file replacement, cancellation and trust boundaries are covere
 
 Check again after changing source/channel. Blank, Checking, error or disabled-check state is not an equality proof. A backend commit and client version number are not directly comparable.
 
+On desktop, you can also check for and install a client update in the startup wizard's install settings. If the wizard opens directly to the startup log, use the button to return to install settings.
+
 When a backend update is available, desktop and WebUI sidebar actions request Stop all tasks and wait for stopped state. Native desktop then reloads into managed startup; WebUI uses its streamed updater. Android handles backend preparation on the startup page and no longer exposes the separate bottom update-log panel.
 
 Android first verifies OCR/models, script resources and authenticated configuration. When automatic updates are enabled, its startup coordinator checks the saved channel, waits for scripts/manual control to become idle, records scheduler state and applies the update before Home opens.
@@ -90,6 +92,8 @@ Each row reports method, pending/testing/success/error, elapsed seconds and a sh
 These elapsed times are one network observation, not a controlled throughput benchmark or a ranking valid for every location. SHA agreement also does not prove an entire package was downloaded or verified. Keep update-log errors and source/channel information when reporting failures.
 
 ## Automatic Idle Updates
+
+On desktop, a background script update leaves the window in the tray or minimized and keeps the focus on the app you are using. After a successful update, BAAS restores each profile's scheduler state in the background, even if you normally click **Open Home** after setup.
 
 `idleAutoUpdate` is a client-wide native setting, default on, absent in WebUI. It coordinates backend updates when a newer remote commit is known, the connection and all profile snapshots are ready, and all profiles remain idle for a stable window.
 

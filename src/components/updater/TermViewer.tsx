@@ -123,7 +123,8 @@ interface TermTaskView {
 }
 
 interface TermViewerProps {
-  onAbort?: () => void | Promise<void>;
+  onBackToSetup: () => Promise<void>;
+  backDisabled: boolean;
   onReady?: () => void | Promise<void>;
   onFailure?: (failure: { step: string; message: string }) => void;
   onSessionFinished?: (success: boolean) => void;
@@ -553,7 +554,8 @@ const WorkflowGraph: React.FC<{
 
 /** Renders the term viewer component. */
 const TermViewer: React.FC<TermViewerProps> = ({
-  onAbort,
+  onBackToSetup,
+  backDisabled,
   onReady,
   onFailure,
   onSessionFinished,
@@ -836,15 +838,14 @@ const TermViewer: React.FC<TermViewerProps> = ({
               <Copy className="size-4" />
             </Button>
           </IconTooltip>
-          {onAbort && (
-            <Button
-              variant="ghost"
-              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-destructive"
-              onClick={() => void onAbort()}
-            >
-              {t("common.cancel")}
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            className="h-8 px-2.5 text-xs text-muted-foreground"
+            disabled={backDisabled}
+            onClick={() => void onBackToSetup()}
+          >
+            {t("installer.backToSetup")}
+          </Button>
         </div>
       </div>
 

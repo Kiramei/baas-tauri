@@ -35,11 +35,11 @@ snapshot.entries;
 | 命令 | 业务参数 | 行为 |
 | ---- | -------- | ---- |
 | `baas_notify` | 通知内容 | 交给通知插件处理，权限与送达情况取决于平台。 |
-| `splash_off` | 无 | 主窗口存在时显示并聚焦。 |
+| `splash_off` | 无 | 显示并聚焦主窗口。桌面端每次启动仅执行一次，之后重载页面会保留窗口状态。 |
 | `native_window_controls_state` | 无 | 读取原生窗口控制状态。 |
 | `native_window_controls_set_blocked` | `{ blocked }` | 更新原生窗口控制的阻塞状态。 |
 | `set_backend_locale` | `{ lang }` | 更新桌面宿主与托盘语言；移动端实现为空操作。 |
-| `open_backend_config_folder` | 无 | 打开受管理后端的配置目录。 |
+| `open_backend_config_folder` | 可选布尔值 `logs` | 打开受管理后端的配置目录。传入 `true` 时打开其中的 `logs` 日志目录。 |
 | `set_minimize_to_tray` | `{ enabled }` | 返回托盘处理是否可用，移动端返回 `false`。 |
 | `shortcut_apply_bindings` | `{ bindings }` | 注册桌面全局快捷键，Android 将启用的绑定列入拒绝报告。 |
 | `open_main_devtools` | 无 | 打开桌面 WebView 开发工具，Android 为空操作。 |

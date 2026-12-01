@@ -43,7 +43,7 @@ function VersionFields({ current, latest, currentDetail, latestDetail }: Version
   );
 }
 
-function ClientVersionOverview() {
+export function ClientVersionOverview({ updatesDisabled = false }: { updatesDisabled?: boolean }) {
   const { t } = useAppTranslation();
   const { updating, runUpdate } = useTauriSelfUpdate();
   const report = useWebSocketStore((state) => state.versionStore.tauri) ?? {};
@@ -55,8 +55,10 @@ function ClientVersionOverview() {
       ? resolveClientVersion(report.version, current)
       : "—";
   const busy = Boolean(report.checking || updating);
+  const installAvailable = report.updateAvailable && !updatesDisabled;
   let status = "";
-  if (report.checking) status = t("update.tauriChecking");
+  if (updatesDisabled) status = t("update.tauriDisabled");
+  else if (report.checking) status = t("update.tauriChecking");
   else if (report.error) status = t("update.tauriFailed");
   else if (report.disabled) status = t("update.tauriDisabled");
   else if (report.missingPackage) status = t("update.androidPackageUnavailable");
@@ -74,15 +76,15 @@ function ClientVersionOverview() {
           type="button"
           variant="secondary"
           className="settings-update-action"
-          disabled={busy}
-          onClick={report.updateAvailable ? runUpdate : () => void checkTauriUpdater(true, true)}
+          disabled={updatesDisabled || busy}
+          onClick={installAvailable ? runUpdate : () => void checkTauriUpdater(true, true)}
         >
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           ) : (
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          {report.updateAvailable ? t("update.tauriInstallTitle") : t("version.tapToTest")}
+          {installAvailable ? t("update.tauriInstallTitle") : t("version.tapToTest")}
         </CButton>
       </div>
     </SettingsGroup>

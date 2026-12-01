@@ -70,7 +70,7 @@ export function useAndroidStartupBackendUpdate(resourcesReady: boolean): boolean
         ready:
           resources.current &&
           state._auth_phase === "authenticated" &&
-          state._android_ui_ready &&
+          state._client_data_ready &&
           state._all_data_initialized &&
           !state._initiating &&
           state.connections.trigger?.readyState === 1,

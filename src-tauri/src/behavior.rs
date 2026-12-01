@@ -6,7 +6,7 @@ use std::{
     error::Error,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
 };
 #[cfg(not(mobile))]
@@ -22,6 +22,7 @@ pub struct BehaviorState {
     pub tray_enabled: bool,
     pub minimize_to_tray: AtomicBool,
     tray_menu: Mutex<Option<TrayMenuItems>>,
+    initial_window_reveal: OnceLock<()>,
 }
 
 #[cfg(mobile)]
@@ -44,6 +45,7 @@ impl BehaviorState {
             tray_enabled: tray_menu.is_some(),
             minimize_to_tray: AtomicBool::new(false),
             tray_menu: Mutex::new(tray_menu),
+            initial_window_reveal: OnceLock::new(),
         }
     }
 
@@ -139,18 +141,27 @@ pub fn toggle_main_window(app: &AppHandle) {
     }
 }
 
-/// Handles the splash off workflow.
+/// Reveals the desktop window on first startup, preserving its state across WebView reloads.
 #[tauri::command]
 pub async fn splash_off(app: AppHandle) {
     system_log("DEBUG", "window", "Splash close requested");
     if let Some(main) = app.get_webview_window("main") {
-        // This causes `create webview window` malfunction.
-        // main.center().ok();
-        main.show().ok();
-        main.set_focus().ok();
+        let show = || {
+            let _ = main.show();
+            let _ = main.set_focus();
+        };
+        #[cfg(not(mobile))]
+        show_on_first_bootstrap(&app.state::<BehaviorState>().initial_window_reveal, show);
+        #[cfg(mobile)]
+        show();
     } else {
         eprintln!("⚠️ main window not found when calling splash_off()");
     }
+}
+
+#[cfg(not(mobile))]
+fn show_on_first_bootstrap(initial_window_reveal: &OnceLock<()>, show: impl FnOnce()) {
+    initial_window_reveal.get_or_init(show);
 }
 
 /// Performs the set backend locale operation.
@@ -321,5 +332,22 @@ pub fn disable_f5_press_event(app: &mut App) {
                   })();
                 "#;
         _win.eval(harden_js).ok();
+    }
+}
+
+#[cfg(all(test, not(mobile)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_in_the_background_does_not_reveal_the_main_window() {
+        let launch = OnceLock::new();
+        let mut visible = false;
+        show_on_first_bootstrap(&launch, || visible = true);
+        assert!(visible);
+
+        visible = false;
+        show_on_first_bootstrap(&launch, || visible = true);
+        assert!(!visible);
     }
 }

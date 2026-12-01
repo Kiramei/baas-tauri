@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   allProfilesIdle,
   captureUpdateResumeState,
+  isUpdateResumeStateForRoot,
   restoreUpdateResumeState,
   performIdleUpdate,
 } from "../../src/shared/IdleUpdateState";
@@ -73,6 +74,21 @@ describe("idle backend update", () => {
     });
     expect(calls).toEqual(["start_scheduler:a", "stop_scheduler:b"]);
     expect(saved.running).toEqual({ a: true, b: false, removed: true });
+  });
+
+  test("background setup only resumes a valid snapshot for this installation", () => {
+    const saved = captureUpdateResumeState("D:/BAAS", ["a"], { a: idle });
+    expect(isUpdateResumeStateForRoot(saved, "D:/BAAS")).toBe(true);
+    expect(isUpdateResumeStateForRoot(saved, "D:/Other")).toBe(false);
+    for (const value of [
+      null,
+      { ...saved, schema: 2 },
+      { ...saved, running: {} },
+      { ...saved, running: [true] },
+      { ...saved, running: { a: "false" } },
+    ]) {
+      expect(isUpdateResumeStateForRoot(value, "D:/BAAS")).toBe(false);
+    }
   });
 
   test("a restore command failure is propagated so the saved state can be retried", async () => {

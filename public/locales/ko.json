@@ -321,7 +321,6 @@
     "directoryHint": "실행 환경과 스크립트 파일이 이 폴더에 설치됩니다.",
     "duration": "소요 시간",
     "enter": "홈 열기",
-    "entering": "여는 중…",
     "errorHint": "설정으로 돌아가 설치 경로를 변경하거나 다시 시도하세요. 문제를 신고하기 전에 로그를 복사하세요.",
     "errorTitle": "설치 오류",
     "exit": "설치 취소",
@@ -334,8 +333,14 @@
     "logs": "설치 로그",
     "noOutput": "아직 터미널 출력이 없습니다.",
     "noStructuredLogs": "기록된 구조화 로그가 없습니다.",
+    "ocrFailed": "OCR 초기화 실패",
+    "openRuntimeLogs": "로그 폴더 열기",
     "portableHint": "포터블 모드는 앱이 있는 폴더를 사용합니다.",
     "preparing": "터미널 준비 중…",
+    "retryRuntime": "초기화 다시 시도",
+    "runtimeFailed": "백엔드 초기화 실패",
+    "runtimeHint": "서비스 로그를 확인하고 보고된 문제를 해결한 후 초기화를 다시 시도하세요.",
+    "runtimeTimeout": "{{resource}} 대기 시간이 초과되었습니다. config/logs/baas-service.jsonl을 확인한 후 다시 시도하세요.",
     "setting": "설치 설정",
     "start": "설치 시작",
     "started": "시작 시간",
@@ -343,6 +348,7 @@
     "title": {
       "wizard": "설치 마법사"
     },
+    "waitingRuntime": "백엔드 초기화 대기 중…",
     "workflowFailed": "설치 또는 업데이트가 완료되지 않았습니다."
   },
   "auth": {

@@ -1302,5 +1302,61 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "desktopStartupSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "scope": [
+      "Client updates in desktop setup and handoff after runtime initialization",
+      "Desktop window activation, background idle updates and scheduler restoration",
+      "The Android startup coordinator uses the shared client data readiness flag"
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/behavior.rs",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "0c024d06c7502369feb8f4913ff27d51631fbcf7b064a7a2eaa22d3ec2efa59c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "c88eeecd0577716f48e464e3310e42c1a2e5689ab8ff72b6d40bd62e70933047",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/context/TauriSelfUpdateProvider.tsx",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "b75b4c0fc82106283decc972a6a62f87627b6ec13c02ade1e3f580cea7636c1c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/IdleBackendUpdater.tsx",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "f1f3fd4caa9ab86f1ce2c4eb741108beb4eb01b81d7e4721df97ea9bf641ed30",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/shared/IdleUpdateState.ts",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "5530594d9301b1709c65b541610a4db028d7792d255977c8a9985fac14964613",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "954e2b2f5e44a28f80ebb346523f48376aeb28150a847ea02639ea31013098f2",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/StartupBackendUpdate.ts",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "7d524cecd23955d6202df37c15c0f869a435507c0d0217ab2795dd2529695b0a",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/update.mdx": "6fdc8b3c4fc50aac5163b186cfd1d9d1694df4541cbd67457343e93ed8234506",
+      "docs/content/docs/zh/features/update.mdx": "bbe79ca59270416339d679b1440fe2fb2f95d1a9b20e7d1557e70a5d5a0a3a31"
+    }
   }
 }
