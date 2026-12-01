@@ -35,7 +35,7 @@ snapshot.entries;
 | Command | Application arguments | Behavior |
 | ------- | --------------------- | -------- |
 | `baas_notify` | Notification payload | Delegates to the notification plugin; notification permission and delivery remain platform-dependent. |
-| `splash_off` | None | Shows/focuses the main window when present. |
+| `splash_off` | None | Shows and focuses the main window. On desktop this runs once per app launch, so later page reloads preserve the window state. |
 | `native_window_controls_state` | None | Reads native window-control state. |
 | `native_window_controls_set_blocked` | `{ blocked }` | Updates native window-control blocking. |
 | `set_backend_locale` | `{ lang }` | Updates desktop host/tray language; the mobile implementation is a no-op. |

@@ -35,7 +35,7 @@ snapshot.entries;
 | 命令 | 业务参数 | 行为 |
 | ---- | -------- | ---- |
 | `baas_notify` | 通知内容 | 交给通知插件处理，权限与送达情况取决于平台。 |
-| `splash_off` | 无 | 主窗口存在时显示并聚焦。 |
+| `splash_off` | 无 | 显示并聚焦主窗口。桌面端每次启动仅执行一次，之后重载页面会保留窗口状态。 |
 | `native_window_controls_state` | 无 | 读取原生窗口控制状态。 |
 | `native_window_controls_set_blocked` | `{ blocked }` | 更新原生窗口控制的阻塞状态。 |
 | `set_backend_locale` | `{ lang }` | 更新桌面宿主与托盘语言；移动端实现为空操作。 |
