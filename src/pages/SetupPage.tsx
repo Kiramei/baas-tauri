@@ -634,7 +634,9 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
             open
             onCancel={() => setSettingModal(false)}
             onConfirm={async (cdk) => {
-              await persistConfig(installPath, config, cdk);
+              // The install workflow saves the current settings to the chosen directory.
+              // Only a verified replacement or an explicit removal needs to persist now.
+              if (cdk !== undefined) await persistConfig(installPath, config, cdk);
               setSettingModal(false);
             }}
           />
