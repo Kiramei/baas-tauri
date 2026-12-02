@@ -79,6 +79,7 @@
     "noneRunning": "Aucune tâche en cours d'exécution",
     "overview": "Aperçu des tâches",
     "running": "Tâche en cours",
+    "start": "Lancer la tâche",
     "status": {
       "failed": "Échec",
       "idle": "Inactif",
@@ -87,7 +88,8 @@
       "skipped": "Ignoré",
       "stopped": "Arrêté",
       "success": "Réussi"
-    }
+    },
+    "stop": "Arrêter la tâche"
   },
   "notification": {
     "script": {

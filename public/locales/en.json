@@ -79,6 +79,7 @@
     "noneRunning": "No task is currently running",
     "overview": "Task Overview",
     "running": "Running Task",
+    "start": "Start task",
     "status": {
       "failed": "Failed",
       "idle": "Idle",
@@ -87,7 +88,8 @@
       "skipped": "Skipped",
       "stopped": "Stopped",
       "success": "Success"
-    }
+    },
+    "stop": "Stop task"
   },
   "notification": {
     "script": {
