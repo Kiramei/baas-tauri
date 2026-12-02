@@ -34,9 +34,43 @@ Blank, fractional or out-of-range numeric input prevents this section's draft fr
   alt="Total Assault difficulty selection in the inline editor"
 />
 
-The only control is difficulty (`totalForceFightDifficulty`). Choices come from the connected backend and current server. Known labels include NORMAL, HARD, VERY HARD, HARDCORE, EXTREME, INSANE and TORMENT, but not every backend exposes every difficulty. An existing saved value can remain visible even when absent from the current list.
+The current Tauri inline editor directly exposes only the difficulty selector (`totalForceFightDifficulty`); mode, ticket-reservation, and formation settings are supported by newer backend builds (`module/total_assault.py`). Choices come from the connected backend and current server. Known labels include NORMAL, HARD, VERY HARD, HARDCORE, EXTREME, INSANE, TORMENT and LUNATIC, but not every backend exposes every difficulty. An existing saved value can remain visible even when absent from the current list.
 
 A selectable difficulty is not evidence that the current boss strategy, borrowing flow or your team can clear it. Validate a supported fight manually before scheduling; higher difficulty can spend attempts without completing.
+
+### Run Mode Semantics
+
+Newer backends select behavior via `totalForceFightMode`, **defaulting to `manual_only`** so enabling the task or upgrading never spends Total Assault tickets until the user explicitly switches to `auto` or `manual_high`. Unknown or malformed mode values safely fall back to `manual_only`.
+
+| Mode | Value | Active Season (`open`) | Off-Season (`off_season`) |
+| ---- | ----- | ---------------------- | ------------------------- |
+| **Manual Only** (default) | `manual_only` | **Never spends tickets**, never enters battles or sweeps, and never touches or forfeits an ongoing fight; only claims Accumulated Point Rewards | Claims Rank Rewards |
+| **Full Auto** | `auto` | Ignores manual-target and ticket-reserve settings. Continues or forfeits an existing unfinished fight if present, climbs unlocked difficulties up to `totalForceFightDifficulty` (downgrading on starting-tier defeat), sweeps all remaining tickets on the highest cleared tier, then claims Accumulated Point Rewards | Claims Rank Rewards |
+| **Manual High Difficulty** | `manual_high` | Uses the live highest unlocked tier `H` to handle opening climb, ticket reservation before manual clear, and full clearing after manual clear (see phase rules below). If an unfinished fight is already present on entry, skips battles and forfeits to protect manual progress and only claims Accumulated Point Rewards | Claims Rank Rewards |
+
+### Configuration Fields and Conditions
+
+| Field | Type and Default | Active Modes | Meaning |
+| ----- | ---------------- | ------------ | ------- |
+| `totalForceFightMode` | String, default `"manual_only"` | All | Run mode: `manual_only`, `auto`, or `manual_high` |
+| `totalForceFightDifficulty` | String, default `"NORMAL"` | `auto`, `manual_high` | **Auto-clear difficulty**: highest difficulty your auto squads can reliably clear for opening climb and daily ticket clearing |
+| `totalForceFightManualDifficulty` | String, default `"INSANE"` | `manual_high` only | **Manual target difficulty**: clearing this tier manually during the season lifts ticket reservation for subsequent runs |
+| `totalForceFightReserveTickets` | Integer, default `1` | `manual_high` only | **Reserved tickets `n` before manual clear**: `0` reserves nothing; `1`–`6` keeps at least `n` tickets after each run; `-1` keeps all tickets untouched (including gifted compensation tickets) |
+| `totalForceFightFormation` | String `"1"`–`"4"`, default `"1"` | `auto`, `manual_high` | Preferred starting in-game squad (`1`–`4`); multi-squad relay tries `[preferred, remaining in order]` and skips empty or already-used (`UNUSABLE` / `参加不可` / `无法作战`) squads |
+| `totalForceFightAutoFight` | Boolean, default `true` | `auto`, `manual_high` | Enables auto battle; when off, only sweeping runs |
+| `totalForceFightEnableSweep` | Boolean, default `true` | `auto`, `manual_high` | Enables quick sweep after clearing a battle |
+
+### Manual High Difficulty (`manual_high`) Phases and Edge Cases
+
+1. **Live three-phase evaluation (independent of season length — works across short/emergency or extended seasons):** unlocked difficulties reset each season, so the backend probes the live highest unlocked tier `H` up to `totalForceFightManualDifficulty + 1` (read-only probe; it never enters a battle above `totalForceFightDifficulty`):
+   - **Opening climb (`H <= auto difficulty`):** `totalForceFightDifficulty` has not been cleared yet this season. Climbing up to `totalForceFightDifficulty` ignores `n` so low tiers are pushed first; as soon as `totalForceFightDifficulty` is cleared, sweeping immediately obeys `n` so tickets reserved for the newly unlocked higher tier are not spent.
+   - **Waiting for manual clear (`auto difficulty < H <= manual target`):** battles and sweeps obey the budget `max(0, current_tickets - n)`. When `n = -1` or `current_tickets <= n`, battles and sweeps are skipped and only Accumulated Point Rewards are checked; when excess tickets exist, only tickets above `n` are spent on `totalForceFightDifficulty` so at least `n` tickets remain.
+   - **After manual clear (`H > manual target`, i.e. the next tier is unlocked):** reservation drops to `0` to clear all tickets. If the player cleared `totalForceFightManualDifficulty` **today** and its daily sweep is still unlocked with leftover tickets, the backend sweeps `totalForceFightManualDifficulty` directly; starting **the next day** after daily sweep resets, it never tries to auto-fight the manual target and instead clears `totalForceFightDifficulty` once plus sweeps all remaining tickets.
+2. **Gifted / overflow tickets and server cap differences:** ticket OCR accepts `current > cap` (such as maintenance compensation `4/3`, `6/3`, or `9/6`) without aborting, and sweep counts are not capped at 6. With `n >= 0`, surplus daily tickets (e.g. `n = 3` on JP's `6/6` cap) and gifted overflow tickets are automatically cleared while preserving at least `n` tickets; set `n = -1` to hold even gifted tickets untouched.
+3. **Boundary rules:**
+   - When `totalForceFightManualDifficulty <= totalForceFightDifficulty`, `manual_high` behaves identically to `auto`.
+   - When `totalForceFightManualDifficulty` is the top tier (`LUNATIC`, with no higher tier to unlock), the backend cannot detect completion via unlock state and conservatively keeps reserving `n` tickets until you switch to `auto` or set `n = 0`.
+   - Active seasons only claim Accumulated Point Rewards; Rank Rewards are claimed only after the season ends (`off_season`).
 
 ## Joint Drill
 
