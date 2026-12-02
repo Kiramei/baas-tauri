@@ -79,6 +79,7 @@
     "noneRunning": "暂无正在执行的任务",
     "overview": "任务概览",
     "running": "执行中任务",
+    "start": "开始任务",
     "status": {
       "failed": "失败",
       "idle": "空闲",
@@ -87,7 +88,8 @@
       "skipped": "已跳过",
       "stopped": "已停止",
       "success": "已成功"
-    }
+    },
+    "stop": "停止任务"
   },
   "notification": {
     "script": {

@@ -46,6 +46,11 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
   const primaryRunning = useWebSocketStore((state) =>
     activeProfile?.id ? Boolean(state.statusStore[activeProfile.id]?.running) : false
   );
+  const PrimaryRunIcon = primaryRunning ? Square : Play;
+  const primaryRunTone = primaryRunning
+    ? "bg-destructive text-destructive-foreground"
+    : "bg-primary text-primary-foreground";
+  const togglePrimaryRun = () => window.dispatchEvent(new Event("baas:toggle-primary-run"));
   const { customFrame, sidebarLocked, setExpanded } = useWindowLayout();
   const [peekContext, setPeekContext] = useState<SidebarPeekContext | null>(null);
   const { page: panePage, peek } = resolveSidebarPane(
@@ -251,7 +256,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
       }`}
     >
       <aside
-        className="desktop-app-rail hidden min-h-0 flex-col items-center gap-3 py-2 lg:col-start-1 lg:row-start-1 lg:flex"
+        className={`desktop-app-rail hidden min-h-0 flex-col items-center gap-3 py-2 lg:col-start-1 lg:row-start-1 lg:flex ${__WITH_ANDROID__ ? "overflow-y-auto" : ""}`}
         aria-label="BAAS"
       >
         {(__WITH_TAURI__ || __WITH_ANDROID__) && !customFrame && !sidebarLocked && (
@@ -318,6 +323,22 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
         </nav>
         <div className="mx-auto mt-1 w-5 border-t border-[var(--workspace-edge)]" />
         <div className="min-h-2 flex-1" />
+        {__WITH_ANDROID__ && (
+          <>
+            <button
+              type="button"
+              disabled={!activeProfile}
+              onClick={togglePrimaryRun}
+              className={`android-rail-primary-run flex min-h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] font-semibold leading-3 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${primaryRunTone}`}
+            >
+              <PrimaryRunIcon aria-hidden="true" className="size-4 shrink-0 fill-current" />
+              <span className="max-w-full [overflow-wrap:anywhere]">
+                {primaryRunning ? t("task.stop") : t("task.start")}
+              </span>
+            </button>
+            <div className="min-h-2 flex-1" />
+          </>
+        )}
         {!desktopExpanded && hasAnyUpdate && !peek && (
           <div className="flex w-full flex-col gap-2 px-2">
             {hasBackendUpdate && (
@@ -507,14 +528,15 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
                   type="button"
                   aria-label={primaryRunning ? t("common.stop") : t("common.start")}
                   disabled={!activeProfile}
-                  onClick={() => window.dispatchEvent(new Event("baas:toggle-primary-run"))}
-                  className={`mobile-primary-run mx-2 grid h-14 w-14 shrink-0 -translate-y-2.5 place-items-center rounded-full border-4 border-background shadow-xl transition active:scale-95 disabled:opacity-50 ${primaryRunning ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
+                  onClick={togglePrimaryRun}
+                  className={`mobile-primary-run mx-2 grid h-14 w-14 shrink-0 -translate-y-2.5 place-items-center rounded-full border-4 border-background shadow-xl transition active:scale-95 disabled:opacity-50 ${primaryRunTone}`}
                 >
-                  {primaryRunning ? (
-                    <Square className="h-6 w-6 fill-current" />
-                  ) : (
-                    <Play className="h-7 w-7 -translate-y-px fill-current" />
-                  )}
+                  <PrimaryRunIcon
+                    aria-hidden="true"
+                    className={
+                      primaryRunning ? "size-6 fill-current" : "size-7 -translate-y-px fill-current"
+                    }
+                  />
                 </button>
               )}
             </React.Fragment>

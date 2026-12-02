@@ -79,6 +79,7 @@
     "noneRunning": "Derzeit wird keine Aufgabe ausgeführt",
     "overview": "Aufgabenübersicht",
     "running": "Laufende Aufgabe",
+    "start": "Aufgabe starten",
     "status": {
       "failed": "Fehlgeschlagen",
       "idle": "Inaktiv",
@@ -87,7 +88,8 @@
       "skipped": "Übersprungen",
       "stopped": "Gestoppt",
       "success": "Erfolgreich"
-    }
+    },
+    "stop": "Aufgabe stoppen"
   },
   "notification": {
     "script": {

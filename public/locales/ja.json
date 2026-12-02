@@ -79,6 +79,7 @@
     "noneRunning": "実行中のタスクはありません",
     "overview": "タスク概要",
     "running": "実行中のタスク",
+    "start": "タスク開始",
     "status": {
       "failed": "失敗",
       "idle": "待機中",
@@ -87,7 +88,8 @@
       "skipped": "スキップ済み",
       "stopped": "停止済み",
       "success": "成功"
-    }
+    },
+    "stop": "タスク停止"
   },
   "notification": {
     "script": {

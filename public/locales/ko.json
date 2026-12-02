@@ -79,6 +79,7 @@
     "noneRunning": "현재 실행 중인 작업이 없습니다",
     "overview": "작업 개요",
     "running": "실행 중인 작업",
+    "start": "작업 시작",
     "status": {
       "failed": "실패",
       "idle": "대기",
@@ -87,7 +88,8 @@
       "skipped": "건너뜀",
       "stopped": "중지됨",
       "success": "성공"
-    }
+    },
+    "stop": "작업 중지"
   },
   "notification": {
     "script": {
