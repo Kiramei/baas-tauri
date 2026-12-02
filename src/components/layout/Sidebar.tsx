@@ -256,7 +256,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
       }`}
     >
       <aside
-        className={`desktop-app-rail hidden min-h-0 flex-col items-center gap-3 py-2 lg:col-start-1 lg:row-start-1 lg:flex ${__WITH_ANDROID__ ? "overflow-y-auto" : ""}`}
+        className="desktop-app-rail hidden min-h-0 flex-col items-center gap-3 py-2 lg:col-start-1 lg:row-start-1 lg:flex"
         aria-label="BAAS"
       >
         {(__WITH_TAURI__ || __WITH_ANDROID__) && !customFrame && !sidebarLocked && (
@@ -329,14 +329,14 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
               type="button"
               disabled={!activeProfile}
               onClick={togglePrimaryRun}
-              className={`android-rail-primary-run flex min-h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] font-semibold leading-3 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${primaryRunTone}`}
+              className={`android-rail-primary-run hidden min-h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] font-semibold leading-3 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${primaryRunTone}`}
             >
               <PrimaryRunIcon aria-hidden="true" className="size-4 shrink-0 fill-current" />
               <span className="max-w-full [overflow-wrap:anywhere]">
                 {primaryRunning ? t("task.stop") : t("task.start")}
               </span>
             </button>
-            <div className="min-h-2 flex-1" />
+            <div className="android-rail-run-spacer hidden min-h-2 flex-1" />
           </>
         )}
         {!desktopExpanded && hasAnyUpdate && !peek && (
