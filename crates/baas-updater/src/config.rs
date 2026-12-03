@@ -23,9 +23,9 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 #[serde(rename_all = "kebab-case")]
 pub enum BackendTransport {
     /// Encrypted loopback WebSocket transport.
+    #[cfg_attr(any(windows, target_os = "linux", target_os = "macos"), default)]
     Websocket,
     /// Native shared-memory transport owned by the Tauri process.
-    #[cfg_attr(any(windows, target_os = "linux", target_os = "macos"), default)]
     Shm,
     /// Native pipe transport retained on other platforms and as an explicit choice.
     #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), default)]
@@ -505,7 +505,14 @@ mod tests {
     #[test]
     fn legacy_native_transport_migrates_once_for_current_platform() {
         let config = migrate_toml("[general]\ntransport = 'pipe'\n").unwrap();
-        assert_eq!(config.general.transport, BackendTransport::default());
+        assert_eq!(
+            config.general.transport,
+            if cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+                BackendTransport::Shm
+            } else {
+                BackendTransport::Pipe
+            }
+        );
         assert_eq!(config.general.transport_version, 1);
         let serialized = toml::to_string(&config).unwrap();
         assert_eq!(migrate_toml(&serialized).unwrap(), config);
@@ -560,7 +567,24 @@ mod tests {
 
         assert_eq!(config.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(config.general.channel, UpdateChannel::Stable);
-        assert_eq!(config.general.transport, BackendTransport::default());
+        assert_eq!(
+            config.general.transport,
+            if cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+                BackendTransport::Websocket
+            } else {
+                BackendTransport::Pipe
+            }
+        );
+        for content in [
+            "",
+            "[general]\nlaunch = true\n",
+            "[General]\nlaunch = true\n",
+        ] {
+            assert_eq!(
+                migrate_toml(content).unwrap().general.transport,
+                config.general.transport
+            );
+        }
         assert_eq!(config.general.git_backend, GitBackend::Auto);
         assert_eq!(config.python.runtime_path, "default");
         assert!(!config.general.source_list.is_empty());

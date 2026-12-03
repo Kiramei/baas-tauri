@@ -2,31 +2,33 @@ import { describe, expect, test } from "bun:test";
 import { resolveTransportMode } from "../../src/transport/factory";
 
 describe("resolveTransportMode", () => {
-  test("macOS supports shared memory and retains explicit WebSocket preferences", () => {
-    for (const mode of [undefined, "pipe", "shm", "websocket"]) {
-      expect(resolveTransportMode(mode, { android: false, tauri: true, macos: true })).toBe(
-        mode === "websocket" ? "websocket" : "shm"
-      );
+  test("defaults to WebSocket on desktop, including macOS", () => {
+    for (const capabilities of [{ sharedMemory: true }, {}, { macos: true }]) {
+      const desktop = { ...capabilities, android: false, tauri: true };
+      expect(resolveTransportMode(undefined, desktop)).toBe("websocket");
+      expect(resolveTransportMode("invalid", desktop)).toBe("websocket");
     }
   });
-  test("supports shared memory on native Windows and Linux while retaining explicit alternatives", () => {
-    const supported = { android: false, tauri: true, sharedMemory: true };
-    expect(resolveTransportMode(undefined, supported)).toBe("shm");
-    expect(resolveTransportMode("shm", supported)).toBe("shm");
-    expect(resolveTransportMode("pipe", supported)).toBe("pipe");
-    expect(resolveTransportMode("websocket", supported)).toBe("websocket");
-    expect(resolveTransportMode("shm", { ...supported, android: true })).toBe("pipe");
-    expect(resolveTransportMode("shm", { android: true, tauri: true })).toBe("pipe");
-    expect(resolveTransportMode("shm", { android: false, tauri: false })).toBe("websocket");
+
+  test("keeps supported desktop choices and falls back for unsupported IPC", () => {
+    const desktop = { android: false, tauri: true, sharedMemory: true };
+    expect(resolveTransportMode("shm", desktop)).toBe("shm");
+    expect(resolveTransportMode("pipe", desktop)).toBe("pipe");
+    expect(resolveTransportMode("websocket", desktop)).toBe("websocket");
+    expect(resolveTransportMode("shm", { ...desktop, sharedMemory: false })).toBe("pipe");
+
+    const macos = { ...desktop, macos: true };
+    expect(resolveTransportMode("shm", macos)).toBe("shm");
+    expect(resolveTransportMode("pipe", macos)).toBe("shm");
+    expect(resolveTransportMode("websocket", macos)).toBe("websocket");
   });
-  test("prefers Pipe on native clients unless WebSocket is explicitly selected", () => {
-    for (const android of [false, true]) {
-      const native = { android, tauri: true };
-      expect(resolveTransportMode(undefined, native)).toBe("pipe");
-      expect(resolveTransportMode("pipe", native)).toBe("pipe");
-      expect(resolveTransportMode("websocket", native)).toBe("websocket");
-      expect(resolveTransportMode("shm", native)).toBe("pipe");
-    }
+
+  test("defaults to Pipe on Android and accepts WebSocket", () => {
+    const android = { android: true, tauri: true, sharedMemory: true };
+    expect(resolveTransportMode(undefined, android)).toBe("pipe");
+    expect(resolveTransportMode("pipe", android)).toBe("pipe");
+    expect(resolveTransportMode("shm", android)).toBe("pipe");
+    expect(resolveTransportMode("websocket", android)).toBe("websocket");
   });
 
   test("forces WebSocket for WebUI", () => {

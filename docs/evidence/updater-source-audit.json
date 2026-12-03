@@ -1358,5 +1358,79 @@
       "docs/content/docs/en/features/update.mdx": "6fdc8b3c4fc50aac5163b186cfd1d9d1694df4541cbd67457343e93ed8234506",
       "docs/content/docs/zh/features/update.mdx": "bbe79ca59270416339d679b1440fe2fb2f95d1a9b20e7d1557e70a5d5a0a3a31"
     }
+  },
+  "desktopSetupTransportSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Desktop setup defaults to WebSocket and keeps supported saved transport choices",
+      "Desktop setup captures complete terminal output, reports backend startup errors, and releases capture when setup ends",
+      "Setup can proceed without changing the saved CDK, and Android startup keeps its existing transport and terminal behavior",
+      "The Android landscape sidebar uses the existing start and stop event"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-updater/src/android.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "99b93c69381616a1f53253fc07610470b7a8f5500b299420c10327c22d67910a",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "b45e87570336b60c0d98e2f7ca5c1f15b3fb5e4c2055eb0559e903b672aeb35d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "5c6dac2daca2bce2c96d760f6e0ac62691a6353f5070900b1f323982c4d4682c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "2095243e0f9402531c0e9b93c0c8c042f27f783e3a1338b3384b84a3186f305c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/lib.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "cd1769ac461740e24c8904373b30997c8fc5011eaa2d98148102bbcc023e439c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/layout/Sidebar.tsx",
+        "revision": "016e1a02e9c0907b889bcf232c53cf02abcd9917",
+        "sha256": "160247b0ed6e6da78794e1a14da981d1cfb63ed0aa7ceb53563a34b9977412c6",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "39c0d67e5d998b294bd940938f39c4c0f7b25457277fa90f444b9b661e1eab82",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/platform/macos/transport.ts",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "104fc6d17c60bc14bb15d339382fc0faa096687365fac80966a2b5a512607325",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/transport/factory.ts",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "a0d07aa3cd6bf4d84bdf765fb26e7f4aa190af2ff21a8475c478c2a7d644593e",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "96199f0c2ed21f58f566eb0891e850057a0428e5da09d434ccc7b3a559bb75ca",
+      "docs/content/docs/en/reference/client-api.mdx": "59fba1c1755fe0716fe42c26718845411ab8b8f9bb5a4bda5498773ec360b94f",
+      "docs/content/docs/en/reference/setup-toml.mdx": "be8c427bb9afb3ffe10d986bb67b225e7ec3ab7168ec4cc362571959ca425abc",
+      "docs/content/docs/zh/features/system.mdx": "57458549382b702f2fcfed0054132553c471718902473452e75627219d4a34fb",
+      "docs/content/docs/zh/reference/client-api.mdx": "93e37556050f1b32626a0a51511ab6348dd849c81d4b1c857f7bf5839c37cd0c",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "3c30785ffd8c1afbffd24178847a589e9292ececc4fb42411a6bd93fa757b8cf"
+    }
   }
 }

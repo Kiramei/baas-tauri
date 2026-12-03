@@ -49,7 +49,7 @@ Missing supported fields take their defaults. Empty root paths in a raw default 
 
 | Field                   | Type / meaning                                                                                                                                                  |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `transport`             | `websocket`, `pipe`, or supported desktop `shm`; native Windows/Linux/macOS default to shared memory, Android to pipe                                         |
+| `transport`             | `websocket`, `pipe`, or supported desktop `shm`; Windows, Linux, and macOS default to WebSocket, and Android defaults to pipe                                         |
 | `transport_version`     | Native transport migration marker; current value `1`, not a protocol throughput setting                                                                         |
 | `mirrorc_cdk` | Legacy field. Native clients migrate an existing key into private local storage. Manage it in Updates settings. |
 | `channel`               | `stable` or `dev`, default stable; backend delivery/ref selection, not game region or client prerelease selection                                               |
