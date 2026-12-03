@@ -5,7 +5,10 @@ use crate::system_logs::system_log;
 use baas_shortcut::{
     apply_shortcut_bindings, ShortcutBindingRequest, ShortcutRegistrationReport, ShortcutRegistry,
 };
-use baas_term::types::SessionMetadata;
+use baas_term::{
+    processor::capture_detached_process_output,
+    types::{RendererEvent, SessionMetadata},
+};
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
     config::{BackendTransport, ConfigManager, UpdaterConfig},
@@ -26,7 +29,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{mpsc::Sender, Arc, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -1284,6 +1287,7 @@ pub fn updater_start_workflow(
 #[tauri::command]
 pub fn updater_reset_backend_auth_and_restart(
     app: AppHandle,
+    setup: State<'_, UpdaterTermManager>,
     backend: State<'_, BackendProcessManager>,
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
@@ -1300,14 +1304,19 @@ pub fn updater_reset_backend_auth_and_restart(
     delete_backend_auth_files(&manager.config)?;
 
     let port = available_backend_port()?;
+    let capture = setup.capture_sender();
     match manager.config.general.transport {
-        BackendTransport::Shm => start_backend_shm_detached(&manager.config, port, &shm)?,
+        BackendTransport::Shm => {
+            start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
+        }
         BackendTransport::Pipe => {
             let name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &name)?;
+            start_backend_pipe_detached(&manager.config, port, &name, capture.as_ref())?;
             pipe.configure(name)?;
         }
-        BackendTransport::Websocket => start_backend_detached(&manager.config, port)?,
+        BackendTransport::Websocket => {
+            start_backend_detached(&manager.config, port, capture.as_ref())?
+        }
     }
     backend.remember_config(&manager.config)?;
     wait_for_backend_transport_ready(port, manager.config.general.transport, &shm)?;
@@ -1327,6 +1336,7 @@ pub fn updater_reset_backend_auth_and_restart(
 #[tauri::command]
 pub fn backend_transport_start(
     app: AppHandle,
+    setup: State<'_, UpdaterTermManager>,
     backend: State<'_, BackendProcessManager>,
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
@@ -1342,14 +1352,19 @@ pub fn backend_transport_start(
     shm.close_all()?;
 
     let port = available_backend_port()?;
+    let capture = setup.capture_sender();
     match transport {
-        BackendTransport::Websocket => start_backend_detached(&manager.config, port)?,
+        BackendTransport::Websocket => {
+            start_backend_detached(&manager.config, port, capture.as_ref())?
+        }
         BackendTransport::Pipe => {
             let pipe_name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &pipe_name)?;
+            start_backend_pipe_detached(&manager.config, port, &pipe_name, capture.as_ref())?;
             pipe.configure(pipe_name)?;
         }
-        BackendTransport::Shm => start_backend_shm_detached(&manager.config, port, &shm)?,
+        BackendTransport::Shm => {
+            start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
+        }
     }
     backend.remember_config(&manager.config)?;
     wait_for_backend_transport_ready(port, transport, &shm)?;
@@ -1377,14 +1392,19 @@ pub fn updater_abort_workflow(
 /// Performs the updater terminal snapshot operation.
 #[tauri::command]
 pub fn updater_terminal_snapshot(
+    after_transcript_revision: Option<u64>,
     manager: State<'_, UpdaterTermManager>,
 ) -> Result<TerminalSnapshot, String> {
-    system_log(
-        "TRACE",
-        "updater_terminal",
-        "Updater terminal snapshot requested",
-    );
-    manager.snapshot()
+    manager.snapshot(after_transcript_revision)
+}
+
+/// Releases the capture once Setup has finished with this session.
+#[tauri::command]
+pub fn updater_finish_terminal_capture(
+    manager: State<'_, UpdaterTermManager>,
+    session_id: String,
+) -> Result<(), String> {
+    manager.finish_capture(&session_id)
 }
 
 /// Performs the updater resize term operation.
@@ -2047,9 +2067,13 @@ fn available_backend_port() -> Result<u16, String> {
 }
 
 /// Performs the start backend detached operation.
-fn start_backend_detached(config: &UpdaterConfig, port: u16) -> Result<(), String> {
+fn start_backend_detached(
+    config: &UpdaterConfig,
+    port: u16,
+    capture: Option<&Sender<RendererEvent>>,
+) -> Result<(), String> {
     let command = launch_backend_command(config, port);
-    spawn_backend_detached(config, port, command)
+    spawn_backend_detached(config, port, command, capture)
 }
 
 /// Returns a platform-native local Pipe endpoint.
@@ -2070,12 +2094,13 @@ fn start_backend_shm_detached(
     config: &UpdaterConfig,
     port: u16,
     shm: &BackendShmManager,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     validate_backend_shm_support(config).map_err(|error| error.message())?;
     let name = backend_shm_endpoint();
     shm.configure(name.clone())?;
     let command = launch_backend_shm_command(config, port, &name);
-    if let Err(error) = spawn_backend_detached(config, port, command) {
+    if let Err(error) = spawn_backend_detached(config, port, command, capture) {
         let _ = shm.close_all();
         return Err(error);
     }
@@ -2106,9 +2131,10 @@ fn start_backend_pipe_detached(
     config: &UpdaterConfig,
     port: u16,
     pipe_name: &str,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     let command = launch_backend_pipe_command(config, port, pipe_name);
-    spawn_backend_detached(config, port, command)
+    spawn_backend_detached(config, port, command, capture)
 }
 
 /// Spawns one prepared backend command and records its PID.
@@ -2116,6 +2142,7 @@ fn spawn_backend_detached(
     config: &UpdaterConfig,
     port: u16,
     command: baas_updater::environ::CommandSpec,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     system_log(
         "INFO",
@@ -2140,7 +2167,13 @@ fn spawn_backend_detached(
         use std::os::windows::process::CommandExt;
         process.creation_flags(0x08000000);
     }
-    let child = process.spawn().map_err(|error| error.to_string())?;
+    if capture.is_some() {
+        process.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    let mut child = process.spawn().map_err(|error| error.to_string())?;
+    if let Some(capture) = capture {
+        capture_detached_process_output(&mut child, "restart-backend", "restart-backend", capture);
+    }
     let pid_file = command
         .detached_pid_file
         .clone()

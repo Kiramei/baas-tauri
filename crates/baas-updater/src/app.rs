@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use baas_term::{
-    renderer::renderer_loop,
+    renderer::{TerminalTranscript, TranscriptSnapshot, renderer_loop},
     types::{
         RendererEvent, SessionMetadata, SessionStartedPayload, TaskHandle, TermState, WorkflowPlan,
     },
@@ -70,6 +70,7 @@ pub struct TerminalSnapshot {
     pub session_id: Option<String>,
     /// Last planned workflow graph for the active session.
     pub workflow_plan: Option<WorkflowPlan>,
+    pub transcript: Option<TranscriptSnapshot>,
 }
 
 #[derive(Clone)]
@@ -109,6 +110,7 @@ impl UpdaterTermManager {
 
         let session_id = Uuid::new_v4().to_string();
         let (renderer_tx, renderer_rx) = mpsc::channel();
+        let transcript = Arc::new(Mutex::new(TerminalTranscript::default()));
         let workflow_plan =
             terminal_workflow_plan_with_migration(options.legacy_migration_dir.is_some());
         let (initial_rows, initial_cols) = {
@@ -118,6 +120,7 @@ impl UpdaterTermManager {
                 .map_err(|_| "updater manager lock poisoned")?;
             state.current_session_id = Some(session_id.clone());
             state.renderer_tx = Some(renderer_tx.clone());
+            state.transcript = Some(Arc::clone(&transcript));
             state.workflow_plan = Some(workflow_plan);
             state.tasks.clear();
             if state.rows == 0 {
@@ -147,6 +150,7 @@ impl UpdaterTermManager {
                 renderer_rx,
                 initial_rows,
                 initial_cols,
+                Some(transcript),
             )
         });
 
@@ -170,7 +174,10 @@ impl UpdaterTermManager {
     }
 
     /// Returns the active terminal workflow snapshot.
-    pub fn snapshot(&self) -> Result<TerminalSnapshot, String> {
+    pub fn snapshot(
+        &self,
+        after_transcript_revision: Option<u64>,
+    ) -> Result<TerminalSnapshot, String> {
         let state = self
             .inner
             .lock()
@@ -178,7 +185,24 @@ impl UpdaterTermManager {
         Ok(TerminalSnapshot {
             session_id: state.current_session_id.clone(),
             workflow_plan: state.workflow_plan.clone(),
+            transcript: after_transcript_revision
+                .and_then(|revision| state.transcript_after(revision)),
         })
+    }
+
+    /// Returns the output channel while Setup is still collecting its logs.
+    pub fn capture_sender(&self) -> Option<mpsc::Sender<RendererEvent>> {
+        let state = self.inner.lock().ok()?;
+        state.transcript.as_ref()?;
+        state.renderer_tx.clone()
+    }
+
+    pub fn finish_capture(&self, session_id: &str) -> Result<(), String> {
+        self.inner
+            .lock()
+            .map_err(|_| "updater manager lock poisoned")?
+            .finish_capture(session_id);
+        Ok(())
     }
 
     /// Resizes active terminal process tasks and renderer state.
@@ -223,19 +247,20 @@ impl UpdaterTermManager {
     /// current or most recent workflow run.
     pub fn abort(&self, request: WorkflowAbortRequest) -> Result<WorkflowAbortReport, String> {
         let (stopped_tasks, tx) = self.stop_all()?;
-        let cleaned_paths = if request.cleanup {
-            cleanup_workflow_state(&self.cleanup_state).map_err(|error| error.message())?
+        let cleanup = if request.cleanup {
+            cleanup_workflow_state(&self.cleanup_state).map_err(|error| error.message())
         } else {
-            Vec::new()
+            Ok(Vec::new())
         };
-        if request.emit_events
-            && let Some(tx) = tx
-        {
-            let _ = tx.send(RendererEvent::SessionFinished { success: false });
+        if let Some(tx) = tx {
+            if request.emit_events && cleanup.is_ok() {
+                let _ = tx.send(RendererEvent::SessionFinished { success: false });
+            }
+            let _ = tx.send(RendererEvent::Shutdown);
         }
         Ok(WorkflowAbortReport {
             stopped_tasks,
-            cleaned_paths,
+            cleaned_paths: cleanup?,
         })
     }
 
@@ -250,6 +275,7 @@ impl UpdaterTermManager {
             let tx = state.renderer_tx.take();
             state.current_session_id = None;
             state.workflow_plan = None;
+            state.transcript = None;
             (tasks, tx)
         };
         let stopped_tasks = tasks.len();

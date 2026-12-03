@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/Button";
 import { CircleSlash2, Copy, LoaderCircle, Terminal as TerminalIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger, IconTooltip } from "@/components/ui/Tooltip";
 import { toast } from "sonner";
-import { useGlobalLogStore } from "@/store/GlobalLogStore";
+import { copyBrowserText } from "@/shared/BrowserClipboard";
+import { readSetupTerminalTranscript } from "@/shared/SetupTerminalTranscript";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { attachAndroidReadOnlyTerminal } from "@/shared/AndroidReadOnlyTerminal";
@@ -32,14 +33,6 @@ type TermTaskStatus = "idle" | "pending" | "running" | "success" | "skipped" | "
 interface TermChunkPayload {
   sessionId: string;
   chunk: string;
-}
-
-interface TermStableRegionPayload {
-  sessionId: string;
-  taskId: string;
-  regionId: string;
-  title: string;
-  lines: string[];
 }
 
 interface TermTaskStartedPayload {
@@ -275,13 +268,6 @@ const formatTime = (value?: string) => {
   if (!Number.isFinite(timestamp)) return null;
   return new Date(timestamp).toLocaleTimeString();
 };
-
-const stripAnsi = (value: string) =>
-  value.replace(
-    // eslint-disable-next-line no-control-regex
-    /[\u001b\u009b][[\]()#;?]*(?:(?:[a-zA-Z\d]*(?:;[a-zA-Z\d]*)*)?\u0007|(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~])/g,
-    ""
-  );
 
 const plannedTasksFromNodes = (nodes: WorkflowNodePayload[]) => {
   const planned: Record<string, TermTaskView> = {};
@@ -562,17 +548,11 @@ const TermViewer: React.FC<TermViewerProps> = ({
 }) => {
   const { t } = useAppTranslation();
   const translatorRef = useRef(t);
-  const terminalLogData = useGlobalLogStore((e) => e.terminalLogData);
-  const appendTerminalLog = useGlobalLogStore((e) => e.appendTerminalLog);
-  const appendTerminalLogs = useGlobalLogStore((e) => e.appendTerminalLogs);
-
   const terminalRef = useRef<TerminalHandle | null>(null);
   const readySentRef = useRef(false);
   const onReadyRef = useRef(onReady);
   const onFailureRef = useRef(onFailure);
   const onSessionFinishedRef = useRef(onSessionFinished);
-  const appendTerminalLogRef = useRef(appendTerminalLog);
-  const appendTerminalLogsRef = useRef(appendTerminalLogs);
   const concreteFailureRef = useRef(false);
   const terminalOutputSeenRef = useRef(false);
   const [tasks, setTasks] = useState<Record<string, TermTaskView>>({});
@@ -586,16 +566,16 @@ const TermViewer: React.FC<TermViewerProps> = ({
     onReadyRef.current = onReady;
     onFailureRef.current = onFailure;
     onSessionFinishedRef.current = onSessionFinished;
-    appendTerminalLogRef.current = appendTerminalLog;
-    appendTerminalLogsRef.current = appendTerminalLogs;
-  }, [appendTerminalLog, appendTerminalLogs, onFailure, onReady, onSessionFinished, t]);
+  }, [onFailure, onReady, onSessionFinished, t]);
 
-  const copyLogs = () => {
-    const text = terminalLogData
-      .map((l) => `[${l.time}] [${l.level.toUpperCase()}] ${l.message}`)
-      .join("\n");
-    navigator.clipboard.writeText(text).then(undefined);
-    toast.success(t("log.copied"));
+  const copyLogs = async () => {
+    try {
+      const { transcript } = await readSetupTerminalTranscript();
+      if (await copyBrowserText(transcript?.text ?? "")) toast.success(t("log.copied"));
+      else toast.error(t("settings.systemLogs.copyFailed"));
+    } catch {
+      toast.error(t("settings.systemLogs.copyFailed"));
+    }
   };
 
   useEffect(() => {
@@ -603,8 +583,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
     let disposed = false;
     let chunkBuffer = "";
     let chunkFrame: number | null = null;
-    const capturedStableRegions = new Set<string>();
-    const pendingStableRegions = new Map<string, TermStableRegionPayload>();
 
     const flushChunks = () => {
       chunkFrame = null;
@@ -625,35 +603,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
       }
     };
 
-    const appendStatusLog = (level: string, message: string) => {
-      appendTerminalLogRef.current({
-        message,
-        level,
-        time: new Date().toLocaleTimeString(),
-      });
-    };
-
-    const appendStableRegionLog = (payload: TermStableRegionPayload) => {
-      if (capturedStableRegions.has(payload.regionId)) return;
-      capturedStableRegions.add(payload.regionId);
-
-      const title = stripAnsi(payload.title).trim();
-      const lines = payload.lines
-        .map((line) => stripAnsi(line).trimEnd())
-        .filter((line) => line.trim().length > 0);
-      const messages = title ? [title, ...lines] : lines;
-      if (messages.length === 0) return;
-
-      const time = new Date().toLocaleTimeString();
-      appendTerminalLogsRef.current(
-        messages.map((message) => ({
-          message,
-          level: "terminal",
-          time,
-        }))
-      );
-    };
-
     async function bindEvents() {
       const listeners = await Promise.all([
         listen<WorkflowPlannedPayload>("term:workflow-planned", (event) => {
@@ -664,10 +613,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
         listen<TermChunkPayload>("term:chunk", (event) => {
           if (disposed) return;
           writeChunk(event.payload.chunk);
-        }),
-        listen<TermStableRegionPayload>("term:region-stable", (event) => {
-          if (disposed) return;
-          pendingStableRegions.set(event.payload.taskId, event.payload);
         }),
         listen<TermTaskStartedPayload>("term:task-started", (event) => {
           if (disposed) return;
@@ -691,7 +636,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
                 : payload.status,
             },
           }));
-          appendStatusLog("info", `${label} started`);
         }),
         listen<TermTaskStatusPayload>("term:task-status", (event) => {
           if (disposed) return;
@@ -726,11 +670,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
           });
           if (payload.status === "failed" || payload.status === "stopped") {
             const message = payload.error || `${payload.taskId} ${payload.status}`;
-            appendStatusLog(payload.status === "failed" ? "error" : "warning", message);
-            const stableRegion = pendingStableRegions.get(payload.taskId);
-            if (stableRegion) {
-              appendStableRegionLog(stableRegion);
-            }
             concreteFailureRef.current = true;
             onFailureRef.current?.({ step: payload.taskId, message });
           }
@@ -755,8 +694,6 @@ const TermViewer: React.FC<TermViewerProps> = ({
           terminalRef.current?.reset();
           concreteFailureRef.current = false;
           terminalOutputSeenRef.current = false;
-          capturedStableRegions.clear();
-          pendingStableRegions.clear();
           setTerminalDisplayState("preparing");
           setTasks({});
           setEdges([]);

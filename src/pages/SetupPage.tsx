@@ -12,7 +12,11 @@ import { IDLE_UPDATE_RESUME_KEY, isUpdateResumeStateForRoot } from "@/shared/Idl
 import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
 import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
-import { useGlobalLogStore } from "@/store/GlobalLogStore";
+import { copyBrowserText } from "@/shared/BrowserClipboard";
+import {
+  finishTerminalCapture,
+  readSetupTerminalTranscript,
+} from "@/shared/SetupTerminalTranscript";
 import CButton from "@/components/ui/CButton.tsx";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -96,6 +100,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const [workflowFailure, setFailure] = useState<FailureInfo | null>(null);
   const [backendReady, setBackendReady] = useState<BackendReadyPayload | null>(null);
   const [entering, setEntering] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [terminalTranscript, setTerminalTranscript] = useState("");
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const captureRef = useRef<{ sessionId?: string } | null>(null);
   const enteringRef = useRef(false);
   const setupCompletedRef = useRef(false);
   const resumingIdleUpdate = useRef(false);
@@ -107,7 +115,6 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   } | null>(null);
   const migrationAttemptRef = useRef<{ path: string; fallbackPath: string } | null>(null);
   const workflowStartedRef = useRef(false);
-  const terminalLogData = useGlobalLogStore((state) => state.terminalLogData);
   const { t } = useAppTranslation();
   const runtimeFailure = useWebSocketStore((s) => s._runtime_failure);
   const runtimeReady = useWebSocketStore(
@@ -137,6 +144,57 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     (settings) => settings.autoEnterAfterInstall !== false
   );
   const transport = config?.general?.transport ?? normalizeTransportMode(undefined);
+
+  const failureOpen = failure !== null;
+  const failureLogs = [
+    failure?.step,
+    failure?.message,
+    terminalTranscript,
+    transcriptError ? t("installer.logReadFailed", { error: transcriptError }) : null,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  useEffect(() => {
+    return () => {
+      pendingWorkflowRef.current = null;
+      const capture = captureRef.current;
+      captureRef.current = null;
+      if (capture?.sessionId) finishTerminalCapture(capture.sessionId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!failureOpen || !sessionId) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let revision = 0;
+
+    async function refreshTranscript() {
+      try {
+        const snapshot = await readSetupTerminalTranscript(revision);
+        if (disposed || snapshot.sessionId !== sessionId) return;
+        setTranscriptError(null);
+        if (snapshot.transcript) {
+          revision = snapshot.transcript.revision;
+          setTerminalTranscript(snapshot.transcript.text);
+        }
+      } catch (error) {
+        if (!disposed) {
+          setTranscriptError(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        // Parallel stages and backend startup can still produce output after a failure.
+        if (!disposed) timer = setTimeout(refreshTranscript, 500);
+      }
+    }
+
+    void refreshTranscript();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [failureOpen, sessionId]);
 
   useEffect(() => {
     if (!canEnter) return;
@@ -188,6 +246,9 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       abortingRef.current = false;
       workflowStartedRef.current = false;
       pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate };
+      setSessionId(null);
+      setTerminalTranscript("");
+      setTranscriptError(null);
       setFailure(null);
       setBackendReady(null);
       setSetupPhase(false);
@@ -208,13 +269,22 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         await persistConfig(path, requestConfig);
       }
       if (abortingRef.current || pendingWorkflowRef.current !== pendingWorkflow) return;
-      await invoke("updater_start_workflow", {
+      const capture: { sessionId?: string } = {};
+      captureRef.current = capture;
+      const session = await invoke<{ sessionId: string } | null>("updater_start_workflow", {
         request: {
           installPath: path,
           launch: true,
           legacyMigration: migrate,
         },
       });
+      if (!session?.sessionId) return;
+      if (captureRef.current === capture) {
+        capture.sessionId = session.sessionId;
+        setSessionId(session.sessionId);
+      } else {
+        finishTerminalCapture(session.sessionId);
+      }
     } catch (error) {
       if (abortingRef.current || pendingWorkflowRef.current !== pendingWorkflow) return;
       showWorkflowFailure({
@@ -356,6 +426,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       abortingRef.current = false;
       throw error;
     }
+    captureRef.current = null;
+    setSessionId(null);
+    setTerminalTranscript("");
+    setTranscriptError(null);
     setStarted(false);
     setSetupPhase(true);
     const migration = migrationAttemptRef.current;
@@ -399,19 +473,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   }, [started, setupPhase, backendReady, settingModal, failure, handleAbort]);
 
   const copyFailureLogs = async () => {
-    const text = [
-      failure?.step,
-      failure?.message,
-      ...terminalLogData.map((log) => `[${log.time}] [${log.level.toUpperCase()}] ${log.message}`),
-    ]
-      .filter(Boolean)
-      .join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(t("log.copied"));
-    } catch (error) {
-      toast.error(String(error));
-    }
+    if (await copyBrowserText(failureLogs)) toast.success(t("log.copied"));
+    else toast.error(t("settings.systemLogs.copyFailed"));
   };
 
   const returnToSetup = async () => {
@@ -656,15 +719,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           <div className="rounded-lg border border-border bg-secondary/50 p-3 text-sm text-foreground">
             {canRetryRuntime ? t("installer.runtimeHint") : t("installer.errorHint")}
           </div>
-          <div className="rounded-md bg-slate-950 text-slate-100 p-3 max-h-[44vh] overflow-auto text-xs font-mono whitespace-pre-wrap break-words">
-            {terminalLogData.length === 0
-              ? t("installer.noStructuredLogs")
-              : terminalLogData.map((log, index) => (
-                  <div key={`${log.time}-${index}`} className="leading-5">
-                    [{log.time}] [{log.level.toUpperCase()}] {log.message}
-                  </div>
-                ))}
-          </div>
+          <pre
+            aria-label={t("installer.logs")}
+            className="rounded-md bg-slate-950 text-slate-100 p-3 max-h-[44vh] overflow-auto text-xs leading-5 font-mono whitespace-pre-wrap break-words"
+          >
+            {failureLogs}
+          </pre>
           <div className="modal-footer">
             {canRetryRuntime && (
               <>

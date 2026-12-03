@@ -362,6 +362,28 @@ fn spawn_detached_process_command(
         write_pid_file(Path::new(pid_file), pid)?;
     }
 
+    capture_detached_process_output(&mut child, task_id, region_id, renderer_tx);
+
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+
+    let _ = renderer_tx.send(RendererEvent::Output {
+        task_id: task_id.to_string(),
+        region_id: region_id.to_string(),
+        chunk: format!("Detached process started with pid {pid}\r\n").into_bytes(),
+    });
+
+    Ok(0)
+}
+
+/// Drains both pipes and forwards their output to the current setup session.
+pub fn capture_detached_process_output(
+    child: &mut std::process::Child,
+    task_id: &str,
+    region_id: &str,
+    renderer_tx: &Sender<RendererEvent>,
+) {
     if let Some(stdout) = child.stdout.take() {
         spawn_detached_output_reader(
             stdout,
@@ -378,18 +400,6 @@ fn spawn_detached_process_command(
             renderer_tx.clone(),
         );
     }
-
-    thread::spawn(move || {
-        let _ = child.wait();
-    });
-
-    let _ = renderer_tx.send(RendererEvent::Output {
-        task_id: task_id.to_string(),
-        region_id: region_id.to_string(),
-        chunk: format!("Detached process started with pid {pid}\r\n").into_bytes(),
-    });
-
-    Ok(0)
 }
 
 /// Performs the spawn detached output reader operation.
@@ -716,7 +726,16 @@ mod tests {
         let (completion_tx, completion_rx) = mpsc::channel();
         let pid_file =
             std::env::temp_dir().join(format!("baas-term-detached-{}.pid", uuid::Uuid::new_v4()));
-        let mut script = success_script();
+        #[cfg(not(windows))]
+        let mut script = script(
+            "printf 'stdout marker\n'; printf 'stderr marker\n' >&2",
+            "detach",
+        );
+        #[cfg(windows)]
+        let mut script = script(
+            "Write-Output 'stdout marker'; [Console]::Error.WriteLine('stderr marker')",
+            "detach",
+        );
         script.detached = true;
         script.detached_pid_file = Some(pid_file.to_string_lossy().to_string());
         let spec = create_process_task("detached", "detached-region", 1, "Detached", script);
@@ -735,7 +754,6 @@ mod tests {
         let _ = std::fs::remove_file(pid_file);
         let mut saw_start = false;
         let mut saw_detached_output = false;
-        let mut saw_process_output = false;
         let mut output = String::new();
         let started = std::time::Instant::now();
         // Cold PowerShell startup on shared Windows runners can exceed 15 seconds.
@@ -748,13 +766,16 @@ mod tests {
                     assert_eq!(region_id, "detached-region");
                     output.push_str(&String::from_utf8_lossy(&chunk));
                     saw_detached_output = output.contains("Detached process started with pid");
-                    saw_process_output = output.contains("ok");
                 }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
-            if saw_start && saw_detached_output && saw_process_output {
+            if saw_start
+                && saw_detached_output
+                && output.contains("stdout marker")
+                && output.contains("stderr marker")
+            {
                 break;
             }
         }
@@ -764,8 +785,12 @@ mod tests {
             "missing PID message; output: {output:?}"
         );
         assert!(
-            saw_process_output,
-            "missing child output; output: {output:?}"
+            output.contains("stdout marker"),
+            "missing stdout: {output:?}"
+        );
+        assert!(
+            output.contains("stderr marker"),
+            "missing stderr: {output:?}"
         );
         assert!(inner.lock().unwrap().tasks.is_empty());
     }

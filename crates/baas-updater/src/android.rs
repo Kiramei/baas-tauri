@@ -179,6 +179,7 @@ impl AndroidUpdaterTermManager {
                 renderer_rx,
                 initial_rows,
                 initial_cols,
+                None,
             )
         });
 
