@@ -93,8 +93,8 @@ const mode: BackendTransportMode = "shm";
 
 | Runtime | Factory selection |
 | ------- | ----------------- |
-| Windows/Linux Tauri | Keeps explicit `pipe` or `websocket`; missing/invalid values default to `shm` when supported. An unavailable `shm` selection falls back to `pipe`. |
-| macOS Tauri | Keeps explicit `websocket`; other values, including a saved `pipe`, normalize to `shm`. |
+| Windows/Linux Tauri | Defaults to `websocket` and keeps supported selections. An unavailable `shm` selection falls back to `pipe`. |
+| macOS Tauri | Defaults to `websocket` and keeps an explicit `shm` selection. A saved `pipe` normalizes to `shm`. |
 | Android Tauri | Supports `pipe` and `websocket`; missing/invalid values and `shm` normalize to `pipe`. |
 | WebUI | Always `websocket`; no native invoke calls. |
 

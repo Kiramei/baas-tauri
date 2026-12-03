@@ -93,8 +93,8 @@ const mode: BackendTransportMode = "shm";
 
 | 运行环境 | 工厂选择规则 |
 | -------- | ------------ |
-| Windows/Linux Tauri | 保留显式的 `pipe`、`websocket`；缺省或非法值在支持时使用 `shm`，不可用的 `shm` 选择回退到 `pipe`。 |
-| macOS Tauri | 保留显式的 `websocket`；其他值，包括已保存的 `pipe`，均规范化为 `shm`。 |
+| Windows/Linux Tauri | 默认使用 `websocket`，保留平台支持的选项。共享内存不可用时，已保存的 `shm` 回退到 `pipe`。 |
+| macOS Tauri | 默认使用 `websocket`，保留显式选择的 `shm`。已保存的 `pipe` 会规范化为 `shm`。 |
 | Android Tauri | 支持 `pipe`、`websocket`；缺省、非法值及 `shm` 均规范化为 `pipe`。 |
 | WebUI | 始终使用 `websocket`，不调用原生命令。 |
 

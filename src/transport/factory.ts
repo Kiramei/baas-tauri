@@ -29,7 +29,7 @@ export function resolveTransportMode(
   if (value === "websocket" || value === "pipe") return value;
   const sharedMemory = !environment.android && environment.sharedMemory === true;
   if (value === "shm") return sharedMemory ? "shm" : "pipe";
-  return sharedMemory ? "shm" : "pipe";
+  return environment.android ? "pipe" : "websocket";
 }
 
 export function supportsSharedMemory(): boolean {

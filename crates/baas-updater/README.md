@@ -29,7 +29,7 @@ The current schema is version `1`:
 schema_version = 1
 
 [general]
-transport = "shm"
+transport = "websocket"
 transport_version = 1
 mirrorc_cdk = ""
 channel = "stable"
@@ -61,7 +61,7 @@ Legacy `[General]`, `[URLs]`, and `[Paths]` files are migrated on load. The
 old `dev = true` flag becomes `channel = "dev"`; otherwise the channel defaults
 to `stable`.
 
-On Windows, the default native transport is `shm`. Existing `pipe` preferences
+Windows, Linux, and macOS default to `websocket`. On Windows and Linux, `pipe` preferences
 without `transport_version` migrate once to shared memory. A versioned explicit
 `pipe` preference remains available for compatibility and performance comparison;
 `websocket` preferences are preserved. macOS also supports `shm` natively on

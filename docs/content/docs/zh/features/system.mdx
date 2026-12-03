@@ -121,7 +121,7 @@ Android 首次迁移将初始缩放设为 80%，之后仍可通过界面缩放�
 | 预览解码器   | `mse`、`broadway`、`tinyh264`、`webcodecs`；`remoteSettings.streamPlayer` |
 | 安全流模式   | `remoteSettings.enableSafeStream`；加密 WebSocket 预览，不是画质模式      |
 
-传输用于**客户端与后端**通信，和 ADB、游戏截图方式独立。切换会关闭业务连接、启动托管传输并重新同步，需等待恢复，避免在任务中切换。Windows/Linux 保留明确选择的 pipe 或 WebSocket，默认优先使用可用的共享内存，否则回退 pipe；macOS 默认共享内存，也可明确选择 WebSocket。Android 使用 pipe 或 WebSocket，WebUI 固定为 WebSocket。不支持的旧存储值会归一化。
+传输用于**客户端与后端**通信，和 ADB、游戏截图方式独立。切换会关闭业务连接、启动托管传输并重新同步，需等待恢复，避免在任务中切换。Windows、Linux 和 macOS 默认使用 WebSocket，并保留当前平台支持的已保存选项。Android 使用 pipe 或 WebSocket，WebUI 固定为 WebSocket。不支持的旧存储值会归一化。
 
 桌面解码器和加密流控件不控制 Android 原生 TextureView。桌面修改后关闭首页远程预览，再重新打开，以重建播放器连接。视频控制及高级设置现有限制见[首页运行](./home-runtime)，传输所有权见[架构](../reference/client-architecture)，测量范围见[性能](../reference/performance)。
 
