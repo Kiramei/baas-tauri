@@ -149,6 +149,12 @@ Android 竖向截图可能旋转并同步分辨率。单一宽度比例不能证
 `Screenshot.screenshot()` 在底层适配器前节流，间隔下限为 0.3 秒；时间戳在采集结束后更新。
 因此该层完整周期还包含采集耗时和任务计算，不能将适配器单次耗时直接换算为任务 FPS。
 
+**不要在任务模块中主动添加 `time.sleep()`。** `update_screenshot_array()` / `get_screenshot_array()`
+已通过 `Screenshot.ensure_interval()` 强制执行 `screenshot_interval` 节流，不应在截图刷新前、
+OCR/图像重试循环中再额外 `sleep`；等待界面变化应依赖 `picture.co_detect()` 与 `color.wait_loading()`，
+输入后的缓冲由 `click(..., duration=...)` 或 `swipe(..., post_sleep_time=...)` 控制。手动 `sleep`
+既会造成双重等待、无视用户 `screenshot_interval` 配置，也会延迟 `flag_run` 协作式停止响应。
+
 `Baas_thread.click()` 为坐标添加小范围随机偏移并缩放。Nemu 路径同步执行，其他常见路径
 默认另开线程；`wait_over=True` 等待点击线程结束，仍不证明游戏页面已经变化。
 下一步应通过新截图确认。服务的 Nemu 手势适配还会处理指定持续时间与抬起清理，
@@ -199,6 +205,8 @@ Android 竖向截图可能旋转并同步分辨率。单一宽度比例不能证
 过期时间戳或无效补丁会返回 `patch_conflict` 及当前快照。ACK 说明配置路径已接受修改，
 不保证正在运行的设备对象或 `Baas_thread.config` 快照已经重建。新增动态字段要测试
 当前会话、重新初始化与重连三条路径。[客户端架构](./client-architecture)说明草稿与延迟确认。
+
+新增或修改后端 Python 代码时，**注释与文档字符串统一使用英文**（仅游戏内真实 OCR 关键词或界面文案字面量保留对应语言），保持实现精简、避免残留死代码或无用回退分支。
 
 ## 日志与回归测试
 
