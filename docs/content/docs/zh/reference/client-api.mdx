@@ -65,7 +65,8 @@ snapshot.entries;
 | `updater_select_channel` | `{ channel }` | 仅 Android 注册。保存首次选择的后端通道（默认 `stable`，可选 `dev`），让引导程序继续安装。返回 `channel`、`channelSelected: true`。 |
 | `updater_restart_backend` | 无 | 仅 Android 注册。请求引导程序重启并确保 Android 后端服务已启动；`restartScheduled` 只表示重启请求是否被接受，不代表安装或重连已完成。 |
 | `updater_abort_workflow` | `{ request?: { cleanup?, emitEvents? } }` | 请求取消，仍需检查取消报告与清理限制。 |
-| `updater_terminal_snapshot` | 无 | 返回用于恢复终端显示的结构化数据。 |
+| `updater_terminal_snapshot` | 桌面端：`{ afterTranscriptRevision? }`；Android：无 | 返回用于恢复终端显示的结构化数据。桌面端还会返回修订号高于请求值的安装日志。 |
+| `updater_finish_terminal_capture` | `{ sessionId }` | 仅桌面端。释放指定安装会话的日志记录，后端继续运行。 |
 | `updater_resize_term` | `{ rows, cols }` | 调整终端模型尺寸。 |
 | `updater_reset_backend_auth_and_restart` | 无 | 桌面执行有破坏性的认证重置与重启；Android 当前返回 `restarted: false`、`restart_deferred: true`。 |
 

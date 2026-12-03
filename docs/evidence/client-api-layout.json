@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-01T19:57:32.179Z",
+  "checkedAt": "2026-12-03T04:26:17.254Z",
   "cases": 8,
   "failures": 0,
   "nativeCommandsExecuted": false,
@@ -16,16 +16,16 @@
     "src/transport/types.ts": "d245d4c61f24ef8e1fb8dd597c9cb50e5138ae99022b0f1162b7f6c82b00e204",
     "docs/lib/build-search-index.ts": "939ab08c9486a19e05af95798cc53c0c6475338257647886ec5dfc3f4d53a477",
     "docs/lib/search-artifact.server.ts": "180220ceee215ece19d35da03d3e955e70db92d0303e530959a71b34065f8d0d",
-    "src/transport/factory.ts": "b1c5463f079f17bba65d0ffafd778080ab05ea83b81a282faffa8379f2dd543b",
-    "src/platform/macos/transport.ts": "a1247dd9021bd065e683f266fe3beaea1b430ed07660ec4f5e9146543c776cc1",
-    "src-tauri/src/lib.rs": "e0d58e98df905dfed534d1224c0602799f0e4988e69f9dd3d14b985fe2914856",
+    "src/transport/factory.ts": "a0d07aa3cd6bf4d84bdf765fb26e7f4aa190af2ff21a8475c478c2a7d644593e",
+    "src/platform/macos/transport.ts": "104fc6d17c60bc14bb15d339382fc0faa096687365fac80966a2b5a512607325",
+    "src-tauri/src/lib.rs": "cd1769ac461740e24c8904373b30997c8fc5011eaa2d98148102bbcc023e439c",
     "src-tauri/src/platform/desktop.rs": "f0fba252e86200f7c2da405be4acfa806bc4a3687364cdb3b6578a98ef5d37a1",
     "src-tauri/src/platform/android.rs": "6515c6faeecb99f27bc0c4553e83c00edd25342fd4cc74d83defa1c67e4a808e",
-    "src-tauri/src/commands.rs": "127e39614322775e88931c1d12d1ca095505a2795a587d797d4c1826532395df",
+    "src-tauri/src/commands.rs": "2095243e0f9402531c0e9b93c0c8c042f27f783e3a1338b3384b84a3186f305c",
     "src-tauri/src/mobile_commands.rs": "c29d337da0d18e44e1c7b69792ae645ed5ed1d2a60d1379d314d2a209381272a",
     ".github/workflows/docs-validation.yml": "ff7abfd701b00568f35a89acdcc4513198dba7f20be72a7f805b6e21b8d46a2a",
-    "docs/content/docs/en/reference/client-api.mdx": "30b996d47de600d4b80fb74c5e7bebca36e2622689b020c9def17c5c284fd253",
-    "docs/content/docs/zh/reference/client-api.mdx": "73d2f15a073f35314abd2c6cd927c178ea1e1fd8982124b29ae700317d5d2cb3"
+    "docs/content/docs/en/reference/client-api.mdx": "59fba1c1755fe0716fe42c26718845411ab8b8f9bb5a4bda5498773ec360b94f",
+    "docs/content/docs/zh/reference/client-api.mdx": "93e37556050f1b32626a0a51511ab6348dd849c81d4b1c857f7bf5839c37cd0c"
   },
   "results": [
     {

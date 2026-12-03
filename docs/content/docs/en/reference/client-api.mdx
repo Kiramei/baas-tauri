@@ -65,7 +65,8 @@ snapshot.entries;
 | `updater_select_channel` | `{ channel }` | Registered only on Android. Persists the initial backend channel (`stable` by default, or `dev`) and releases the waiting bootstrap. Returns `channel` and `channelSelected: true`. |
 | `updater_restart_backend` | None | Registered only on Android. Requests a bootstrap restart and ensures the Android backend service is running. `restartScheduled` reports whether the restart request was accepted, not that installation or reconnection completed. |
 | `updater_abort_workflow` | `{ request?: { cleanup?, emitEvents? } }` | Requests cancellation; inspect the abort report and cleanup limits. |
-| `updater_terminal_snapshot` | None | Structured terminal restore data. |
+| `updater_terminal_snapshot` | Desktop: `{ afterTranscriptRevision? }`; Android: none | Returns structured terminal restore data. Desktop also returns the setup transcript if its revision is newer than the supplied one. |
+| `updater_finish_terminal_capture` | `{ sessionId }` | Desktop only. Releases the matching setup session’s log capture without stopping the backend. |
 | `updater_resize_term` | `{ rows, cols }` | Resizes the terminal model. |
 | `updater_reset_backend_auth_and_restart` | None | Destructive desktop auth reset/restart; Android currently returns `restarted: false` and `restart_deferred: true`. |
 
