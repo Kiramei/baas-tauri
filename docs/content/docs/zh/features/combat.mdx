@@ -34,7 +34,7 @@ description: 竞技场对手条件、总力战难度、综合战术考试出战�
   alt="总力战内联编辑器的难度选择"
 />
 
-当前 Tauri 内联编辑器仅直接暴露难度控件（`totalForceFightDifficulty`）；其余模式与留票字段由新版后端（`module/total_assault.py`）支持。选项由连接的后端和当前区服提供，已知标签包括 NORMAL、HARD、VERY HARD、HARDCORE、EXTREME、INSANE、TORMENT、LUNATIC，但不能假定所有后端都提供全部难度。旧配置中不在当前列表里的值也可能继续显示。
+当前 Tauri 内联编辑器仅直接暴露难度控件（`totalForceFightDifficulty`）；其余模式、留票、残局处理与奖励开关字段由新版后端（`module/total_assault.py`）支持。选项由连接的后端和当前区服提供，已知标签包括 NORMAL、HARD、VERY HARD、HARDCORE、EXTREME、INSANE、TORMENT、LUNATIC，但不能假定所有后端都提供全部难度。旧配置中不在当前列表里的值也可能继续显示。
 
 能选中某个难度，不代表当前 Boss 攻略、借人流程或自己的队伍能够通关。先监督验证受支持的战斗，再加入调度；难度过高可能消耗次数而无法完成。
 
@@ -44,9 +44,9 @@ description: 竞技场对手条件、总力战难度、综合战术考试出战�
 
 | 模式 | 配置值 | 活跃赛季（`open`）行为 | 休赛期（`off_season`）行为 |
 | ---- | ------ | ---------------------- | -------------------------- |
-| **纯手动**（默认） | `manual_only` | **不消耗任何挑战券**，不进入战斗、不扫荡、不介入或放弃进行中的残局；仅检查并领取「累计排名积分奖励」 | 领取「排名奖励」 |
-| **全自动** | `auto` | 忽略高难目标与留票设置。若有未完成残局会先按编队顺序续打或放弃；随后从当前已解锁难度自动向上推至 `totalForceFightDifficulty`（首战失利时逐档降级兜底），本战通关后用全部余票扫荡已通关的最高档位，最后领取「累计排名积分奖励」 | 领取「排名奖励」 |
-| **高难手动** | `manual_high` | 按界面实时已解锁的最高难度 `H` 自动区分开荒、留票待手打与出分后全清三个阶段（详见下方阶段规则）；若进场时检测到已有未完成残局，会跳过战斗与放弃操作以保护玩家手打进度，仅领取「累计排名积分奖励」 | 领取「排名奖励」 |
+| **纯手动**（默认） | `manual_only` | **不消耗任何挑战券**，不进入战斗、不扫荡，始终忽略 `totalForceFightUnfinishedAction`（不介入也不放弃进行中的残局）；仅在 `totalForceFightCollectAccumulatedReward` 开启时检查并领取「累计排名积分奖励」 | 结算完成后，在 `totalForceFightCollectSeasonReward` 开启时领取「排名奖励」并按跨赛季调度更新 `next_tick` |
+| **全自动** | `auto` | 忽略高难目标与留票设置。若进场时检测到已有未完成残局，按 `totalForceFightUnfinishedAction` 处理（默认 `"pause"` 跳过战斗与扫荡，不动残局也不停止其他日常任务，但仍按开关领取累计排名积分奖励并应用最后一天调度；`"cancel"` 放弃残局、重读票数后继续）；随后从当前已解锁难度自动向上推至 `totalForceFightDifficulty`（首战失利时逐档降级兜底），本战通关后用全部余票扫荡已通关的最高档位，最后按开关领取「累计排名积分奖励」 | 结算完成后，在 `totalForceFightCollectSeasonReward` 开启时领取「排名奖励」并按跨赛季调度更新 `next_tick` |
+| **高难手动** | `manual_high` | 按界面实时已解锁的最高难度 `H` 自动区分开荒、留票待手打与出分后全清三个阶段（详见下方阶段规则）；若进场时检测到已有未完成残局，同样遵循 `totalForceFightUnfinishedAction`（默认 `"pause"` 直接保护玩家手打进度，仅跳过战斗与扫荡，仍执行收尾奖励领取与最后一天调度；切为 `"cancel"` 才会放弃残局并继续），最后按开关领取「累计排名积分奖励」 | 结算完成后，在 `totalForceFightCollectSeasonReward` 开启时领取「排名奖励」并按跨赛季调度更新 `next_tick` |
 
 ### 配置字段与条件
 
@@ -56,6 +56,9 @@ description: 竞技场对手条件、总力战难度、综合战术考试出战�
 | `totalForceFightDifficulty` | 字符串，默认 `"NORMAL"` | `auto`、`manual_high` | **自动通关难度**：保证 auto 队伍能打通的最高难度，用于开荒推进与日常自动清票/扫荡 |
 | `totalForceFightManualDifficulty` | 字符串，默认 `"INSANE"` | 仅 `manual_high` | **高难目标难度**：玩家计划本赛季手打通关的难度；打通此难度后自动转为全清余票 |
 | `totalForceFightReserveTickets` | 整数，默认 `1` | 仅 `manual_high` | **未过目标高难时的保留票数 `n`**：`0` 表示不留票；`1`–`6` 表示跑完后至少保留 `n` 张挑战券；`-1` 表示全部保留（含维护补偿送票也一张不动） |
+| `totalForceFightUnfinishedAction` | 字符串，默认 `"pause"` | `auto`、`manual_high`（`manual_only` 忽略） | **未完成战斗（残局）处理方式**：`"pause"` 跳过本次总力战的战斗与扫荡，不进入也不放弃进行中的战斗，且不停止其他日常任务，同时仍会执行活跃赛季收尾（按 `totalForceFightCollectAccumulatedReward` 领取累计排名积分奖励并应用最后一天调度）；`"cancel"` 放弃当前进行中的残局、重新读取票券后继续本次总力战 |
+| `totalForceFightCollectAccumulatedReward` | 布尔值，默认 `true` | 全部 | 是否在活跃赛季任务结束时自动领取「累计排名积分奖励」 |
+| `totalForceFightCollectSeasonReward` | 布尔值，默认 `true` | 全部 | 是否在休赛期结算完成后自动领取「排名奖励」；同时决定活跃赛季最后一天结束后的下次唤醒目标 |
 | `totalForceFightFormation` | 字符串 `"1"`–`"4"`，默认 `"1"` | `auto`、`manual_high` | 首选起始编队（游戏内 `1`–`4` 号队）；多队车轮战按 `[首选队, 其余队伍按序]` 接力，并自动跳过空编队与已出战（无法作战/参加不可）编队 |
 | `totalForceFightAutoFight` | 布尔值，默认 `true` | `auto`、`manual_high` | 是否允许自动本战；关闭时仅执行扫荡 |
 | `totalForceFightEnableSweep` | 布尔值，默认 `true` | `auto`、`manual_high` | 本战后是否自动快速战斗/扫荡 |
@@ -64,13 +67,42 @@ description: 竞技场对手条件、总力战难度、综合战术考试出战�
 
 1. **三阶段实时判定（不依赖赛季固定天数，天然兼容短周期/延长赛季）**：每期总力战难度解锁进度都会重置，后端实时扫描界面最高已解锁难度 `H`（探测上限到 `totalForceFightManualDifficulty + 1`，绝不点击进入高于自动通关难度的房间开战）：
    - **开荒期（`H <= 自动通关难度`）**：说明本赛季尚未打通自动通关难度。此阶段本战爬梯**不留票**，先将低难度一路推通至 `totalForceFightDifficulty`；打通后进入扫荡前立刻生效留票数 `n`，不会抢走留给玩家打刚解锁高难的票。
-   - **待手打高难期（`自动通关难度 < H <= 高难目标难度`）**：高难入口已开启但尚未通关目标高难。本战与扫荡均严格遵守可用票数预算 `max(0, 当前票数 - n)`：当 `n = -1` 或 `当前票数 <= n` 时直接跳过战斗与扫荡，仅领取累计排名积分奖励；有富余票时仅消耗超出 `n` 的部分打自动通关难度并扫荡，保证结束后至少剩 `n` 张票。
+   - **待手打高难期（`自动通关难度 < H <= 高难目标难度`）**：高难入口已开启但尚未通关目标高难。本战与扫荡均严格遵守可用票数预算 `max(0, 当前票数 - n)`：当 `n = -1` 或 `当前票数 <= n` 时直接跳过战斗与扫荡，仅按 `totalForceFightCollectAccumulatedReward` 检查并领取累计排名积分奖励；有富余票时仅消耗超出 `n` 的部分打自动通关难度并扫荡，保证结束后至少剩 `n` 张票。
    - **目标高难已通关（`H > 高难目标难度`，即下一档已解锁）**：自动将留票归 `0` 并清光余票。若玩家**当天**刚手打完目标高难且该房间当日扫荡已解锁，优先直接用余票扫荡目标高难；**次日**刷新高难扫荡重新锁定后，不会尝试自动攻打目标高难，而是每天自动打 1 次 `totalForceFightDifficulty` 并扫光全部余票。
-2. **送票与票池上限兼容**：票数 OCR 允许 `当前票数 > 每日上限`（如维护补偿送票形成的 `4/3`、`6/3`、`9/6`）且不截断单轮扫荡次数。在 `n >= 0` 时，超出 `n` 的日常票（如日服 `6/6` 票池设 `n = 3`）与补偿送票会自动清掉以防隔日溢出；若想连送票一起全留给手打，将 `n` 设为 `-1` 即可。
+2. **送票与票池上限兼容**：票数 OCR 同时读取 `(当前票数, 每日上限)` 二元组，允许 `当前票数 > 每日上限`（如维护补偿送票形成的 `4/3`、`6/3`、`9/6`）且不截断单轮扫荡次数。在 `n >= 0` 时，超出 `n` 的日常票（如日服 `6/6` 票池设 `n = 3`）与补偿送票会自动清掉以防隔日溢出；若想连送票一起全留给手打，将 `n` 设为 `-1` 即可。
 3. **特殊边界**：
    - 若 `totalForceFightManualDifficulty <= totalForceFightDifficulty`，`manual_high` 等价于 `auto`（全清）。
    - 若 `totalForceFightManualDifficulty` 为顶格难度（`LUNATIC`，无下一档可解锁），后端无法通过解锁下一档判定是否已通关，会保守维持保留 `n` 张票（通关后手动切至 `auto` 或将留票数改为 `0`）。
-   - 活跃赛季每次任务结束仅领取「累计排名积分奖励」；「排名奖励」仅在总力战结束进入休赛期（`off_season`）时统一领取。
+   - 活跃赛季任务结束仅按 `totalForceFightCollectAccumulatedReward` 领取「累计排名积分奖励」；「排名奖励」仅在总力战结束进入休赛期（`off_season`）且结算完成后，按 `totalForceFightCollectSeasonReward` 统一领取。
+
+### 调度与跨赛季过渡
+
+总力战的日常刷新与跨赛季无缝衔接由调度器（`event.json` 的 `next_tick`，由模块内的 `next_time` 驱动）通过**三段定时接力**完成，时区按区服统一折算（国服 `UTC+8`、日服 `UTC+9`、国际服使用客户端本地时区）后再与本机当前时间求差，避免跨时区 1 小时偏差：
+
+1. **状态字段只记不跳过**：配置中的 `total_assault` 对象（`open`、`start_time`、`end_time`、`rank_reward_claim_time`、`next_open_time`）仅用于记录最近一次观测到的只读运行态，**不用于跳过执行**；任务每次唤醒仍会实时检查游戏界面状态、残局与票券。
+2. **活跃赛季常规日**：在活跃赛季（`open`）进场后会 OCR 菜单右上角的本期起止时间（`start_time` 与 `end_time`）。只要下一次区服 `04:00` 每日刷新仍早于 `end_time`，即属于常规日，模块保持 `next_time = 0`，交由调度器按默认每日刷新照常唤醒清票。
+3. **活跃赛季最后一天交接**：当检测到下一次区服 `04:00` 刷新已达到或晚于 `end_time`（赛季最后一天）时，完成当日流程后会打开「排名奖励」页读取奖励领取开始时间 `rank_claim_start`（例如 `23:59`）及可选的下赛季开启日期：
+   - **开启 `totalForceFightCollectSeasonReward`（默认）**：将 `next_tick` 精准推进至 **`rank_claim_start + 5 分钟`**（若 OCR 失败则兜底使用 **`end_time + 20 小时 05 分`**），直接跳过次日 `04:00` 结算期内的无效唤醒。
+   - **关闭 `totalForceFightCollectSeasonReward`**：不再等待赛季排名结算，而是尝试根据同页读到的下赛季日期推进至下赛季维护后开服时间；若未公布日期或 OCR 失败，则保持 `next_time = 0` 回退默认每日检查。
+4. **休赛期结算等待（`now < rank_claim_start`）**：进入休赛期（`off_season`）后，后端在单次打开「排名奖励」页内先 OCR 领取窗口。若开启了 `totalForceFightCollectSeasonReward`，且解析出 `rank_claim_start` 并满足 `now < rank_claim_start`（处于赛季结束 `03:59` 至结算完成 `23:59` 之间的统计窗口），**绝不会把灰态领取按钮误判为“已领取”**，而是直接关闭弹窗并将 `next_tick` 设为 **`rank_claim_start + 5 分钟`**，等待结算完成后再次唤醒；若关闭了 `totalForceFightCollectSeasonReward`，则跳过领取与结算等待，与第 3 步一致直接按第 5 步调度下赛季开服时间（未公布或 OCR 失败时回退 `next_time = 0`）。
+5. **领完排名奖励后的下赛季调度**：已过 `rank_claim_start`（或关闭了 `totalForceFightCollectSeasonReward`）时，仅在开关开启且按钮可领时领取排名奖励；随后关闭弹窗并尝试解析同页右侧可选的下赛季开启日期（不含年份的 `MM/DD`）：
+   - **解析到下赛季日期**：按对应区服时区拼接下午维护后默认时刻 **`15:00`**。当拼接结果 `next_open <= now` 时，沿用与制约解除决战一致的 **7 天跨年阈值**：仅当 `now - next_open > 7 天`（例如 12 月底读取到次年 1 月日期）才**进位 +1 年**；若 `0 <= now - next_open <= 7 天`（例如开服当日维护延长或尚未到实际解锁时刻），则改为 **`+1 小时`短间隔重检**，直至检测到新赛季开放，不会误跳过一整年。
+   - **未公布下赛季日期或 OCR 失败**：安全保持 `next_time = 0`，回退至调度器默认每日巡检，绝不盲目跳日。
+
+> 提示：停服维护期间无法进入大厅，不会触发任务；若维护延长或开服当日 `15:00` 后仍处于休赛期，7 天跨年阈值会自动切换为 `+1 小时` 短间隔重检。界面尚未公布下赛季日期时，`next_time = 0` 会保证回退每日检查而不漏打新赛季。
+
+### 总力战运行状态数据
+
+任务运行后，配置文件中仅持久化以下只读运行状态字段（不包含 Boss 名称、单次战报或跳过原因等日志级信息）：
+
+| 所在文件 | 字段 | 默认值 | 含义与更新时机 |
+| -------- | ---- | ------ | -------------- |
+| `config.json` | `total_assault.open` | `""` | 最近一次检测到的只读赛季状态（`"open"` 或 `"off_season"`，仅记录不用于跳过） |
+| `config.json` | `total_assault.start_time` | `-1` | 本期开始时间（Epoch 秒，活跃赛季 OCR 写入） |
+| `config.json` | `total_assault.end_time` | `-1` | 本期结束时间（Epoch 秒，活跃赛季 OCR 写入） |
+| `config.json` | `total_assault.rank_reward_claim_time` | `-1` | 本期排名奖励领取开始时间（Epoch 秒，读取排名奖励页窗口时写入） |
+| `config.json` | `total_assault.next_open_time` | `-1` | 下赛季预计开服时间（Epoch 秒，休赛期结算完成后或关闭赛季奖励时、以及活跃赛季最后一天关闭赛季奖励时解析到 `MM/DD` 后写入；未公布或 OCR 失败时重置为 `-1`） |
+| `event.json` | `next_tick` | `0` | 调度器下次唤醒时间戳（活跃常规日与无下赛季日期回退走默认每日刷新；开启赛季奖励且处于最后一天或休赛期结算中时推进至 `rank_claim_start + 5 分钟`；结算后或关闭赛季奖励时推进至下赛季 `15:00` 或 `+1 小时` 重检） |
 
 ## 综合战术考试
 
