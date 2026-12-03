@@ -35,6 +35,7 @@ commands.allow = [
   "backend_shm_close_all",
   "updater_abort_workflow",
   "updater_terminal_snapshot",
+  "updater_finish_terminal_capture",
   "updater_resize_term",
   "shortcut_apply_bindings",
   "open_main_devtools",

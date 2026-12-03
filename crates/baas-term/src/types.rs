@@ -22,10 +22,33 @@ pub struct TermState {
     pub renderer_tx: Option<Sender<RendererEvent>>,
     /// Last planned workflow graph for the active session.
     pub workflow_plan: Option<WorkflowPlan>,
+    /// Full output for the active setup session.
+    #[cfg(feature = "desktop")]
+    pub transcript: Option<Arc<Mutex<crate::renderer::TerminalTranscript>>>,
     /// Terminal rows used for new and resized PTYs.
     pub rows: u16,
     /// Terminal columns used for new and resized PTYs.
     pub cols: u16,
+}
+
+#[cfg(feature = "desktop")]
+impl TermState {
+    pub fn transcript_after(&self, revision: u64) -> Option<crate::renderer::TranscriptSnapshot> {
+        self.transcript
+            .as_ref()?
+            .lock()
+            .ok()?
+            .snapshot_after(revision)
+    }
+
+    pub fn finish_capture(&mut self, session_id: &str) {
+        if self.current_session_id.as_deref() == Some(session_id) {
+            self.transcript = None;
+            if let Some(tx) = self.renderer_tx.take() {
+                let _ = tx.send(RendererEvent::Shutdown);
+            }
+        }
+    }
 }
 
 /// Completion notification sent by worker tasks.

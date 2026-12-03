@@ -17,7 +17,11 @@ use crate::types::{
 use chrono::{DateTime, Utc};
 use std::{
     collections::{HashMap, HashSet},
-    sync::mpsc::{Receiver, RecvTimeoutError},
+    fmt::Write as _,
+    sync::{
+        Arc, Mutex,
+        mpsc::{Receiver, RecvTimeoutError},
+    },
     time::Duration,
 };
 use tauri::{AppHandle, Emitter};
@@ -218,22 +222,147 @@ fn emit_stable_region(
     );
 }
 
+/// The full text captured from one terminal session, independent of its viewport.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptSnapshot {
+    pub revision: u64,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct TerminalTranscript {
+    revision: u64,
+    tasks: Vec<TaskTranscript>,
+    session_status: Option<bool>,
+}
+
+struct TaskTranscript {
+    id: String,
+    heading: Option<String>,
+    output: Vec<u8>,
+    statuses: Vec<String>,
+}
+
+impl TerminalTranscript {
+    fn task(&mut self, id: &str) -> &mut TaskTranscript {
+        let index = self
+            .tasks
+            .iter()
+            .position(|task| task.id == id)
+            .unwrap_or_else(|| {
+                self.tasks.push(TaskTranscript {
+                    id: id.to_owned(),
+                    heading: None,
+                    output: Vec::new(),
+                    statuses: Vec::new(),
+                });
+                self.tasks.len() - 1
+            });
+        &mut self.tasks[index]
+    }
+
+    fn record(&mut self, event: &RendererEvent) {
+        match event {
+            RendererEvent::TaskStarted(spec) => {
+                let task = self.task(&spec.task_id);
+                if task.heading.is_some() {
+                    return;
+                }
+                task.heading = Some(format!(
+                    "[{:02}/{:02}] {}",
+                    spec.step_index, spec.step_total, spec.name
+                ));
+            }
+            RendererEvent::Output { task_id, chunk, .. } if !chunk.is_empty() => {
+                self.task(task_id).output.extend_from_slice(chunk);
+            }
+            RendererEvent::TaskFinished {
+                task_id,
+                status,
+                exit_code,
+                error,
+                ..
+            } => {
+                let mut message = format!("[{status}]");
+                if let Some(code) = exit_code {
+                    let _ = write!(message, " exit code {code}");
+                }
+                if let Some(error) = error {
+                    let _ = write!(message, " {error}");
+                }
+                self.task(task_id).statuses.push(message);
+            }
+            RendererEvent::SessionFinished { success } => self.session_status = Some(*success),
+            _ => return,
+        }
+        self.revision += 1;
+    }
+
+    pub fn snapshot_after(&self, revision: u64) -> Option<TranscriptSnapshot> {
+        if self.revision <= revision {
+            return None;
+        }
+        let mut text = String::new();
+        for task in &self.tasks {
+            let _ = writeln!(text, "{}", task.heading.as_deref().unwrap_or(&task.id));
+            append_plain_output(&mut text, &task.output);
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            for status in &task.statuses {
+                let _ = writeln!(text, "{status}");
+            }
+            text.push('\n');
+        }
+        if let Some(success) = self.session_status {
+            text.push_str(if success {
+                "[workflow completed]"
+            } else {
+                "[workflow failed]"
+            });
+        }
+        Some(TranscriptSnapshot {
+            revision: self.revision,
+            text,
+        })
+    }
+}
+
+fn append_plain_output(text: &mut String, bytes: &[u8]) {
+    // Decode all chunks together so a character or terminal escape can span reads.
+    let output = String::from_utf8_lossy(bytes);
+    let mut chars = output.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => consume_ansi_sequence(&mut chars),
+            // Preserve earlier progress/error lines even when the terminal rewrites them.
+            '\r' if chars.peek() != Some(&'\n') => text.push('\n'),
+            '\n' | '\t' => text.push(ch),
+            ch if !ch.is_control() => text.push(ch),
+            _ => {}
+        }
+    }
+}
+
 /// Runs the renderer event loop for a single session.
 ///
 /// The loop receives [`RendererEvent`] values, updates the in-memory dashboard,
 /// and emits serialized Tauri events such as `"term:chunk"` and
-/// `"term:task-status"`. It exits when the session finishes, the sender closes,
-/// or a shutdown event is received.
+/// `"term:task-status"`. It keeps capturing output after the dashboard finishes until
+/// the sender closes or a shutdown event is received.
 pub fn renderer_loop(
     app: AppHandle,
     session_id: String,
     rx: Receiver<RendererEvent>,
     rows: u16,
     cols: u16,
+    transcript: Option<Arc<Mutex<TerminalTranscript>>>,
 ) {
     let mut renderer = SessionRenderer::new(rows, cols);
     let mut task_started_at = HashMap::<String, DateTime<Utc>>::new();
     let mut pending_chunk = String::new();
+    let mut finished = false;
 
     loop {
         let event = if pending_chunk.is_empty() {
@@ -251,6 +380,19 @@ pub fn renderer_loop(
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         };
+        if matches!(event, RendererEvent::Shutdown) {
+            emit_dashboard_chunk(&app, &session_id, &mut pending_chunk);
+            break;
+        }
+        if (!finished || !matches!(event, RendererEvent::SessionFinished { .. }))
+            && let Some(mut transcript) =
+                transcript.as_ref().and_then(|capture| capture.lock().ok())
+        {
+            transcript.record(&event);
+        }
+        if finished {
+            continue;
+        }
         match event {
             RendererEvent::WorkflowPlanned(plan) => {
                 emit_dashboard_chunk(&app, &session_id, &mut pending_chunk);
@@ -380,7 +522,12 @@ pub fn renderer_loop(
                     pending_chunk.push_str(&chunk);
                     emit_dashboard_chunk(&app, &session_id, &mut pending_chunk);
                 }
-                break;
+                if transcript.is_none() {
+                    break;
+                }
+                renderer = SessionRenderer::new(rows, cols);
+                task_started_at.clear();
+                finished = true;
             }
             RendererEvent::BackendReady {
                 base_backend_addr,
@@ -416,10 +563,7 @@ pub fn renderer_loop(
             RendererEvent::Resize { rows, cols } => {
                 renderer.resize(rows, cols);
             }
-            RendererEvent::Shutdown => {
-                emit_dashboard_chunk(&app, &session_id, &mut pending_chunk);
-                break;
-            }
+            RendererEvent::Shutdown => unreachable!(),
         }
     }
 }
@@ -995,6 +1139,87 @@ mod tests {
             running_region_max_lines: None,
             running_region_unlimited: false,
         }
+    }
+
+    #[test]
+    fn transcript_keeps_earlier_stages_rewritten_output_and_late_errors() {
+        let mut transcript = TerminalTranscript::default();
+        let record_output = |transcript: &mut TerminalTranscript, task_id: &str, chunk: &[u8]| {
+            transcript.record(&RendererEvent::Output {
+                task_id: task_id.into(),
+                region_id: task_id.into(),
+                chunk: chunk.to_vec(),
+            });
+        };
+
+        transcript.record(&RendererEvent::TaskStarted(spec(
+            "download", "download", 1, "Download",
+        )));
+        for index in 0..(REGION_MAX_KEPT_LINES + 10) {
+            record_output(
+                &mut transcript,
+                "download",
+                format!("line {index}\r\n").as_bytes(),
+            );
+        }
+        transcript.record(&RendererEvent::TaskFinished {
+            task_id: "download".into(),
+            region_id: "download".into(),
+            status: "success".into(),
+            exit_code: Some(0),
+            error: None,
+        });
+
+        transcript.record(&RendererEvent::TaskStarted(spec(
+            "launch", "launch", 2, "Launch",
+        )));
+        record_output(&mut transcript, "launch", b"starting\r\x1b[2K\x1b[31m");
+        let error = "ImportError: 缺少依赖";
+        let (first, second) = error.as_bytes().split_at("ImportError: ".len() + 1);
+        record_output(&mut transcript, "launch", first);
+        record_output(&mut transcript, "launch", second);
+        record_output(&mut transcript, "launch", b"\x1b[0m\r\n");
+        transcript.record(&RendererEvent::TaskFinished {
+            task_id: "launch".into(),
+            region_id: "launch".into(),
+            status: "failed".into(),
+            exit_code: Some(1),
+            error: Some("Backend failed to start".into()),
+        });
+        transcript.record(&RendererEvent::SessionFinished { success: false });
+
+        let before_late_output = transcript.snapshot_after(0).unwrap();
+        assert_eq!(
+            before_late_output
+                .text
+                .lines()
+                .filter(|line| line.starts_with("line "))
+                .count(),
+            REGION_MAX_KEPT_LINES + 10
+        );
+        assert!(
+            before_late_output
+                .text
+                .contains("starting\nImportError: 缺少依赖\n")
+        );
+        assert!(
+            before_late_output
+                .text
+                .contains("[failed] exit code 1 Backend failed to start")
+        );
+        assert!(!before_late_output.text.contains('\x1b'));
+        assert!(
+            transcript
+                .snapshot_after(before_late_output.revision)
+                .is_none()
+        );
+
+        record_output(&mut transcript, "launch", b"late stderr line\n");
+        let after_late_output = transcript
+            .snapshot_after(before_late_output.revision)
+            .unwrap();
+        assert!(after_late_output.text.contains("late stderr line"));
+        assert!(after_late_output.text.ends_with("[workflow failed]"));
     }
 
     /// Verifies the csi param parses defaults and private prefixes behavior.

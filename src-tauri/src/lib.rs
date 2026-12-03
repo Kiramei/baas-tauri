@@ -66,6 +66,7 @@ use crate::commands::{
     android_set_system_bars, android_shizuku_status, backend_transport_start, open_main_devtools,
     shortcut_apply_bindings, tauri_client_check_update, tauri_client_download_and_install,
     updater_abort_workflow, updater_check_version, updater_decide_legacy_migration,
+    updater_finish_terminal_capture,
     updater_get_commit_history, updater_get_startup_state, updater_get_storage_state, updater_path_exists_non_empty,
     updater_reset_backend_auth_and_restart, updater_resize_term, updater_start_workflow,
     updater_terminal_snapshot, updater_test_sha_method, updater_test_sha_methods,
@@ -156,6 +157,8 @@ pub fn run() {
             backend_shm_close_all,
             updater_abort_workflow,
             updater_terminal_snapshot,
+            #[cfg(not(mobile))]
+            updater_finish_terminal_capture,
             updater_resize_term,
             shortcut_apply_bindings,
             open_main_devtools,

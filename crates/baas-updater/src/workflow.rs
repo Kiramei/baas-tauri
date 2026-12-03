@@ -1810,9 +1810,19 @@ fn run_terminal_launch_stage(
         }
         return false;
     }
+    let report_launch_failure = |error: UpdaterError| {
+        let _ = context.renderer_tx.send(RendererEvent::TaskFinished {
+            task_id: "launch-backend".to_string(),
+            region_id: String::new(),
+            status: "failed".to_string(),
+            exit_code: None,
+            error: Some(error.message()),
+        });
+        false
+    };
     let port = match available_port() {
         Ok(port) => port,
-        Err(_) => return false,
+        Err(error) => return report_launch_failure(error),
     };
     let command = match (shm_name, pipe_name) {
         (Some(name), _) => launch_backend_shm_command(&config, port, name),
@@ -1830,8 +1840,8 @@ fn run_terminal_launch_stage(
     if !success {
         return false;
     }
-    if wait_for_backend_port_for_session(context.inner, context.session_id, port).is_err() {
-        return false;
+    if let Err(error) = wait_for_backend_port_for_session(context.inner, context.session_id, port) {
+        return report_launch_failure(error);
     }
     let _ = context.renderer_tx.send(RendererEvent::BackendReady {
         base_backend_addr: "127.0.0.1".to_string(),

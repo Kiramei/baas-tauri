@@ -26,7 +26,14 @@ const query = new URLSearchParams(location.search);
 const mode = query.get("state") || "preflight";
 const portable = query.get("portable") === "1";
 const previewInstallPath = "C:\\BAAS-Fixture";
-const sessionId = "isolated-installer-preview";
+let attempt = 0;
+let sessionId = "";
+let transcriptText = "";
+let transcriptRevision = 0;
+const recordTranscript = (text: string) => {
+  transcriptText += text;
+  transcriptRevision += 1;
+};
 const calls: string[] = [];
 let authAttemptCount = 0;
 const authAttemptListeners = new Set<() => void>();
@@ -147,20 +154,23 @@ function dashboard(tick: number) {
 }
 async function startPreview() {
   cancelTimers();
+  attempt += 1;
+  sessionId = `isolated-installer-preview-${attempt}`;
+  transcriptText = "";
+  transcriptRevision = 0;
   await send("term:dashboard-cleared", {});
   await send("term:workflow-planned", { nodes, edges });
   for (const node of nodes.slice(0, 3))
     await send("term:task-started", { ...node, status: "running" });
   await send("term:chunk", { chunk: dashboard(0) });
   if (mode === "failure") {
+    recordTranscript(`Mirror probe for attempt ${attempt} succeeded.\n[success] exit code 0\n\n`);
     later(() => {
       void (async () => {
-        await send("term:region-stable", {
-          taskId: "main-repository",
-          regionId: "main-repository",
-          title: "[01/05] Main Repository",
-          lines: ["Simulated source verification failure.", "No installation was performed."],
-        });
+        recordTranscript(
+          "Traceback (most recent call last):\n  import missing_dependency\n" +
+            "ModuleNotFoundError: No module named 'missing_dependency'\n"
+        );
         await send("term:task-status", {
           taskId: "main-repository",
           regionId: "main-repository",
@@ -171,6 +181,7 @@ async function startPreview() {
         await send("term:session-finished", { success: false });
       })();
     }, 900);
+    later(() => recordTranscript("Late stderr: worker shut down.\n"), 1800);
   } else if (["completed", "runtime-error"].includes(mode)) {
     later(() => {
       void (async () => {
@@ -231,10 +242,21 @@ mockIPC(
         cancelTimers();
         return;
       case "updater_resize_term":
+      case "updater_finish_terminal_capture":
       case "open_backend_config_folder":
         return;
-      case "updater_terminal_snapshot":
-        return { sessionId, workflowPlan: { nodes, edges } };
+      case "updater_terminal_snapshot": {
+        const afterRevision = (payload as { afterTranscriptRevision?: number } | undefined)
+          ?.afterTranscriptRevision;
+        return {
+          sessionId,
+          workflowPlan: { nodes, edges },
+          transcript:
+            afterRevision !== undefined && transcriptRevision > afterRevision
+              ? { revision: transcriptRevision, text: transcriptText }
+              : null,
+        };
+      }
       case "plugin:dialog|open":
         return "C:\\BAAS-Fixture";
       case "plugin:process|exit":
@@ -282,7 +304,7 @@ useWebSocketStore.setState({
   trigger: () => {},
   triggerStream: () => {},
 });
-useGlobalLogStore.setState({ terminalLogData: [], globalLogData: [] });
+useGlobalLogStore.setState({ globalLogData: [] });
 await initI18n();
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
