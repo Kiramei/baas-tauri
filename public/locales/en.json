@@ -700,6 +700,7 @@
     "commonShop": "Shop Purchase",
     "create": "Crafting",
     "dailyGameActivity": "Daily Mini-game",
+    "finalRestrictionRls": "Auto Final Restriction Release",
     "friend": "Clean up Friends List",
     "group": "Claim club AP",
     "hardTask": "Sweep Hard missions",
@@ -996,15 +997,6 @@
     "specialDefense": "Base Defense",
     "specialRetrieval": "Item Retrieval"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Usually 127.0.0.1. For a device serial, enter it here and leave the port empty.",
     "adbPort": "Port 0–65535, or detect a device. With an empty address, this can hold a device serial.",
@@ -1215,7 +1207,7 @@
     "profileName": "Enter your profile name here"
   },
   "plugins": {
-    "actions": "Actions",
+    "actions": "Execution",
     "addEntry": "Add entry",
     "archiveSize": "Choose a non-empty ZIP archive no larger than 10 MiB.",
     "arrayLimit": "{{count}} / {{maximum}} entries",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "A preview is shown. The full result is available as JSON.",
     "run": "Run action",
     "saved": "Settings saved.",
+    "saveSettings": "Save settings",
     "search": "Search plugins",
     "settings": "Plugin settings",
     "title": "Plugins",
@@ -1412,7 +1405,7 @@
     "values": "Values"
   },
   "pluginTools": {
-    "chooseAction": "Action",
+    "chooseAction": "Choose an action",
     "equipment": {
       "blueprint": "Blueprint",
       "covered": "Target already met",

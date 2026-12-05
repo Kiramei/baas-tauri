@@ -700,6 +700,7 @@
     "commonShop": "ショップ購入",
     "create": "製造",
     "dailyGameActivity": "デイリーミニゲーム",
+    "finalRestrictionRls": "制約解除決戦の自動実行",
     "friend": "フレンド整理",
     "group": "サークル AP を受取",
     "hardTask": "Hard 任務の掃討",
@@ -996,15 +997,6 @@
     "specialDefense": "拠点防衛",
     "specialRetrieval": "クレジット回収"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "通常は 127.0.0.1 です。端末のシリアル番号を使う場合はここに入力し、ポートを空欄にします。",
     "adbPort": "ポートは 0～65535 です。自動検出も可能です。アドレスが空の場合はシリアル番号を入力できます。",
@@ -1215,7 +1207,7 @@
     "profileName": "ここにプロファイル名を入力してください"
   },
   "plugins": {
-    "actions": "操作",
+    "actions": "実行",
     "addEntry": "項目を追加",
     "archiveSize": "空ではない 10 MiB 以下の ZIP を選択してください。",
     "arrayLimit": "{{count}} / {{maximum}} 項目",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "一部を表示しています。完全な結果は JSON で確認できます。",
     "run": "実行",
     "saved": "設定を保存しました。",
+    "saveSettings": "設定を保存",
     "search": "プラグインを検索",
     "settings": "プラグイン設定",
     "title": "プラグイン",
@@ -1412,7 +1405,7 @@
     "values": "設定値"
   },
   "pluginTools": {
-    "chooseAction": "操作",
+    "chooseAction": "操作を選択",
     "equipment": {
       "blueprint": "設計図",
       "covered": "目標達成済み",

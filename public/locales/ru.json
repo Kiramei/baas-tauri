@@ -700,6 +700,7 @@
     "commonShop": "Покупки в магазине",
     "create": "Крафт",
     "dailyGameActivity": "Ежедневная мини-игра",
+    "finalRestrictionRls": "Автоматическое снятие финальных ограничений",
     "friend": "Очистить список друзей",
     "group": "Получить AP клуба",
     "hardTask": "Зачистка сложных миссий",
@@ -996,15 +997,6 @@
     "specialDefense": "Оборона базы",
     "specialRetrieval": "Сбор предметов"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Обычно 127.0.0.1. Для устройства укажите серийный номер здесь, оставив порт пустым.",
     "adbPort": "Порт 0–65535 или автоопределение. Если адрес пуст, здесь можно указать серийный номер.",
@@ -1215,7 +1207,7 @@
     "profileName": "Введите имя вашего профиля здесь"
   },
   "plugins": {
-    "actions": "Действия",
+    "actions": "Запуск",
     "addEntry": "Добавить запись",
     "archiveSize": "Выберите непустой ZIP-архив размером не более 10 МиБ.",
     "arrayLimit": "{{count}} / {{maximum}} записей",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "Показан предварительный просмотр. Полный результат доступен в JSON.",
     "run": "Выполнить",
     "saved": "Настройки сохранены.",
+    "saveSettings": "Сохранить настройки",
     "search": "Поиск плагинов",
     "settings": "Настройки плагина",
     "title": "Плагины",
@@ -1412,7 +1405,7 @@
     "values": "Значения"
   },
   "pluginTools": {
-    "chooseAction": "Действие",
+    "chooseAction": "Выбрать действие",
     "equipment": {
       "blueprint": "Чертёж",
       "covered": "Цель уже достигнута",

@@ -61,6 +61,7 @@
     "eventName.commonShop",
     "eventName.create",
     "eventName.dailyGameActivity",
+    "eventName.finalRestrictionRls",
     "eventName.friend",
     "eventName.group",
     "eventName.hardTask",
