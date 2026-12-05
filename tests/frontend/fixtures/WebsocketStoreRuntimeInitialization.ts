@@ -7,6 +7,34 @@ Object.assign(globalThis, {
   __WITH_WEBUI__: false,
   __APP_VERSION__: "test",
 });
+const startupKind = process.argv[2];
+const started: string[] = [];
+const profileConfigs: Record<string, { name: string; autostart?: boolean }> = {
+  alpha: { name: "Alpha", autostart: true },
+  beta: { name: "Beta", autostart: true },
+  disabled: { name: "Disabled", autostart: false },
+  legacy: { name: "Legacy" },
+  running: { name: "Running", autostart: true },
+  default_config: { name: "Template", autostart: true },
+};
+const webviewStorage = new Map<string, string>();
+if (startupKind === "reloaded") webviewStorage.set("baas:desktop-autostart", "true");
+Object.defineProperty(globalThis, "sessionStorage", {
+  configurable: true,
+  value: {
+    getItem: (key: string) => webviewStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => webviewStorage.set(key, value),
+  },
+});
+const savedSettings = new Map<string, unknown>([["base_dir", "/baas"]]);
+if (startupKind === "restoring") {
+  savedSettings.set("idleBackendUpdateResume", {
+    schema: 1,
+    root: "/baas",
+    running: { alpha: false, beta: true },
+  });
+}
+
 const failure = {
   status: "failed",
   stage: "ocr",
@@ -35,20 +63,43 @@ mock.module("../../../src/transport/factory", () => ({
         if (name === "provider") {
           publish = receive;
           if (snapshot) receive({ type: "status", status: snapshot });
+          receive({
+            type: "status",
+            status: { running: { config_id: "running", running: true } },
+          });
         }
       },
       sendJson(request: Record<string, string>) {
+        if (name === "trigger" && request.command === "start_scheduler") {
+          assert.equal(store.getState()._all_data_initialized, true);
+          assert.equal(store.getState()._receivedSnapshots[`config:${request.config_id}`], true);
+          assert.equal(store.getState()._receivedSnapshots[`event:${request.config_id}`], true);
+          started.push(request.config_id);
+          receive({
+            type: "command_response",
+            command: request.command,
+            status: "ok",
+            timestamp: request.timestamp,
+            data: { status: "started" },
+          });
+        }
         if (name !== "sync" || !provideData) return;
-        if (request.type === "list") receive({ type: "config_list", data: [] });
+        if (request.type === "list")
+          receive({ type: "config_list", data: Object.keys(profileConfigs) });
         if (request.type === "pull")
-          receive({ ...request, type: "snapshot", data: { ready: true } });
+          receive({
+            ...request,
+            type: "snapshot",
+            data:
+              request.resource === "config" ? profileConfigs[request.resource_id] : { ready: true },
+          });
       },
       close() {},
     };
   },
 }));
 mock.module("../../../src/shared/StorageManager.ts", () => ({
-  default: { get: () => null, set() {}, init: async () => {} },
+  default: { get: (key: string) => savedSettings.get(key), set() {}, init: async () => {} },
 }));
 mock.module("../../../src/shared/TauriInvoke", () => ({
   invoke: async () => ({ config: { general: { no_update: true } } }),
@@ -78,6 +129,7 @@ try {
     1000
   );
   assert.equal(store.getState()._runtime_failure?.message, failure.message);
+  assert.deepEqual(started, [], "failed startup must not start any profile scheduler");
   // After repair, even a warm provider publishing legacy readiness on connection must complete sync.
   snapshot = { is_all_data_initialized: true };
   await store.getState().setTransportMode("pipe");
@@ -90,6 +142,16 @@ try {
   assert.equal(store.getState()._runtime_failure, null);
   assert.equal(store.getState()._all_data_initialized, true);
   assert.equal(store.getState()._client_data_ready, true);
+  const expectedStarts = startupKind === "fresh" ? ["alpha", "beta"] : [];
+  assert.deepEqual(started, expectedStarts);
+
+  // A reconnect in this document must not start a stopped profile again, even without storage.
+  webviewStorage.clear();
+  savedSettings.delete("idleBackendUpdateResume");
+  await store.getState().setTransportMode("pipe");
+  await waitForNormal(() => store.getState()._client_data_ready, Boolean, 1000);
+  assert.deepEqual(started, expectedStarts);
+
   // A legacy backend that never reports OCR success must also release the installer.
   snapshot = undefined;
   const schedule = globalThis.setTimeout;
