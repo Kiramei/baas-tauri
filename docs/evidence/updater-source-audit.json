@@ -1343,8 +1343,8 @@
       },
       {
         "file": "src/store/WebsocketStore.ts",
-        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
-        "sha256": "954e2b2f5e44a28f80ebb346523f48376aeb28150a847ea02639ea31013098f2",
+        "revision": "b2d160d7352a1e13889845bb31ac1bcc70d146b5",
+        "sha256": "17e497a2b39b9e12c61257334ba432550c608a2fc53d5905024f5bb15c69a9d3",
         "gitContentVerified": true
       },
       {
