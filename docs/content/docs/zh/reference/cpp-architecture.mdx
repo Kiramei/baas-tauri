@@ -1,0 +1,60 @@
+---
+title: BAAS_Cpp 架构与执行上下文规范
+description: C++20 分层目标图、Execution Context 模式、无状态算子、Workflow Core 纯净边界与并发安全准则。
+---
+
+本页定义 `pur1fying/BAAS_Cpp` 的核心代码架构、模块依赖方向与 C++20 实现约束，适用于自动战斗引擎（`BAAS_APP`）、OCR 服务端（`BAAS_ocr_server`）、轴解析核心（`WorkflowCore`）以及未来的 WASM / `--mcp` 适配层。关于识别模型与状态机概念背景，参见[自动战斗与识别开发](./auto-fight-dev)。
+
+## 核心设计哲学：执行上下文模式（Execution Context Pattern）
+
+禁止向底层识别、流程、条件或更新器算子直接传递顶层会话类 `BAAS`（或大杂烩共享指针），也禁止为规避传 `BAAS` 而将虚函数拆成冗长易碎的散装标量参数。全仓统一采用与主流推理引擎（如 ONNX Runtime `OpKernelContext`）和游戏框架（如 UE 行为树上下文）同构的三项原则：
+
+1. **配置、算子与瞬态彻底分离（Stateless Operators）**：
+   - 静态配置使用公开字段的纯数据 `struct`；算子类（`BaseFeature`、`BaseProcedure`、`BaseCondition`）初始化后保持不可变（核心执行方法标 `const`），全局或按工作流只加载一份，严禁将单次执行的循环计数器、临时图像或匹配输出存为算子成员变量。
+2. **上下文归调用层定义、由宿主填充（Dependency Inversion）**：
+   - 只读判断算子接收下沉在本模块头文件的**纯数据快照 `struct`**（如 `FeatureContext`、`BattleSnapshot`）；以后新增运行时字段只扩充 Context 结构体并在宿主单点赋值，所有子类虚函数签名零改动。
+   - 有副作用的控制算子接收下沉在本模块头文件的**窄能力接口**（如 `ProcedureContext`、`BattleActionContext`），仅暴露截图刷新、点击/滑动、特征查询与取消标志，由上层会话实现或适配。
+3. **严禁反向包含与 `friend` 后门**：
+   - 底层模块严禁 `#include "BAAS.h"`、前向声明 `class BAAS;` 或在 `BAAS` 中声明 `friend class`。
+
+```mermaid
+flowchart TD
+  Host["Layer 3 宿主运行时 (BAAS / AutoFight)"] -->|"填充只读快照"| FCtx["FeatureContext / BattleSnapshot (纯数据 struct)"]
+  Host -->|"实现窄能力接口"| PCtx["ProcedureContext / BattleActionContext (抽象窄接口)"]
+  FCtx --> Feat["BaseFeature / BaseCondition (const 无状态算子)"]
+  PCtx --> Proc["BaseProcedure / ActionHandler (const 控制算子)"]
+```
+
+## 四层单向 CMake 目标图（禁止单体 `GLOB_RECURSE`）
+
+新增或重构模块必须归入明确的 CMake `STATIC` 目标层，依赖箭头严禁逆向跨层：
+
+| 层级 | 代表目标 | 允许依赖与边界红线 |
+| --- | --- | --- |
+| **Layer 0：纯数据与解析核心** | `BAAS::CoreTypes`、`BAAS::AutoFightWorkflowCore` | 仅允许 C++20 标准库、`nlohmann_json` 与构建期生成的嵌入资源元数据；**严禁依赖 `<filesystem>`、OpenCV、ONNX、设备、日志或网络**，保持 Native 与 Emscripten WASM 100% 同源可编译 |
+| **Layer 1：基础设施与推理引擎** | `BAAS::Infra`、`BAAS::OrtRuntime`、`BAAS::OcrEngine`、`BAAS::YoloEngine`、`BAAS::Ipc` | 进程共享唯一 `Ort::Env`；`OcrEngine` 与 `BAASImageResource` 使用 `std::shared_mutex` 保护并发读写；`BAASConfig.h` 严禁包含 `<opencv2/opencv.hpp>`；`BAASLogger` 必须支持 `StderrOnly` / `Null` 模式以避免污染 `--mcp` `stdio` |
+| **Layer 2：自动化原语层** | `BAAS::Feature`、`BAAS::Procedure`、`BAAS::Device` | **零 `BAAS.h` 依赖**；`Device` 输入纯配置 `DeviceConnectConfig`、输出 `ResolvedDeviceInfo`，严禁在连接探测内部调用 `config->save()` 篡改用户磁盘配置 |
+| **Layer 3：会话与领域运行时** | `BAAS::Runtime`、`BAAS::AutoFightRuntime`、`BAAS::AutoFightAuthoring` | 组合 Layer 1/2 对象；`AutoFight` 拆分为只读 `BattleCatalog`、单轮只读 `UpdaterRoundRequest` 与仅主线程可写的 `BattleSnapshot`，跨线程完成结果通过 `SafeQueue` 汇合，状态转移前必须用 RAII 排空本轮在途任务 |
+| **Layer 4：薄可执行与协议入口** | `BAAS_APP`、`BAAS_ocr_server`、`baas_workflow_check`、`baas_workflow_wasm` | 仅做 CLI/HTTP/SHM/MCP/WASM 协议解包与退出码映射；生产目标严禁链接 `benchmark` 或调用阻塞式 `system("pause")` |
+
+## C++20 编码、所有权与并发硬约束
+
+1. **文件、命名与头文件保护宏**：
+   - 统一 C++20，头文件 `.h` 置于 `include/`，实现 `.cpp` 置于 `src/`；唯一保护宏格式为 `BAAS_CPP_<PATH>_<FILE>_H_`（禁用 `#pragma once`），使用 `BAAS_NAMESPACE_BEGIN` / `BAAS_NAMESPACE_END`（扁平 `baas` 命名空间，不为镜像目录嵌套子命名空间）。
+   - 通用基础设施带 `BAAS` 前缀（如 `BAASLogger.h`），领域模块使用职责名（如 `WorkflowParser.h`、`FeatureContext.h`）；保持既有业务模块文件名（如 `acc_handler.h`），重命名文件时同步更新 include、CMake 与测试。
+   - 新增类型用 `UpperCamelCase`，枚举值用 `UPPER_SNAKE_CASE`，函数、参数、局部变量与普通结构体字段用 `lower_snake_case`（保留已约定的 `EmulatorServer`、`EmulatorLanguage`、`Errors` 例外）。业务字符串统一用 `std::string` / `const std::string&`，严禁在项目自有接口暴露 `char*` 或 `void*` 裸缓冲区。
+2. **RAII、智能指针与多态安全**：
+   - 项目自有接口严禁新增裸指针成员、参数、返回值或手写 `new` / `delete`；独占所有权优先用 `std::unique_ptr`，仅借用已有对象时传 `T&` 或 `const T&`。
+   - 多态基类（如 `BaseScreenshot`、`BaseControl`、`BaseFeature`、`BaseProcedure`）必须声明 `virtual ~Base...() = default;`；Win32 `HANDLE` / `HMODULE` / `SOCKET`、POSIX fd、FFmpeg 上下文与工作线程必须由 RAII 包装保证异常与退出时确定性释放。
+   - 所有跨 `extern "C"` 边界导出的函数必须在内部完整 `try/catch` 并返回错误码，严禁让 C++ 异常跨越 C ABI 传播。
+3. **取消信号、线程池与异常规范**：
+   - 跨线程停止标志必须使用 `std::atomic<bool>`；`condition_variable::wait` 必须携带显式谓词防虚假唤醒与退出死锁；严禁在 `AutoFight` 更新线程池内部再嵌套启用引擎侧子线程池。
+   - 自定义异常统一继承自持有安全 `std::string` 的 `BAASException : public std::runtime_error`，严禁保存指向栈临时字符串的 `const char*`。
+4. **SIMD 默认启用与热路径向量化**：
+   - 运行期默认启用 SIMD（保持 `cv::useOptimized() == true`、ONNX Runtime CPU SIMD 与 `BAAS::simdutf` 开启），后续可向量化的热路径（像素/颜色滤波、特征差分、模板相似度、OCR/YOLO 前后处理、批量 NMS 等）必须优先使用向量化原语、`opencv2/core/hal/intrin.hpp` 或独立编译单元的运行时分发 intrinsics（保留标量回退，禁对发行包全局加 `-march=native` / `/arch:AVX512`；Layer 0 `WorkflowCore` 保持 ISA 无关）。每处自研 SIMD 核必须附带标量等价单测与锁频 Google Benchmark 对比证明，细则见[性能与基准测试](./performance#simd-默认启用与热路径优化规范)。
+
+## Workflow Core 与跨仓权威契约
+
+- **唯一语义权威**：`BAAS_Cpp` 解析器与可执行运行时是轴文件（Workflow）语法、默认值、求值顺序与状态转移语义的唯一权威；`GO_BAAS` 负责服务端无损原始字节存储与分发（通过调用无头 `baas_workflow_check` 校验），`baas-auto-fight-webui` 与 `baas-tauri` 消费 `BAAS_Cpp` 生成的 WASM / `--mcp` 契约与实时事件流，均不得各自维护平行的轴校验器或改写根级 JSON 结构。
+- **单通解析与纯净模型**：`parse_workflow` 与文件适配层 `parse_workflow_file` 直接返回聚合 `ActionConfig`、`ActionStepConfig`、`ConditionConfig`、`StateConfig` 与 `Errors` 的 `WorkflowModel`；Core 只做解析与诊断，不反序列化改写原始轴 JSON。
+- **C++ 算法微基准规范**：性能基准统一接入 `BAAS::benchmark`（Google Benchmark，仅在 `BUILD_BAAS_BENCHMARKS=ON` 时编译，生产目标不链接），锁频、绑核、冷/热缓存与统计口径要求见[性能与基准测试](./performance#c-算法与微基准测试规范)。

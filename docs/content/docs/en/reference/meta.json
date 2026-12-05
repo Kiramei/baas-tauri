@@ -18,6 +18,7 @@
     "backend-repo-conventions",
     "commit-history-manifest",
     "auto-fight-dev",
+    "cpp-architecture",
     "performance",
     "client-architecture",
     "updater-internals",

@@ -1,0 +1,60 @@
+---
+title: BAAS_Cpp Architecture and Execution Context
+description: Four-layer C++20 CMake target graph, Execution Context pattern, stateless operators, pure Workflow Core boundary, and concurrency safety rules.
+---
+
+This page defines the core code architecture, module dependency direction, and C++20 implementation rules for `pur1fying/BAAS_Cpp`. These rules apply across the auto-fight runtime (`BAAS_APP`), OCR server (`BAAS_ocr_server`), workflow parser core (`WorkflowCore`), and future WASM / `--mcp` adapters. For background on recognition assets and the combat state-machine model, see [Auto Fight and Recognition Development](./auto-fight-dev).
+
+## Core Design Philosophy: Execution Context Pattern
+
+Never pass the top-level session god-object `BAAS` (or a kitchen-sink shared pointer) down into recognition, procedure, condition, or data-updater operators, and do not explode virtual signatures into fragile lists of loose scalar parameters just to avoid passing `BAAS`. Across the entire repository, follow the same three principles used in inference runtimes (such as ONNX Runtime `OpKernelContext`) and game behavior-tree contexts:
+
+1. **Separate Configuration, Operators, and Transient State (Stateless Operators)**:
+   - Represent static configuration as plain data `struct`s with public fields. Keep operator classes (`BaseFeature`, `BaseProcedure`, `BaseCondition`) immutable after initialization (`const` evaluation/execution methods), loaded once globally or per workflow. Never store per-invocation loop counters, temporary images, or match outputs as operator member variables.
+2. **Define Contexts at the Callee Layer, Populate Them in the Host (Dependency Inversion)**:
+   - Read-only predicates accept a **plain-data snapshot `struct`** declared in their own module header (such as `FeatureContext` or `BattleSnapshot`). Adding a runtime field later extends only the context `struct` and its single host population site, requiring zero changes to subclass virtual signatures.
+   - Side-effecting control operators accept a **narrow capability interface** declared in their own module header (such as `ProcedureContext` or `BattleActionContext`), exposing only screenshot refresh, click/swipe input, feature queries, and cancellation checks implemented or adapted by the upper session layer.
+3. **Zero Reverse Includes and Zero `friend` Backdoors**:
+   - Lower-level modules must never `#include "BAAS.h"`, forward-declare `class BAAS;`, or rely on `friend class` declarations inside `BAAS`.
+
+```mermaid
+flowchart TD
+  Host["Layer 3 Host Runtime (BAAS / AutoFight)"] -->|"Populates read-only snapshot"| FCtx["FeatureContext / BattleSnapshot (Plain data struct)"]
+  Host -->|"Implements narrow capability interface"| PCtx["ProcedureContext / BattleActionContext (Abstract narrow interface)"]
+  FCtx --> Feat["BaseFeature / BaseCondition (const stateless operators)"]
+  PCtx --> Proc["BaseProcedure / ActionHandler (const control operators)"]
+```
+
+## Four-Layer Acyclic CMake Target Graph (No Monolithic `GLOB_RECURSE`)
+
+Every new or refactored module must belong to an explicit CMake `STATIC` target layer, and dependencies must never point upward across layers:
+
+| Layer | Representative Targets | Allowed Dependencies and Boundary Rules |
+| --- | --- | --- |
+| **Layer 0: Pure Data and Parser Core** | `BAAS::CoreTypes`, `BAAS::AutoFightWorkflowCore` | C++20 standard library, `nlohmann_json`, and build-generated embedded resource metadata only; **strictly no `<filesystem>`, OpenCV, ONNX, device, logger, or network dependencies**, keeping Native and Emscripten WASM 100% source-identical |
+| **Layer 1: Infrastructure and Inference Engines** | `BAAS::Infra`, `BAAS::OrtRuntime`, `BAAS::OcrEngine`, `BAAS::YoloEngine`, `BAAS::Ipc` | Share a single process-wide `Ort::Env`; guard concurrent access in `OcrEngine` and `BAASImageResource` with `std::shared_mutex`; never `#include <opencv2/opencv.hpp>` in `BAASConfig.h`; support `StderrOnly` / `Null` modes in `BAASLogger` so `--mcp` `stdio` stays unpolluted |
+| **Layer 2: Automation Primitives** | `BAAS::Feature`, `BAAS::Procedure`, `BAAS::Device` | **Zero `BAAS.h` dependency**; `Device` consumes pure `DeviceConnectConfig` and returns `ResolvedDeviceInfo`, and must never call `config->save()` during device probing to mutate user config on disk |
+| **Layer 3: Session and Domain Runtimes** | `BAAS::Runtime`, `BAAS::AutoFightRuntime`, `BAAS::AutoFightAuthoring` | Composes Layer 1/2 objects; split `AutoFight` into immutable `BattleCatalog`, per-round immutable `UpdaterRoundRequest`, and main-thread-owned `BattleSnapshot`, joining worker completions via `SafeQueue` and draining in-flight round tasks via RAII before state transitions |
+| **Layer 4: Thin Executables and Protocol Adapters** | `BAAS_APP`, `BAAS_ocr_server`, `baas_workflow_check`, `baas_workflow_wasm` | CLI/HTTP/SHM/MCP/WASM protocol unpacking and exit-code mapping only; production targets must never link `benchmark` or call blocking `system("pause")` |
+
+## C++20 Coding, Ownership, and Concurrency Rules
+
+1. **File Layout, Naming, and Include Guards**:
+   - Target C++20 uniformly, placing headers `.h` under `include/` and implementations `.cpp` under `src/`. Use unique `#ifndef` guards formatted as `BAAS_CPP_<PATH>_<FILE>_H_` (never `#pragma once`) and `BAAS_NAMESPACE_BEGIN` / `BAAS_NAMESPACE_END` (flat `baas` namespace without directory-mirroring nested sub-namespaces).
+   - Prefix shared infrastructure headers with `BAAS` (e.g., `BAASLogger.h`) and name domain modules after their responsibility (e.g., `WorkflowParser.h`, `FeatureContext.h`). Keep established domain filenames (such as `acc_handler.h`) unless renaming coherently across includes, CMake, and tests.
+   - Use `UpperCamelCase` for new types, `UPPER_SNAKE_CASE` for enum constants, and `lower_snake_case` for functions, parameters, locals, and plain `struct` fields (preserving established `EmulatorServer`, `EmulatorLanguage`, and `Errors` exceptions). Represent application strings as `std::string` / `const std::string&`, and never expose raw `char*` or `void*` buffers across project-owned C++ interfaces.
+2. **RAII, Smart Pointers, and Polymorphic Safety**:
+   - Never introduce raw owning/non-owning pointer members, parameters, return values, or manual `new` / `delete` in project-owned interfaces. Use `std::unique_ptr` for exclusive ownership and `T&` / `const T&` for non-null borrows.
+   - Declare `virtual ~Base...() = default;` on every polymorphic base class (`BaseScreenshot`, `BaseControl`, `BaseFeature`, `BaseProcedure`). Wrap Win32 `HANDLE` / `HMODULE` / `SOCKET`, POSIX file descriptors, FFmpeg contexts, and worker threads in RAII guards for deterministic cleanup on both normal return and exceptions.
+   - Wrap every `extern "C"` entrypoint in a complete `try/catch` translating failures into error codes; never let C++ exceptions cross a C ABI boundary.
+3. **Cancellation Signals, Thread Pools, and Exceptions**:
+   - Use `std::atomic<bool>` for cross-thread stop flags, always pass an explicit predicate to `condition_variable::wait` to prevent spurious wakeups and shutdown deadlocks, and never enable nested engine sub-thread pools inside the `AutoFight` updater thread pool.
+   - Derive custom exceptions from `BAASException : public std::runtime_error` owning a safe `std::string`; never store a `const char*` pointing to a temporary stack string.
+4. **Default SIMD Enablement and Hot-Path Vectorization**:
+   - Keep SIMD enabled by default (`cv::useOptimized() == true`, ONNX Runtime CPU SIMD, and `BAAS::simdutf`), and vectorize new or refactored data-parallel hot paths (pixel/RGB filtering, image diffing, template similarity, OCR/YOLO pre/post-processing, batched NMS) using vectorized library primitives, `opencv2/core/hal/intrin.hpp`, or per-TU runtime-dispatched intrinsics with a scalar fallback (never add global `-march=native` or `/arch:AVX512` on distributed builds; keep Layer 0 `WorkflowCore` ISA-independent). Every custom SIMD kernel requires scalar-equivalence unit tests and a locked-clock Google Benchmark comparison; see [Performance and Benchmarks](./performance#default-simd-enablement-and-hot-path-optimization-rules).
+
+## Workflow Core and Cross-Repository Authority
+
+- **Single Source of Semantic Authority**: The `BAAS_Cpp` parser and executable runtime are the sole authority for axis-file (`Workflow`) syntax, defaults, evaluation order, and state-transition semantics. `GO_BAAS` stores and distributes raw UTF-8 workflow bytes losslessly (validating via headless `baas_workflow_check`), while `baas-auto-fight-webui` and `baas-tauri` consume `BAAS_Cpp`-generated WASM / `--mcp` contracts and live runtime event streams without maintaining parallel validators or rewriting root-level JSON layout.
+- **Single-Pass Parsing and Pure Model**: `parse_workflow` and its file wrapper `parse_workflow_file` directly return a `WorkflowModel` aggregating `ActionConfig`, `ActionStepConfig`, `ConditionConfig`, `StateConfig`, and `Errors`. Core performs validation and parsing only; it never reverse-serializes or mutates raw workflow JSON.
+- **C++ Microbenchmark Standard**: Algorithm and updater benchmarks standardize on `BAAS::benchmark` (Google Benchmark, enabled only under `BUILD_BAAS_BENCHMARKS=ON` and never linked into production binaries); see [Performance and Benchmarks](./performance#c-algorithm-and-microbenchmark-standard) for frequency locking, core pinning, cache-state separation, and reporting requirements.

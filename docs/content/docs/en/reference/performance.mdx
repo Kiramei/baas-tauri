@@ -185,3 +185,62 @@ Current Nemu swipes schedule an interpolated path with per-step waits; their `du
 The checked-in `benchmarks/shm-native-cross-process-windows.json` records a Rust/Python shared-memory test, excluding WebView and game. Its 1 KiB roundtrip uses 100 iterations (p50 0.1076 ms, p95 0.1629 ms); its 1 MiB throughput test uses 20 iterations and counts roundtrip bytes. These historical results have different measurement boundaries from the chart above and must not be combined into a single ranking.
 
 `docs/shared-memory-live-validation-2026-10-16.md` and `benchmarks/live-game-*.json` retain the historical real-game checks. Their versions and scenarios remain part of the evidence; they do not automatically prove behavior or performance on a newer client or Android device. A native IPC throughput result is not a game FPS result.
+
+## C++ Algorithm and Microbenchmark Standard
+
+For performance comparisons inside `BAAS_Cpp` — including image matching, template matching, NMS, battle data updaters (such as `SkillNameUpdater` and `CostUpdater`), ONNX Runtime wrappers, and the workflow parser core — **all controlled parameters below must be locked and recorded** so measured differences reflect the code under test rather than boost-clock drift, core migration, cache warmth, or hidden library thread pools.
+
+### Required Controlled Parameters and Metadata
+
+| Category | Locked Parameter | Requirements and Enforcement | Required Report Metadata |
+| --- | --- | --- | --- |
+| **1. CPU Clock & Power** | Disable dynamic boost, lock base frequency | Disable Intel Turbo Boost / AMD Precision Boost 2 (CPB/PBO) and lock minimum and maximum processor states to 100% nominal base clock; run laptops on AC power away from thermal throttling. On Windows, clone a dedicated benchmark power scheme and restore afterward (`PERFBOOSTMODE=0`, `PROCTHROTTLEMIN=100`, `PROCTHROTTLEMAX=100`); on Linux, use `cpupower -g performance`, equal `scaling_min/max_freq`, and disable `boost`/`no_turbo` | CPU model, physical/logical core count, nominal base clock and locked clock, power-scheme GUID, pre/post temperature and frequency check |
+| **2. Memory & Bus Clock** | Lock DRAM speed, channels, and ratios | Keep DDR4/DDR5 at a fixed JEDEC or fixed XMP/EXPO profile without changing channel population between runs; on AMD platforms lock `UCLK = MEMCLK` (1:1) and `FCLK` in BIOS and disable memory power-down modes for low-jitter runs; keep allocations on the same NUMA node as the pinned core | Memory capacity, channel count, `ConfiguredClockSpeed` (MT/s), primary timings (if changed) |
+| **3. GPU Clock (CUDA / DirectML)** | Lock graphics and memory clocks | Fix the Execution Provider explicitly (CPU / CUDA / DirectML); on NVIDIA GPUs lock clocks with `nvidia-smi -lgc` / `-lmc`, warm up the CUDA context, and synchronize with `cudaDeviceSynchronize()` | GPU model, driver version, locked core/memory clocks, EP and precision (FP32/FP16/INT8) |
+| **4. Core Affinity & Scheduling** | Pin physical cores, isolate hybrid/cross-CCD and SMT | Pin single-threaded benchmarks to one physical core (Windows `SetThreadAffinityMask` / Linux `taskset -c`): always pin to a P-core on hybrid Intel CPUs and keep runs on a single CCD (such as CCD0) on multi-CCD AMD CPUs; pin multi-threaded runs to distinct physical cores on the same CCD to avoid SMT contention; use `HIGH_PRIORITY_CLASS` (never `REALTIME`) | Pinned logical core IDs, CCD/core class, process priority, background-load isolation note |
+| **5. Cache State & Memory Layout** | Separate Hot Cache vs Cold Cache, match production layout | **Hot Cache** (reusing one frame) measures compute ceilings only; **Cold Cache** (rotating through a frame ring buffer larger than the last-level cache LLC, e.g., at least 128 MiB for a 64 MiB L3) reflects real per-frame capture latency. Report both separately and preserve production `cv::Mat` ROI stride (`step`) | Cache mode (Hot/Cold), frame-pool size vs LLC size, resolution and contiguity |
+| **6. Build & Compiler** | Production Release preset with SIMD enabled by default | Never draw performance conclusions from Debug (`/Od`) builds; use the production Release preset with SIMD enabled by default and record compiler version, optimization flags (e.g., `/O2 /Ob2 /DNDEBUG`), ISA baseline and runtime dispatch settings (never set global `-march=native` on distributed builds), and LTO/PGO settings | Git commit SHA (plus dirty digest), compiler version, full optimization/SIMD flags |
+| **7. Libraries & Internal Thread Pools** | Lock third-party thread counts and keep SIMD enabled | Production benchmarks **keep SIMD enabled by default** (`cv::useOptimized() == true`, `simdutf`, and ORT SIMD enabled; disabling SIMD is allowed only as an explicit scalar baseline arm). For single-operator benchmarks or updaters inside the outer `AutoFight` thread pool, explicitly set `cv::setNumThreads(1)`, disable implicit OpenCL (`cv::ocl::setUseOpenCL(false)`), and fix ONNX Runtime `intra_op_num_threads`, `inter_op_num_threads`, `allow_spinning`, and `OMP_NUM_THREADS` | Key `cv::getBuildInformation()` fields (version, SIMD, `useOptimized`, HAL/IPP, parallel framework), ORT version and thread config |
+| **8. Workload & Correctness** | Fixed inputs, worst-case coverage, equivalence gate first | Fix image resolution (e.g., `1280x720`), real template/screenshot digests, or fixed PRNG seeds; cover Best, Typical, and Worst cases (e.g., active hit, inactive hit, and full-miss transition frames for both 6-student and 10-student formations). Assert output equivalence or accuracy parity before entering timed loops | Dataset digest/seed, branch matrix, correctness/accuracy assertion results |
+| **9. Statistics & Artifacts** | Multiple repetitions, random interleaving, keep outliers | Run at least 5–10 independent repetitions with random interleaving (eliminating order and thermal drift); report Mean, Median (P50), P95, P99, and StdDev/CV without dropping outliers; store raw JSON in `build/` or docs archives and never add machine-bound latency gates to unit tests | Repetitions, warm-up duration, raw JSON artifact path, exact timing boundaries |
+
+On Windows, clone a temporary fixed-frequency power scheme in PowerShell and restore the original scheme immediately afterward:
+
+```powershell
+$orig = (powercfg /getactivescheme) -replace '.*:\s*([0-9a-f-]+).*','$1'
+$bench = (powercfg /duplicatescheme 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c) -replace '.*:\s*([0-9a-f-]+).*','$1'
+powercfg /changename $bench "BAAS-Benchmark-FixedFreq"
+# Disable dynamic boost (PERFBOOSTMODE = 0) and lock processor min/max to 100% base clock
+powercfg /setacvalueindex $bench SUB_PROCESSOR PERFBOOSTMODE 0
+powercfg /setacvalueindex $bench SUB_PROCESSOR PROCTHROTTLEMIN 100
+powercfg /setacvalueindex $bench SUB_PROCESSOR PROCTHROTTLEMAX 100
+powercfg /setactive $bench
+# ...run core-pinned benchmarks here...
+powercfg /setactive $orig
+powercfg /delete $bench
+```
+
+### Benchmark Framework Choice: Standardize on Google Benchmark
+
+All C++ algorithm and module microbenchmarks in `BAAS_Cpp` should standardize on **Google Benchmark** (already packaged in `deploy/conan/conanfile.py` as `baas-benchmark` via `use_benchmark=True` and gated behind `BUILD_BAAS_BENCHMARKS=ON` so production binaries never link it; see `apps/benchmarks/nms/baas_nms_benchmark.cpp`):
+
+- **Scope**: Pure C++ operators, image processing, template/feature matching, battle data updaters (`SkillNameUpdater`, `CostUpdater`), ONNX inference wrappers, and workflow parsing. Cross-process Tauri IPC, emulator capture/input, and live game end-to-end tests continue using the standalone harnesses documented earlier on this page.
+- **Required conventions**:
+  - Guard timed results with `benchmark::DoNotOptimize(...)` and `benchmark::ClobberMemory()` to prevent dead-code elimination;
+  - Execute deterministic correctness verification before `benchmark::RunSpecifiedBenchmarks()` (following `validate_baas_matches_opencv()`);
+  - Call `->UseRealTime()` when measuring multi-threaded or synchronized wall-clock latency, and attach `->ComputeStatistics("p95", ...)` / `p99` (or `UseManualTime()`) whenever tail latency matters;
+  - For formal A/B runs, pass `--benchmark_repetitions=10 --benchmark_min_warmup_time=0.5 --benchmark_enable_random_interleaving=true --benchmark_format=json --benchmark_out=build/bench.json` and evaluate statistical significance with Google Benchmark's `compare.py` (Mann-Whitney U test);
+  - Google Benchmark **does not lock CPU/memory clocks, pin physical cores, or construct Cold Cache frame pools automatically** — those must be enforced externally by the runner script and benchmark fixture per the table above.
+
+### Default SIMD Enablement and Hot-Path Optimization Rules
+
+`BAAS_Cpp` enables SIMD acceleration by default, and any new or refactored data-parallel hot path (pixel/image filtering and differencing, template matching and similarity dot products, OCR/YOLO HWC-to-CHW normalization and post-processing, batched IoU/NMS, UTF-8/Base64 coding) **must use SIMD wherever vectorizable**:
+
+1. **Keep library-level SIMD enabled by default**: Keep `cv::useOptimized() == true` and ONNX Runtime CPU SIMD optimizations enabled at runtime; use the repository's `BAAS::simdutf` for UTF-8/Base64 hot paths; prefer vectorized OpenCV primitives over nested scalar `Mat::at<Vec3b>(y, x)` pixel loops.
+2. **Portable dispatch without breaking older CPUs**:
+   - Distributed builds target Windows/Linux x86_64, macOS arm64, Android arm64-v8a/x86_64, and WASM. **Never pass global `-march=native` or `/arch:AVX512` to distributed Release builds** (which causes `SIGILL` / `0xC000001D` crashes on CPUs lacking those instructions).
+   - For custom hot loops, favor **contiguous/aligned SoA layouts** plus **OpenCV Universal Intrinsics** (`opencv2/core/hal/intrin.hpp`, portable across SSE/AVX2/AVX-512/NEON). When writing raw ISA intrinsics (`<immintrin.h>` / `<arm_neon.h>`), isolate each ISA kernel in its own translation unit with per-file compile flags (e.g., `/arch:AVX2`, `-mavx2 -mfma`), dispatch via runtime CPU capability checks, and always keep a scalar fallback.
+   - Keep `Layer 0` (`BAAS::AutoFightWorkflowCore`) pure standard C++20 and ISA-independent (no target-specific intrinsics).
+3. **Two mandatory gates for every custom SIMD kernel**:
+   - **Equivalence tests**: Retain a scalar reference implementation and unit-test unaligned lengths, tail elements, and edge inputs for exact integer equality or bounded floating-point `eps` parity;
+   - **Locked-frequency benchmark proof**: Benchmark SIMD vs scalar baseline under the fixed-clock, core-pinned Google Benchmark protocol above and verify statistical significance via `compare.py` before merging.
