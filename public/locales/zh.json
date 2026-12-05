@@ -700,6 +700,7 @@
     "commonShop": "商店购买",
     "create": "制造",
     "dailyGameActivity": "日常小游戏",
+    "finalRestrictionRls": "自动无限制决战",
     "friend": "清理好友",
     "group": "领取小组体力",
     "hardTask": "困难关扫荡",
@@ -996,15 +997,6 @@
     "specialDefense": "据点防御",
     "specialRetrieval": "物品回收"
   },
-  "configurationDifficulties": {
-    "extreme": "极限",
-    "hard": "困难",
-    "hardcore": "硬核",
-    "insane": "疯狂",
-    "normal": "普通",
-    "torment": "折磨",
-    "veryHard": "非常困难"
-  },
   "configurationHelp": {
     "adbAddress": "一般为 127.0.0.1。使用设备序列号时，填写在此并留空端口。",
     "adbPort": "端口范围 0–65535，也可自动检测；地址为空时可填写设备序列号。",
@@ -1215,7 +1207,7 @@
     "profileName": "在此输入您的配置名"
   },
   "plugins": {
-    "actions": "操作",
+    "actions": "执行",
     "addEntry": "添加一项",
     "archiveSize": "请选择非空且不超过 10 MiB 的 ZIP 压缩包。",
     "arrayLimit": "{{count}} / {{maximum}} 项",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "当前展示部分预览，完整结果可查看原始 JSON。",
     "run": "执行操作",
     "saved": "设置已保存。",
+    "saveSettings": "保存配置",
     "search": "搜索插件",
     "settings": "插件设置",
     "title": "插件",
@@ -1412,7 +1405,7 @@
     "values": "设置项"
   },
   "pluginTools": {
-    "chooseAction": "操作",
+    "chooseAction": "选择操作",
     "equipment": {
       "blueprint": "设计图",
       "covered": "目标已满足",

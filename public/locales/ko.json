@@ -700,6 +700,7 @@
     "commonShop": "상점 구매",
     "create": "제조",
     "dailyGameActivity": "일일 미니게임",
+    "finalRestrictionRls": "제약해제결전 자동 실행",
     "friend": "친구 정리",
     "group": "서클 AP 수령",
     "hardTask": "하드 임무 소탕",
@@ -996,15 +997,6 @@
     "specialDefense": "거점 방어",
     "specialRetrieval": "물건 회수"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "보통 127.0.0.1입니다. 기기 시리얼을 사용하려면 여기에 입력하고 포트를 비우세요.",
     "adbPort": "포트는 0~65535이며 자동 감지도 가능합니다. 주소가 비어 있으면 시리얼을 입력할 수 있습니다.",
@@ -1215,7 +1207,7 @@
     "profileName": "여기에 프로필 이름을 입력하세요"
   },
   "plugins": {
-    "actions": "작업",
+    "actions": "실행",
     "addEntry": "항목 추가",
     "archiveSize": "비어 있지 않은 10 MiB 이하의 ZIP 파일을 선택하세요.",
     "arrayLimit": "{{count}} / {{maximum}}개 항목",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "일부 미리보기를 표시합니다. 전체 결과는 JSON에서 확인하세요.",
     "run": "작업 실행",
     "saved": "설정이 저장되었습니다.",
+    "saveSettings": "설정 저장",
     "search": "플러그인 검색",
     "settings": "플러그인 설정",
     "title": "플러그인",
@@ -1412,7 +1405,7 @@
     "values": "설정값"
   },
   "pluginTools": {
-    "chooseAction": "작업",
+    "chooseAction": "작업 선택",
     "equipment": {
       "blueprint": "설계도",
       "covered": "목표 달성 완료",

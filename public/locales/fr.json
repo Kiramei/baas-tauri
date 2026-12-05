@@ -700,6 +700,7 @@
     "commonShop": "Achat en boutique",
     "create": "Fabrication",
     "dailyGameActivity": "Mini-jeu quotidien",
+    "finalRestrictionRls": "Levée automatique de restriction finale",
     "friend": "Nettoyer la liste d'amis",
     "group": "Récupérer les PA du club",
     "hardTask": "Balayer les missions difficiles",
@@ -996,15 +997,6 @@
     "specialDefense": "Défense de base",
     "specialRetrieval": "Récupération d'objets"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Généralement 127.0.0.1. Pour un numéro de série, saisissez-le ici et laissez le port vide.",
     "adbPort": "Port de 0 à 65535, ou détection automatique. Sans adresse, ce champ peut contenir un numéro de série.",
@@ -1215,7 +1207,7 @@
     "profileName": "Entrez le nom de votre profil ici"
   },
   "plugins": {
-    "actions": "Actions",
+    "actions": "Exécution",
     "addEntry": "Ajouter une entrée",
     "archiveSize": "Choisissez une archive ZIP non vide de 10 Mio maximum.",
     "arrayLimit": "{{count}} / {{maximum}} entrées",
@@ -1388,6 +1380,7 @@
     "resultTruncated": "Un aperçu est affiché. Le résultat complet est disponible en JSON.",
     "run": "Exécuter",
     "saved": "Réglages enregistrés.",
+    "saveSettings": "Enregistrer les réglages",
     "search": "Rechercher une extension",
     "settings": "Réglages de l'extension",
     "title": "Extensions",
@@ -1412,7 +1405,7 @@
     "values": "Valeurs"
   },
   "pluginTools": {
-    "chooseAction": "Action",
+    "chooseAction": "Choisir une action",
     "equipment": {
       "blueprint": "Plan",
       "covered": "Objectif déjà atteint",
