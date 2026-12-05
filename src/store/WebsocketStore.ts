@@ -35,6 +35,7 @@ import { publicUpdateSettings } from "@/shared/MirrorCdk";
 import { resolveClientVersion } from "@/shared/ClientVersion";
 import { compareReleaseVersions } from "@/shared/ReleaseVersion.mjs";
 import { mergeExecutionStatus } from "@/shared/ExecutionOutcome";
+import { IDLE_UPDATE_RESUME_KEY, isUpdateResumeStateForRoot } from "@/shared/IdleUpdateState";
 import {
   beginScriptStatusSource,
   isReplayedStatus,
@@ -67,6 +68,54 @@ export const resolveHttpBase = () => {
 };
 
 const { appendGlobalLog, appendGlobalLogs } = useGlobalLogStore.getState();
+const DESKTOP_AUTOSTART_KEY = "baas:desktop-autostart";
+let desktopAutostartHandled = false;
+
+function startConfiguredSchedulers(state: WebSocketState) {
+  if (desktopAutostartHandled || state.connections.trigger?.readyState !== 1) return;
+  desktopAutostartHandled = true;
+  try {
+    if (sessionStorage.getItem(DESKTOP_AUTOSTART_KEY)) return;
+    sessionStorage.setItem(DESKTOP_AUTOSTART_KEY, "true");
+  } catch {
+    // The in-memory guard still covers reconnects when session storage is unavailable.
+  }
+
+  // The idle updater restores the schedulers' prior state when it reloads the workspace.
+  if (
+    isUpdateResumeStateForRoot(
+      StorageUtil.get(IDLE_UPDATE_RESUME_KEY),
+      String(StorageUtil.get("base_dir") ?? "")
+    )
+  ) {
+    return;
+  }
+
+  for (const [id, config] of Object.entries<{ autostart?: boolean } | null>(state.configStore)) {
+    if (!isUserProfileId(id) || config?.autostart !== true || state.statusStore[id]?.running) {
+      continue;
+    }
+
+    const reportError = (detail: unknown) => {
+      appendGlobalLog({
+        time: new Date().toISOString(),
+        level: "error",
+        message: `Could not auto-start scheduler for ${id}: ${String(detail)}`,
+      });
+    };
+    try {
+      state.trigger(
+        { command: "start_scheduler", config_id: id, timestamp: getTimestampMs(), payload: {} },
+        (response) => {
+          if (response?.status === "error") reportError(response.error);
+        }
+      );
+    } catch (error) {
+      reportError(error);
+    }
+  }
+}
+
 const UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
 let backendUpdaterPollTimer: ReturnType<typeof setInterval> | null = null;
 let backendUpdaterPollDelayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1731,6 +1780,9 @@ export const useWebSocketStore = create<WebSocketState>()(
           );
         }
         if (!isCurrent()) return;
+        if (__WITH_TAURI__ && !__WITH_ANDROID__) {
+          startConfiguredSchedulers(get());
+        }
         set({ _client_data_ready: true });
         console.info(
           `[transport] data ready mode=${get().transportMode} duration_ms=${(performance.now() - initializationStarted).toFixed(1)}`
