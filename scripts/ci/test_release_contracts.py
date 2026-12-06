@@ -1,36 +1,62 @@
 """Execute the same release action code with fixtures and a network-free sender."""
 import hashlib
 import hmac
+import importlib.util
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReleaseContracts(unittest.TestCase):
-    def test_qq_uses_actual_release_body_and_authenticated_payload(self):
-        text = (ROOT / ".github/actions/notify-qq/action.yml").read_text()
-        # Test the action's embedded interpreter input, without invoking gh or the webhook.
-        source = text.split("<<'PY'\n", 1)[1].rsplit("\n        PY", 1)[0]
-        import textwrap
+    def test_qq_transports_signed_release_notes_and_skips_queued_deliveries(self):
+        spec = importlib.util.spec_from_file_location(
+            "qq_transport", ROOT / "scripts/qq-release-notify/transport.py")
+        transport = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(transport)
+        first = {"id": 41, "tag_name": "0.0.13", "body": "## QQ 更新说明\n- 桌面更新",
+                 "draft": False, "prerelease": False}
+        second = {"id": 42, "tag_name": "baasx-v0.1.8-rc.1", "body": "## QQ 更新说明\n- 命令行更新",
+                  "draft": False, "prerelease": True}
+        secret = b"fixture"
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp,"release.json")
-            release = {"tag_name":"v1.2.3","body":"fixture notes"}
-            path.write_text(json.dumps(release))
-            with patch.dict(os.environ, QQ_WEBHOOK_SECRET="fixture", REPOSITORY="example/project"), \
-                    patch("sys.argv", ["fixture",str(path)]), patch.object(urllib.request, "urlopen") as send:
-                send.return_value.__enter__.return_value.status = 202
-                exec(compile(textwrap.dedent(source),"<notify-qq fixture>","exec"),{})
-                req = send.call_args.args[0]
-                self.assertEqual(json.loads(req.data)["release"],release)
-                self.assertEqual(req.get_header("X-hub-signature-256"),
-                                 "sha256="+hmac.new(b"fixture",req.data,hashlib.sha256).hexdigest())
+            state = Path(tmp)
+            remote = state / "cnb.git"
+            subprocess.run(["git", "init", "--bare", "--quiet", str(remote)], check=True)
+            transport.publish(remote.as_uri(), first["tag_name"], first, secret)
+            transport.publish(remote.as_uri(), second["tag_name"], second, secret)
+            ref = transport.OUTBOX_REF
+            tip = transport.git(remote, "rev-parse", ref).stdout
+            transport.publish(remote.as_uri(), second["tag_name"], second, secret)
+            self.assertEqual(transport.git(remote, "rev-parse", ref).stdout, tip)
+            self.assertEqual(transport.git(remote, "ls-tree", "--name-only", ref).stdout.splitlines(),
+                             [b"41.json", b"42.json"])
+            with sqlite3.connect(state / "deliveries.sqlite3") as db:
+                db.execute("CREATE TABLE deliveries (id INTEGER PRIMARY KEY, sent INTEGER, ready INTEGER)")
+                db.execute("INSERT INTO deliveries VALUES (41, 0, 1)")
+            db.close()
+            with patch.object(transport.http.client, "HTTPConnection") as http:
+                connection = http.return_value
+                connection.getresponse.return_value.status = 202
+                transport.poll(remote.as_uri(), state, 23841, secret)
+                http.assert_called_once_with("127.0.0.1", 23841, timeout=8)
+                connection.request.assert_called_once()
+                method, route, body, headers = connection.request.call_args.args
+                self.assertEqual((method, route, headers["X-GitHub-Event"]),
+                                 ("POST", transport.HOOK_PATH, "release_ready"))
+                self.assertEqual(json.loads(body)["release"], second)
+                self.assertEqual(headers["X-Hub-Signature-256"],
+                                 "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest())
+            envelope = json.loads(transport.git(remote, "show", ref + ":42.json").stdout)
+            envelope["signature"] = "sha256=" + "0" * 64
+            with self.assertRaisesRegex(ValueError, "signature"):
+                transport.verified_notice(json.dumps(envelope), 42, secret)
 
     def test_release_asset_validation_and_monotonic_promotion(self):
         def call(args, data):
