@@ -120,6 +120,7 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
 let backendUpdaterPollTimer: ReturnType<typeof setInterval> | null = null;
 let backendUpdaterPollDelayTimer: ReturnType<typeof setTimeout> | null = null;
 let backendUpdaterChecking = false;
+let nativeBackendVersionCheck: symbol | null = null;
 let tauriUpdaterPollTimer: ReturnType<typeof setInterval> | null = null;
 let tauriUpdaterChecking = false;
 let tauriUpdaterNotifiedVersion: string | null = null;
@@ -221,16 +222,16 @@ export const isTauriNoUpdateEnabled = async (): Promise<boolean> => {
 
 const checkBackendUpdater = async () => {
   if (__WITH_TAURI__) {
-    if (backendUpdaterChecking) return;
-    backendUpdaterChecking = true;
+    if (nativeBackendVersionCheck) return;
+    const check = Symbol();
+    nativeBackendVersionCheck = check;
     const resetTimer = setTimeout(() => {
-      backendUpdaterChecking = false;
+      if (nativeBackendVersionCheck === check) nativeBackendVersionCheck = null;
     }, 30_000);
     try {
       const { invoke } = await import("@/shared/TauriInvoke");
       const report = await invoke<any>("updater_check_version", { request: {} });
-      clearTimeout(resetTimer);
-      backendUpdaterChecking = false;
+      if (nativeBackendVersionCheck !== check) return;
       useWebSocketStore.setState((state) => ({
         ...state,
         versionStore: {
@@ -241,13 +242,13 @@ const checkBackendUpdater = async () => {
             report.updateAvailable ?? report.update_available ?? report.local !== report.remote,
           channel: report.channel ?? state.versionStore.channel,
           method: report.method ?? state.versionStore.method,
+          error: null,
           checking: false,
           lastChecked: Date.now(),
         },
       }));
     } catch (error) {
-      clearTimeout(resetTimer);
-      backendUpdaterChecking = false;
+      if (nativeBackendVersionCheck !== check) return;
       appendGlobalLog({
         level: "warning",
         message: `Backend updater check failed: ${
@@ -263,6 +264,9 @@ const checkBackendUpdater = async () => {
           lastChecked: Date.now(),
         },
       }));
+    } finally {
+      clearTimeout(resetTimer);
+      if (nativeBackendVersionCheck === check) nativeBackendVersionCheck = null;
     }
     return;
   }
@@ -308,6 +312,14 @@ const checkBackendUpdater = async () => {
     }
   );
 };
+
+export function refreshDesktopBackendVersion() {
+  nativeBackendVersionCheck = null;
+  useWebSocketStore.setState((state) => ({
+    versionStore: { tauri: state.versionStore.tauri, local: "", remote: "", checking: true },
+  }));
+  void checkBackendUpdater();
+}
 
 const startBackendUpdaterPolling = (initialDelayMs = 0) => {
   if (backendUpdaterPollTimer || backendUpdaterPollDelayTimer) return;

@@ -134,6 +134,7 @@
     "team.side",
     "updateMethod.gitee",
     "updateMethod.gitcode",
+    "updateMethod.auto",
     "updateMethod.github",
     "updateMethod.githubProxyV4",
     "updateMethod.githubProxyV6",

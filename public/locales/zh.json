@@ -221,7 +221,7 @@
     "method": "更新源",
     "mirrorCdk": "Mirror酱的CDK (可选)",
     "settingsTitle": "更新设置",
-    "shaConnectivityTest": "SHA获取方式",
+    "shaConnectivityTest": "更新源连通性",
     "skip": "跳过更新",
     "tauriAction": "客户端",
     "tauriAvailable": "发现客户端新版本",
@@ -1504,6 +1504,7 @@
     "stable": "稳定版"
   },
   "updateMethod": {
+    "auto": "自动",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

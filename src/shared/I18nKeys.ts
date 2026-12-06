@@ -95,6 +95,7 @@ const shaMethodMap: Record<string, TranslationKey> = {
 };
 
 const updateMethodMap: Record<string, TranslationKey> = {
+  auto: "updateMethod.auto",
   cnb: "updateMethod.cnb",
   gitee: "updateMethod.gitee",
   gitcode: "updateMethod.gitcode",

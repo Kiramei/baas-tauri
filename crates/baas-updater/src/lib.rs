@@ -11,6 +11,8 @@ use std::{fmt, path::PathBuf};
 pub mod android;
 #[cfg(all(feature = "desktop", not(target_os = "android")))]
 pub mod app;
+#[cfg(not(target_os = "android"))]
+pub mod backend_source;
 pub mod config;
 pub mod constants;
 #[cfg(not(target_os = "android"))]
@@ -47,6 +49,8 @@ pub enum UpdaterError {
         /// Redacted API error returned by the existing MirrorC client.
         message: String,
     },
+    /// The version confirmed by the automatic check is unavailable at the selected source.
+    VersionUnavailable(String),
     /// UV, Python, or launched process failed.
     Environment(String),
     /// Workflow orchestration failed.
@@ -64,6 +68,7 @@ impl UpdaterError {
             Self::Network(_) => "network",
             Self::Git(_) => "git",
             Self::MirrorC(_) | Self::MirrorCCredential { .. } => "mirrorc",
+            Self::VersionUnavailable(_) => "version_unavailable",
             Self::Environment(_) => "environment",
             Self::Workflow(_) => "workflow",
             Self::Cancelled => "cancelled",
@@ -78,6 +83,7 @@ impl UpdaterError {
             | Self::Network(message)
             | Self::Git(message)
             | Self::MirrorC(message)
+            | Self::VersionUnavailable(message)
             | Self::Environment(message)
             | Self::Workflow(message)
             | Self::MirrorCCredential { message, .. } => message.clone(),
@@ -248,6 +254,24 @@ pub enum UpdateStatus {
     Skipped,
 }
 
+/// A desktop reload either owns a checked update or is resuming an earlier attempt.
+#[cfg(not(target_os = "android"))]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum BackendUpdateMode {
+    /// Normal installation or an explicit update without an earlier check.
+    #[default]
+    Unchecked,
+    /// Only install the checked version and require a MirrorC check before using a CDK.
+    Checked {
+        channel: UpdateChannel,
+        version: String,
+        source: String,
+    },
+    /// Launch the installed backend so scheduler restoration can finish.
+    Resume,
+}
+
 /// Workflow options supplied by UI or CLI callers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -264,6 +288,10 @@ pub struct WorkflowOptions {
     pub legacy_migration_dir: Option<PathBuf>,
     /// Optional override for the BAAS installation directory.
     pub install_path: Option<PathBuf>,
+    /// Backend update intent supplied by the automatic caller.
+    #[cfg(not(target_os = "android"))]
+    #[serde(default)]
+    pub backend_update: BackendUpdateMode,
     /// Whether the workflow should launch the backend after syncing.
     pub launch: bool,
     /// Native endpoint allocated by the desktop host before launching.
@@ -284,6 +312,8 @@ impl Default for WorkflowOptions {
             #[cfg(not(target_os = "android"))]
             legacy_migration_dir: None,
             install_path: None,
+            #[cfg(not(target_os = "android"))]
+            backend_update: BackendUpdateMode::default(),
             launch: true,
             pipe_name: None,
             #[cfg(not(target_os = "android"))]

@@ -1250,6 +1250,7 @@ export type TranslationKey =
   | "ui.zoom"
   | "updateChannel.dev"
   | "updateChannel.stable"
+  | "updateMethod.auto"
   | "updateMethod.cnb"
   | "updateMethod.ghProxy"
   | "updateMethod.gitcode"

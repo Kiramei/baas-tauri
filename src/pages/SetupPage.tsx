@@ -8,7 +8,12 @@ import { useAppTranslation } from "@/shared/useAppTranslation";
 import { toast } from "sonner";
 
 import StorageUtil from "@/shared/StorageManager";
-import { IDLE_UPDATE_RESUME_KEY, isUpdateResumeStateForRoot } from "@/shared/IdleUpdateState";
+import {
+  IDLE_UPDATE_RESUME_KEY,
+  isCheckedBackendUpdateTarget,
+  isUpdateResumeStateForRoot,
+  type UpdateResumeState,
+} from "@/shared/IdleUpdateState";
 import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
 import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
@@ -112,6 +117,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     path: string;
     config: UpdaterConfig | null;
     migrate: boolean;
+    resume?: UpdateResumeState;
   } | null>(null);
   const migrationAttemptRef = useRef<{ path: string; fallbackPath: string } | null>(null);
   const workflowStartedRef = useRef(false);
@@ -229,7 +235,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         request: {
           baasRootPath: path,
           channel: nextConfig?.general?.channel ?? "stable",
-          ...(cdk === undefined ? {} : { mirrorcCdk: cdk }),
+          ...(cdk === undefined
+            ? {}
+            : {
+                mirrorcCdk: cdk,
+                ...(cdk ? { backendUpdateSource: "mirrorc" } : {}),
+              }),
           noUpdate: setupNoUpdate(nextConfig),
           transport: nextConfig?.general?.transport ?? normalizeTransportMode(undefined),
         },
@@ -241,11 +252,16 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   );
 
   const startInstall = useCallback(
-    async (path = installPath, nextConfig = config, migrate = false) => {
+    async (
+      path = installPath,
+      nextConfig = config,
+      migrate = false,
+      resume?: UpdateResumeState
+    ) => {
       const targetPath = portable ? "." : path || installPath;
       abortingRef.current = false;
       workflowStartedRef.current = false;
-      pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate };
+      pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate, resume };
       setSessionId(null);
       setTerminalTranscript("");
       setTranscriptError(null);
@@ -262,11 +278,20 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     if (workflowStartedRef.current || !pendingWorkflowRef.current) return;
     workflowStartedRef.current = true;
     const pendingWorkflow = pendingWorkflowRef.current;
-    const { path, config: requestConfig, migrate } = pendingWorkflow;
+    const { path, config: requestConfig, migrate, resume } = pendingWorkflow;
     try {
       if (!migrate) {
         StorageUtil.set("base_dir", path);
         await persistConfig(path, requestConfig);
+      }
+      const update =
+        !resume?.updateStarted && isCheckedBackendUpdateTarget(resume?.update)
+          ? resume.update
+          : undefined;
+      if (resume && update) {
+        // Claim the checked download before invoking native setup. A reload can still restore
+        // the schedulers without issuing another download for this pending update.
+        await StorageUtil.setDurable(IDLE_UPDATE_RESUME_KEY, { ...resume, updateStarted: true });
       }
       if (abortingRef.current || pendingWorkflowRef.current !== pendingWorkflow) return;
       const capture: { sessionId?: string } = {};
@@ -276,6 +301,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           installPath: path,
           launch: true,
           legacyMigration: migrate,
+          ...(resume ? { backendUpdate: update ?? { mode: "resume" } } : {}),
         },
       });
       if (!session?.sessionId) return;
@@ -581,11 +607,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           }
           await startInstall(path, startup.config, true);
         } else if (startup.baasRootExistsNonEmpty && root) {
-          resumingIdleUpdate.current = isUpdateResumeStateForRoot(
-            StorageUtil.get(IDLE_UPDATE_RESUME_KEY),
-            root
+          const resume = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
+          const pendingResume = isUpdateResumeStateForRoot(resume, root) ? resume : undefined;
+          resumingIdleUpdate.current = Boolean(
+            pendingResume && Object.keys(pendingResume.running).length
           );
-          await startInstall(root, startup.config);
+          await startInstall(root, startup.config, false, pendingResume);
         }
       } catch (error) {
         setConfig((current) => current ?? {});
