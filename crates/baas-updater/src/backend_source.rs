@@ -3,7 +3,9 @@
 use crate::{
     NoopOutput, RepositoryKind, UpdateChannel, UpdaterError, UpdaterResult,
     config::UpdaterConfig,
-    repo::{GitExecutor, RealGitExecutor, SourceProbe, SourceSelector, repository_urls},
+    repo::{
+        GitExecutor, RealGitExecutor, SourceProbe, SourceSelector, commit_contains, repository_urls,
+    },
 };
 use std::{
     collections::HashMap,
@@ -40,7 +42,7 @@ impl BackendSource {
 
     /// Older installations used the private CDK implicitly on Stable.
     pub fn configured(config: &UpdaterConfig, channel: UpdateChannel, has_cdk: bool) -> Self {
-        if let Some(name) = &config.general.backend_update_source {
+        if let Some(name) = &config.desktop.backend_update_source {
             return Self::parse(channel, name).unwrap_or(Self::Auto);
         }
         if channel == UpdateChannel::Stable && has_cdk {
@@ -64,6 +66,22 @@ impl BackendSource {
             Self::Git { url, .. } => Some(url),
             _ => None,
         }
+    }
+
+    /// A known older Git tip will be refused by the checked install, so it
+    /// must not trigger a manual prompt or interrupt running schedules.
+    pub fn update_available(self, root: &Path, local: Option<&str>, remote: &str) -> bool {
+        if local == Some(remote) {
+            return false;
+        }
+        if self.git_url().is_some()
+            && let Some(installed) = local.and_then(|sha| git2::Oid::from_str(sha).ok())
+            && let Ok(candidate) = git2::Oid::from_str(remote)
+            && let Ok(repo) = git2::Repository::open(root)
+        {
+            return commit_contains(&repo, installed, candidate) != Some(true);
+        }
+        true
     }
 
     /// For a checked update, use the exact source that provided the displayed version.
@@ -199,7 +217,7 @@ mod tests {
             BackendSource::configured(&config, STABLE, true),
             BackendSource::MirrorChyan
         );
-        config.general.backend_update_source = Some("gitee".into());
+        config.desktop.backend_update_source = Some("gitee".into());
         let selected = BackendSource::configured(&config, STABLE, true);
         assert_eq!(selected.name(), "gitee");
         assert_eq!(selected.checked(STABLE, "gitee"), Some(selected));
