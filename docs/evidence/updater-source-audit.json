@@ -1201,8 +1201,8 @@
       },
       {
         "file": "crates/baas-updater/src/mirrorc.rs",
-        "revision": "e1cbc6349a230ed583a42924cb54b91d71c9487b",
-        "sha256": "789be6b03cfe455579a06a43f93dba2f759a9c0a5eeb071285917aa04da168f1",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "04c0e49059154a5af3f32f08d1bc2a4f32c26996f06437e64e84668e46d0245c",
         "gitContentVerified": true
       },
       {
@@ -1273,8 +1273,8 @@
     "sources": [
       {
         "file": "src/pages/SettingsPage.tsx",
-        "revision": "8ba60ed073686f695f48b115ecbee8485939633f",
-        "sha256": "90283c13021434596bd3439df3a04edc835fd492a9f927ab16a135849687466e",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "142ad0072da7244b6ba0bf3f9189ce7e480eb486d46f2384dabb9dcb1315c456",
         "gitContentVerified": true
       },
       {
@@ -1331,20 +1331,20 @@
       },
       {
         "file": "src/components/IdleBackendUpdater.tsx",
-        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
-        "sha256": "f1f3fd4caa9ab86f1ce2c4eb741108beb4eb01b81d7e4721df97ea9bf641ed30",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "b81f46fc62c708abcc487f9ff21b682a688567ebf8b32cda5fdf71d1703381fe",
         "gitContentVerified": true
       },
       {
         "file": "src/shared/IdleUpdateState.ts",
-        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
-        "sha256": "5530594d9301b1709c65b541610a4db028d7792d255977c8a9985fac14964613",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "0c2b11354b636d4d9a17ef078ae0bba2a2126bbdca627deec5e32fc2c13d73d2",
         "gitContentVerified": true
       },
       {
         "file": "src/store/WebsocketStore.ts",
-        "revision": "b2d160d7352a1e13889845bb31ac1bcc70d146b5",
-        "sha256": "17e497a2b39b9e12c61257334ba432550c608a2fc53d5905024f5bb15c69a9d3",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "50878e7d6b7dbefbf561d55418b5be431779e9e561f97cf461985c2d58785006",
         "gitContentVerified": true
       },
       {
@@ -1383,14 +1383,14 @@
       },
       {
         "file": "crates/baas-updater/src/workflow.rs",
-        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
-        "sha256": "5c6dac2daca2bce2c96d760f6e0ac62691a6353f5070900b1f323982c4d4682c",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "78a7c9bc12aac096c590a2f6a45867c7c7c54fa886bd150b88d9353d028d7c2f",
         "gitContentVerified": true
       },
       {
         "file": "src-tauri/src/commands.rs",
-        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
-        "sha256": "2095243e0f9402531c0e9b93c0c8c042f27f783e3a1338b3384b84a3186f305c",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "6086fb09e71786b8da5bdfbc2a06cd1c81ca2d7f0b4e0d3619a061e190c69cad",
         "gitContentVerified": true
       },
       {
@@ -1407,8 +1407,8 @@
       },
       {
         "file": "src/pages/SetupPage.tsx",
-        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
-        "sha256": "39c0d67e5d998b294bd940938f39c4c0f7b25457277fa90f444b9b661e1eab82",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "3efbbfa34d902710993fcbfdfcfa75f689b85c976591ff84de33bc5739598d93",
         "gitContentVerified": true
       },
       {
