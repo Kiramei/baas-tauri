@@ -57,3 +57,11 @@ macOS 的短版本保留三个数字的基准版本；构建号将有序整数�
 ## 发布渠道
 
 RC 不成为 GitHub/Docker 的稳定 latest；post 可以成为稳定 latest。任何 `major = 0` 的版本（包括正式、RC 和 post）都跳过 Winget；`major >= 1` 的正式版和 post 才进入 Winget。
+
+## QQ 发版通知
+
+发布任务通过原有的 CNB、Winget 或包仓库检查后，用 `QQ_RELEASE_WEBHOOK_SECRET` 签名通知，并写入 CNB 的 `qq-release-notifications` 分支。国内通知服务器每分钟读取这个分支，将校验过的事件送进现有的 QQ 队列。队列使用 GitHub Release ID 去重，保留发送失败后的重试。
+
+维护通知服务器时，将 `scripts/qq-release-notify/transport.py` 安装到 `/opt/qq-release-notify/transport.py`，将同目录的两个 systemd 单元安装到 `/etc/systemd/system/`，重载 systemd 并启用 `qq-release-cnb.timer`。服务沿用现有通知服务的签名配置和状态目录。
+
+补发已完成发布的版本时，在 `main` 上运行 **Source Dispatch**，选择 `qq-notification` 并填写 `tag-name`。该任务记录通知进入 CNB 的结果，实际发送回执见服务器的 `qq-release-notify.service` 日志。
