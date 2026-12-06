@@ -1439,19 +1439,21 @@
     "scope": [
       "Desktop version checks and repository synchronization use the configured source",
       "Checked desktop updates keep their source and version through reload",
-      "MirrorChyan skips authorization and downloads when the installed version is current"
+      "MirrorChyan skips authorization and downloads when the installed version is current",
+      "The desktop updater retains its source when the backend rewrites the shared configuration",
+      "A Git tip known to be older than the installed commit does not offer an update"
     ],
     "sources": [
       {
         "file": "crates/baas-updater/src/backend_source.rs",
-        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
-        "sha256": "d38630ab4ad15bae9ea821a6b7ebfe1a7fe65a4bd96ba4bc10cef8a82f1542df",
+        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "sha256": "602ce91904dbb78e6a7cebfe80e2a669dfaaef4a3a4ab16ba1d991868922818b",
         "gitContentVerified": true
       },
       {
         "file": "crates/baas-updater/src/config.rs",
-        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
-        "sha256": "7943c5a50b3ab5700fed79ed7c4b00d9fcca7362576d4be61474a07f42f3e887",
+        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "sha256": "b2980aacee9a3ecee2e75c683f9a0e0cac0d6b5a797951073450e55954be29be",
         "gitContentVerified": true
       },
       {
@@ -1462,20 +1464,20 @@
       },
       {
         "file": "crates/baas-updater/src/repo.rs",
-        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
-        "sha256": "244756dea3e01afc440007bebb1e8be53bf8315785ba3b14bc0baf82db4e3c17",
+        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "sha256": "c9d237170ffb8046b2fbe6ca445460f340c81eccfc953750d2ce8af5c9c2c08f",
         "gitContentVerified": true
       },
       {
         "file": "crates/baas-updater/src/workflow.rs",
-        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
-        "sha256": "3bfa6521b0d050ca6f76d7c6db032654b912a0f19547a03a081fb7d0a182b3d8",
+        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "sha256": "9bf2e699ae36976f205d1540c18501c2433d22d61e6c0710776b233451502591",
         "gitContentVerified": true
       },
       {
         "file": "src-tauri/src/commands.rs",
-        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
-        "sha256": "e6693adc06e49dd34b16f78d1af6e069ad1bb4da1b852c8c7abc81201cc51b61",
+        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "sha256": "a6a437f279aaa39d2bb743ebf1070909c15b83de7de4cf077aa207d993946840",
         "gitContentVerified": true
       },
       {
@@ -1534,10 +1536,12 @@
       }
     ],
     "testedPages": {
-      "docs/content/docs/zh/reference/updater-internals.mdx": "31476c86bbfb99112371a8622aefebaaf33d7cedbe105e41e459fc09dae81e51",
+      "docs/content/docs/zh/reference/updater-internals.mdx": "439f3e19af272f6db7afef74bb4038473b1d29c1f8034a7bc67572610853d119",
       "docs/content/docs/zh/features/update.mdx": "4b03562eeb8f0f53dcc6c3f0bca132361146054f6ef104972943355e615c04cc",
-      "docs/content/docs/en/reference/updater-internals.mdx": "9bcaebb0d3bbf84240b8abde0c8db9cab999b3ab0380e13f63b60fcf62fd7062",
-      "docs/content/docs/en/features/update.mdx": "e023406ca9c159465fcf4faa1c913c19229fc7431fbc6983318b252112effcb1"
+      "docs/content/docs/en/reference/updater-internals.mdx": "308ed721d846ebef1cadf3b19f059a926eae4577851219a699d3f3587a6d2903",
+      "docs/content/docs/en/features/update.mdx": "e023406ca9c159465fcf4faa1c913c19229fc7431fbc6983318b252112effcb1",
+      "docs/content/docs/en/reference/setup-toml.mdx": "7f168d8959e285644b4f7b7309ea097537377da5b596327eef9cc66ff96dba9a",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "1511c06b42963ba9945845b373716d43cfcd3a9a6608954d50afb2a5cf4550eb"
     }
   }
 }
