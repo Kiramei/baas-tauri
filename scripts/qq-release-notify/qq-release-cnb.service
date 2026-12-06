@@ -8,8 +8,9 @@ After=network-online.target qq-release-notify.service
 Type=oneshot
 User=qq-release-notify
 Group=qq-release-notify
+DynamicUser=yes
+StateDirectory=qq-release-notify
 EnvironmentFile=/opt/qq-release-notify/receiver.env
-Environment=STATE_DIRECTORY=/var/lib/qq-release-notify
 Environment=GIT_TERMINAL_PROMPT=0
 ExecStart=/usr/bin/python3 /opt/qq-release-notify/transport.py poll
 TimeoutStartSec=90
