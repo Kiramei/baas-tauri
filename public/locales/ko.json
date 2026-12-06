@@ -79,6 +79,7 @@
     "noneRunning": "현재 실행 중인 작업이 없습니다",
     "overview": "작업 개요",
     "running": "실행 중인 작업",
+    "start": "작업 시작",
     "status": {
       "failed": "실패",
       "idle": "대기",
@@ -87,7 +88,8 @@
       "skipped": "건너뜀",
       "stopped": "중지됨",
       "success": "성공"
-    }
+    },
+    "stop": "작업 중지"
   },
   "notification": {
     "script": {
@@ -219,7 +221,7 @@
     "method": "업데이트 소스",
     "mirrorCdk": "MirrorC CDK (선택 사항)",
     "settingsTitle": "업데이트 설정",
-    "shaConnectivityTest": "SHA 검색 방법",
+    "shaConnectivityTest": "업데이트 소스 연결 테스트",
     "skip": "이번 업데이트 건너뛰기",
     "tauriAction": "클라이언트",
     "tauriAvailable": "클라이언트 업데이트 있음",
@@ -321,7 +323,6 @@
     "directoryHint": "실행 환경과 스크립트 파일이 이 폴더에 설치됩니다.",
     "duration": "소요 시간",
     "enter": "홈 열기",
-    "entering": "여는 중…",
     "errorHint": "설정으로 돌아가 설치 경로를 변경하거나 다시 시도하세요. 문제를 신고하기 전에 로그를 복사하세요.",
     "errorTitle": "설치 오류",
     "exit": "설치 취소",
@@ -331,11 +332,17 @@
     "legacyMigrationPrompt": "이전 BAAS 설정이 발견되었습니다. 지금 마이그레이션할까요?",
     "legacyMigrationTitle": "BAAS 마이그레이션",
     "legacyMigrationYes": "예",
+    "logReadFailed": "설치 로그를 읽을 수 없습니다({{error}}).",
     "logs": "설치 로그",
     "noOutput": "아직 터미널 출력이 없습니다.",
-    "noStructuredLogs": "기록된 구조화 로그가 없습니다.",
+    "ocrFailed": "OCR 초기화 실패",
+    "openRuntimeLogs": "로그 폴더 열기",
     "portableHint": "포터블 모드는 앱이 있는 폴더를 사용합니다.",
     "preparing": "터미널 준비 중…",
+    "retryRuntime": "초기화 다시 시도",
+    "runtimeFailed": "백엔드 초기화 실패",
+    "runtimeHint": "서비스 로그를 확인하고 보고된 문제를 해결한 후 초기화를 다시 시도하세요.",
+    "runtimeTimeout": "{{resource}} 대기 시간이 초과되었습니다. config/logs/baas-service.jsonl을 확인한 후 다시 시도하세요.",
     "setting": "설치 설정",
     "start": "설치 시작",
     "started": "시작 시간",
@@ -343,6 +350,7 @@
     "title": {
       "wizard": "설치 마법사"
     },
+    "waitingRuntime": "백엔드 초기화 대기 중…",
     "workflowFailed": "설치 또는 업데이트가 완료되지 않았습니다."
   },
   "auth": {
@@ -692,6 +700,7 @@
     "commonShop": "상점 구매",
     "create": "제조",
     "dailyGameActivity": "일일 미니게임",
+    "finalRestrictionRls": "제약해제결전 자동 실행",
     "friend": "친구 정리",
     "group": "서클 AP 수령",
     "hardTask": "하드 임무 소탕",
@@ -988,15 +997,6 @@
     "specialDefense": "거점 방어",
     "specialRetrieval": "물건 회수"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "보통 127.0.0.1입니다. 기기 시리얼을 사용하려면 여기에 입력하고 포트를 비우세요.",
     "adbPort": "포트는 0~65535이며 자동 감지도 가능합니다. 주소가 비어 있으면 시리얼을 입력할 수 있습니다.",
@@ -1207,7 +1207,7 @@
     "profileName": "여기에 프로필 이름을 입력하세요"
   },
   "plugins": {
-    "actions": "작업",
+    "actions": "실행",
     "addEntry": "항목 추가",
     "archiveSize": "비어 있지 않은 10 MiB 이하의 ZIP 파일을 선택하세요.",
     "arrayLimit": "{{count}} / {{maximum}}개 항목",
@@ -1380,6 +1380,7 @@
     "resultTruncated": "일부 미리보기를 표시합니다. 전체 결과는 JSON에서 확인하세요.",
     "run": "작업 실행",
     "saved": "설정이 저장되었습니다.",
+    "saveSettings": "설정 저장",
     "search": "플러그인 검색",
     "settings": "플러그인 설정",
     "title": "플러그인",
@@ -1404,7 +1405,7 @@
     "values": "설정값"
   },
   "pluginTools": {
-    "chooseAction": "작업",
+    "chooseAction": "작업 선택",
     "equipment": {
       "blueprint": "설계도",
       "covered": "목표 달성 완료",
@@ -1456,7 +1457,9 @@
   },
   "student": {
     "add": "학생 추가",
-    "search": "학생 검색"
+    "addCustomName": "‘{{name}}’ 추가",
+    "search": "학생 검색",
+    "searchOrEnterName": "학생 검색 또는 이름 입력"
   },
   "sweepPlan": {
     "add": "스테이지 추가",
@@ -1501,6 +1504,7 @@
     "stable": "안정 버전"
   },
   "updateMethod": {
+    "auto": "자동",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

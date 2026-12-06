@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-const AboutBaasModal = lazy(() => import("@/components/AboutBaasModal"));
+import AboutBaasModal from "@/components/AboutBaasModal";
 const ClientHistoryModal = lazy(() => import("@/components/ClientHistoryModal"));
 
 const AboutBaasContext = createContext<(() => void) | undefined>(undefined);
@@ -17,12 +17,10 @@ const ClientHistoryContext = createContext<(() => void) | undefined>(undefined);
 /** The titlebar and navigation logo open one shared About dialog. */
 export function AboutBaasProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyHasOpened, setHistoryHasOpened] = useState(false);
   const openAbout = useCallback(() => {
     setHistoryOpen(false);
-    setHasOpened(true);
     setOpen(true);
   }, []);
   const closeAbout = useCallback(() => setOpen(false), []);
@@ -37,11 +35,7 @@ export function AboutBaasProvider({ children }: { children: ReactNode }) {
     <AboutBaasContext.Provider value={openAbout}>
       <ClientHistoryContext.Provider value={openHistory}>
         {children}
-        {hasOpened && (
-          <Suspense fallback={null}>
-            <AboutBaasModal open={open} onClose={closeAbout} />
-          </Suspense>
-        )}
+        {open && <AboutBaasModal onClose={closeAbout} onOpenHistory={openHistory} />}
         {historyHasOpened && (
           <Suspense fallback={null}>
             <ClientHistoryModal open={historyOpen} onClose={closeHistory} />

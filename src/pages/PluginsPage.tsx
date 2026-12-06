@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
@@ -52,6 +52,15 @@ import {
 
 type PluginRequester = typeof pluginRequest;
 const isJobActive = (job: PluginJob | null) => job?.state === "queued" || job?.state === "running";
+const autoPushStageFields = new Map([
+  ["normal", "normal_stages"],
+  ["hard", "hard_stages"],
+]);
+
+function autoPushStageField(action: PluginAction): string | undefined {
+  const field = autoPushStageFields.get(action.id);
+  return field && action.input_schema.properties?.[field] ? field : undefined;
+}
 
 function ErrorNotice({ error }: { error: unknown }) {
   const { t } = useTranslation();
@@ -134,6 +143,7 @@ function ActionPanel({
   blocked,
   onPending,
   mailboxSnapshot,
+  initialInput,
 }: {
   action: PluginAction;
   plugin: PluginDescriptor;
@@ -143,11 +153,16 @@ function ActionPanel({
   blocked: boolean;
   onPending: (pending: boolean) => void;
   mailboxSnapshot: HoardMailSnapshot | null;
+  initialInput?: JsonValue;
 }) {
   const { t, i18n } = useTranslation();
   const isHoardPlan = isBuiltinTool(plugin, "baas.hoard-ap") && action.id === "plan";
   const inputSchema = isHoardPlan ? hoardPlanInputSchema(action.input_schema) : action.input_schema;
-  const [values, setValues] = useState(() => pluginDefaults(inputSchema));
+  const hasInput =
+    inputSchema.type !== "object" || Object.keys(inputSchema.properties ?? {}).length > 0;
+  const [editedValues, setValues] = useState<JsonValue>();
+  const values =
+    editedValues === undefined ? initialInput ?? pluginDefaults(inputSchema) : editedValues;
   const [useSnapshot, setUseSnapshot] = useState(false);
   const [invalidPaths, setInvalidPaths] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState(false);
@@ -190,27 +205,26 @@ function ActionPanel({
     }
   };
   return (
-    <section className="min-w-0 space-y-3 rounded-xl border border-border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 space-y-3">
+      {plugin.actions.length === 1 && (
         <h4 className="font-medium">{pluginText(action.name, i18n.language)}</h4>
-        <span className="rounded-md bg-secondary px-2 py-1 text-xs text-muted-foreground">
-          {isDeviceAction(action) ? t("plugins.deviceTask") : t("plugins.compute")}
-        </span>
-      </div>
+      )}
       {action.description && (
         <p className="text-sm text-muted-foreground">
           {pluginText(action.description, i18n.language)}
         </p>
       )}
-      <BuiltinToolForm
-        plugin={plugin}
-        actionId={action.id}
-        schema={inputSchema}
-        value={values}
-        onChange={setValues}
-        onInvalid={onInvalid}
-        disabled={!canRun}
-      />
+      {hasInput && (
+        <BuiltinToolForm
+          plugin={plugin}
+          actionId={action.id}
+          schema={inputSchema}
+          value={values}
+          onChange={setValues}
+          onInvalid={onInvalid}
+          disabled={!canRun}
+        />
+      )}
       {isHoardPlan && (
         <div className="min-w-0 space-y-2 rounded-lg border border-border bg-secondary/20 p-3">
           <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -238,11 +252,16 @@ function ActionPanel({
       )}
       <ValidationNotice issues={issues} invalid={invalid} />
       {error ? <ErrorNotice error={error} /> : null}
-      <Button onClick={() => void run()} disabled={!canRun || invalid || issues.length > 0}>
-        {pending ? <Loader2 className="animate-spin" /> : <Play />}
-        {t("plugins.run")}
-      </Button>
-    </section>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={() => void run()} disabled={!canRun || invalid || issues.length > 0}>
+          {pending ? <Loader2 className="animate-spin" /> : <Play />}
+          {t("plugins.run")}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          {isDeviceAction(action) ? t("plugins.deviceTask") : t("plugins.compute")}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -393,6 +412,8 @@ function PluginDetail({
   mailboxSnapshot: HoardMailSnapshot | null;
 }) {
   const { t, i18n } = useTranslation();
+  const settingsHeading = useId();
+  const executionHeading = useId();
   const [settings, setSettings] = useState<PluginSettings | null>(null);
   const [formGeneration, setFormGeneration] = useState(0);
   const [draft, setDraft] = useState<JsonValue>(() => pluginDefaults(plugin.settings_schema));
@@ -439,12 +460,30 @@ function PluginDetail({
   );
   const invalid = Object.values(invalidPaths).some(Boolean);
   const busy = pending || actionPending || isJobActive(job);
-  const hasSettings = Object.keys(plugin.settings_schema.properties ?? {}).length > 0;
-  const settingsIssues = validatePluginValue(plugin.settings_schema, draft);
+  const settingsSchema = plugin.settings_schema;
+  const isAutoPush = isBuiltinTool(plugin, "baas.auto-push");
+  // The full settings payload still carries saved stages for older clients.
+  const executionFields = new Set(isAutoPush ? plugin.actions.map(autoPushStageField) : []);
+  const visibleSettingsSchema = isAutoPush
+    ? {
+        ...settingsSchema,
+        properties: Object.fromEntries(
+          Object.entries(settingsSchema.properties ?? {}).filter(
+            ([field]) => !executionFields.has(field)
+          )
+        ),
+      }
+    : settingsSchema;
+  const hasSettings = Object.keys(settingsSchema.properties ?? {}).length > 0;
+  const settingsIssues = validatePluginValue(settingsSchema, draft);
   const settingsDirty =
     hasSettings && settings !== null && !pluginJsonEqual(draft, settings.values);
   const selectedAction =
     plugin.actions.find((action) => action.id === selectedActionId) ?? plugin.actions[0];
+  const stageField = isAutoPush && selectedAction ? autoPushStageField(selectedAction) : undefined;
+  const savedStage = stageField ? settings?.values[stageField] : undefined;
+  const initialActionInput =
+    stageField && savedStage !== undefined ? { [stageField]: savedStage } : undefined;
   const mutate = async (command: string, payload: Record<string, unknown>, global = false) => {
     setPending(true);
     setError(null);
@@ -554,9 +593,9 @@ function PluginDetail({
       )}
       {error ? <ErrorNotice error={error} /> : null}
       {configId && hasSettings && plugin.state === "available" && (
-        <section className="space-y-3">
+        <section className="space-y-3" aria-labelledby={settingsHeading}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">{t("plugins.settings")}</h3>
+            <h3 id={settingsHeading} className="font-semibold">{t("plugins.settings")}</h3>
             <Button
               variant="ghost"
               size="sm"
@@ -579,7 +618,7 @@ function PluginDetail({
                 <BuiltinToolForm
                   key={`${settings.revision}:${formGeneration}`}
                   plugin={plugin}
-                  schema={plugin.settings_schema}
+                  schema={visibleSettingsSchema}
                   value={draft}
                   onChange={(value) => {
                     setDraft(value);
@@ -596,7 +635,7 @@ function PluginDetail({
                       disabled={busy || invalid || settingsIssues.length > 0 || !settingsDirty}
                       onClick={() => void save()}
                     >
-                      {t("common.save")}
+                      {t("plugins.saveSettings")}
                     </Button>
                     {saved && (
                       <span role="status" className="text-sm text-muted-foreground">
@@ -611,8 +650,8 @@ function PluginDetail({
         </section>
       )}
       {plugin.actions.length > 0 && (
-        <section className="space-y-3">
-          <h3 className="font-semibold">{t("plugins.actions")}</h3>
+        <section className="space-y-3" aria-labelledby={executionHeading}>
+          <h3 id={executionHeading} className="font-semibold">{t("plugins.actions")}</h3>
           {!plugin.enabled && configId && (
             <p className="text-sm text-muted-foreground">{t("plugins.enableToRun")}</p>
           )}
@@ -621,36 +660,39 @@ function PluginDetail({
               {t("pluginTools.saveBeforeRun")}
             </p>
           )}
-          {plugin.actions.length > 1 && (
-            <label className="block min-w-0 space-y-2 text-sm">
-              <span>{t("pluginTools.chooseAction")}</span>
-              <select
-                className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2"
-                value={selectedAction?.id}
-                disabled={busy}
-                onChange={(event) => setSelectedActionId(event.target.value)}
-              >
-                {plugin.actions.map((action) => (
-                  <option key={action.id} value={action.id}>
-                    {pluginText(action.name, i18n.language)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {selectedAction && (
-            <ActionPanel
-              key={selectedAction.id}
-              action={selectedAction}
-              plugin={plugin}
-              configId={configId}
-              request={request}
-              onJob={onJob}
-              onPending={setActionPending}
-              mailboxSnapshot={mailboxSnapshot}
-              blocked={busy || loading || settingsDirty || (hasSettings && !settings)}
-            />
-          )}
+          <div className="min-w-0 space-y-3 rounded-xl border border-border p-4">
+            {plugin.actions.length > 1 && (
+              <label className="block min-w-0 space-y-2 text-sm">
+                <span>{t("pluginTools.chooseAction")}</span>
+                <select
+                  className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2"
+                  value={selectedAction?.id}
+                  disabled={busy}
+                  onChange={(event) => setSelectedActionId(event.target.value)}
+                >
+                  {plugin.actions.map((action) => (
+                    <option key={action.id} value={action.id}>
+                      {pluginText(action.name, i18n.language)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {selectedAction && (
+              <ActionPanel
+                key={selectedAction.id}
+                action={selectedAction}
+                plugin={plugin}
+                configId={configId}
+                request={request}
+                onJob={onJob}
+                onPending={setActionPending}
+                mailboxSnapshot={mailboxSnapshot}
+                initialInput={initialActionInput}
+                blocked={busy || loading || settingsDirty || (hasSettings && !settings)}
+              />
+            )}
+          </div>
         </section>
       )}
       {job && configId && (

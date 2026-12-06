@@ -9,6 +9,7 @@ import React, {
 
 import type { UISettings } from "@/types/app";
 import StorageUtil from "@/shared/StorageManager.ts";
+import { normalizeWorkspaceZoom } from "@/shared/ViewActions";
 import i18n from "i18next";
 import { toast } from "sonner";
 
@@ -63,6 +64,7 @@ const loadInitialSettings = (): UISettings => {
   let settings: UISettings = {
     ...DEFAULT_UI_SETTINGS,
     ...(stored ?? {}),
+    zoomScale: normalizeWorkspaceZoom(stored?.zoomScale),
     // Migrate the former default accent, preserving all explicitly customized
     // colors and other appearance preferences.
     themeColor:
@@ -112,8 +114,10 @@ export const createUISettingsStore = (): UISettingsStore => {
       return () => listeners.delete(listener);
     },
     set: (update) => {
-      const next = typeof update === "function" ? update(settings) : update;
+      let next = typeof update === "function" ? update(settings) : update;
       if (Object.is(next, settings)) return;
+      const zoomScale = normalizeWorkspaceZoom(next.zoomScale, settings.zoomScale);
+      if (next.zoomScale !== zoomScale) next = { ...next, zoomScale };
       // A large background can exceed the browser quota. Reject that entire
       // update before publishing it so existing appearance and preferences survive.
       if (!__WITH_TAURI__ && !StorageUtil.trySet("uiSettings", next)) {

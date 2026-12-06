@@ -35,11 +35,11 @@ snapshot.entries;
 | 命令 | 业务参数 | 行为 |
 | ---- | -------- | ---- |
 | `baas_notify` | 通知内容 | 交给通知插件处理，权限与送达情况取决于平台。 |
-| `splash_off` | 无 | 主窗口存在时显示并聚焦。 |
+| `splash_off` | 无 | 显示并聚焦主窗口。桌面端每次启动仅执行一次，之后重载页面会保留窗口状态。 |
 | `native_window_controls_state` | 无 | 读取原生窗口控制状态。 |
 | `native_window_controls_set_blocked` | `{ blocked }` | 更新原生窗口控制的阻塞状态。 |
 | `set_backend_locale` | `{ lang }` | 更新桌面宿主与托盘语言；移动端实现为空操作。 |
-| `open_backend_config_folder` | 无 | 打开受管理后端的配置目录。 |
+| `open_backend_config_folder` | 可选布尔值 `logs` | 打开受管理后端的配置目录。传入 `true` 时打开其中的 `logs` 日志目录。 |
 | `set_minimize_to_tray` | `{ enabled }` | 返回托盘处理是否可用，移动端返回 `false`。 |
 | `shortcut_apply_bindings` | `{ bindings }` | 注册桌面全局快捷键，Android 将启用的绑定列入拒绝报告。 |
 | `open_main_devtools` | 无 | 打开桌面 WebView 开发工具，Android 为空操作。 |
@@ -65,7 +65,8 @@ snapshot.entries;
 | `updater_select_channel` | `{ channel }` | 仅 Android 注册。保存首次选择的后端通道（默认 `stable`，可选 `dev`），让引导程序继续安装。返回 `channel`、`channelSelected: true`。 |
 | `updater_restart_backend` | 无 | 仅 Android 注册。请求引导程序重启并确保 Android 后端服务已启动；`restartScheduled` 只表示重启请求是否被接受，不代表安装或重连已完成。 |
 | `updater_abort_workflow` | `{ request?: { cleanup?, emitEvents? } }` | 请求取消，仍需检查取消报告与清理限制。 |
-| `updater_terminal_snapshot` | 无 | 返回用于恢复终端显示的结构化数据。 |
+| `updater_terminal_snapshot` | 桌面端：`{ afterTranscriptRevision? }`；Android：无 | 返回用于恢复终端显示的结构化数据。桌面端还会返回修订号高于请求值的安装日志。 |
+| `updater_finish_terminal_capture` | `{ sessionId }` | 仅桌面端。释放指定安装会话的日志记录，后端继续运行。 |
 | `updater_resize_term` | `{ rows, cols }` | 调整终端模型尺寸。 |
 | `updater_reset_backend_auth_and_restart` | 无 | 桌面执行有破坏性的认证重置与重启；Android 当前返回 `restarted: false`、`restart_deferred: true`。 |
 
@@ -93,8 +94,8 @@ const mode: BackendTransportMode = "shm";
 
 | 运行环境 | 工厂选择规则 |
 | -------- | ------------ |
-| Windows/Linux Tauri | 保留显式的 `pipe`、`websocket`；缺省或非法值在支持时使用 `shm`，不可用的 `shm` 选择回退到 `pipe`。 |
-| macOS Tauri | 保留显式的 `websocket`；其他值，包括已保存的 `pipe`，均规范化为 `shm`。 |
+| Windows/Linux Tauri | 默认使用 `websocket`，保留平台支持的选项。共享内存不可用时，已保存的 `shm` 回退到 `pipe`。 |
+| macOS Tauri | 默认使用 `websocket`，保留显式选择的 `shm`。已保存的 `pipe` 会规范化为 `shm`。 |
 | Android Tauri | 支持 `pipe`、`websocket`；缺省、非法值及 `shm` 均规范化为 `pipe`。 |
 | WebUI | 始终使用 `websocket`，不调用原生命令。 |
 

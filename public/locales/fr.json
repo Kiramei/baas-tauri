@@ -79,6 +79,7 @@
     "noneRunning": "Aucune tâche en cours d'exécution",
     "overview": "Aperçu des tâches",
     "running": "Tâche en cours",
+    "start": "Lancer la tâche",
     "status": {
       "failed": "Échec",
       "idle": "Inactif",
@@ -87,7 +88,8 @@
       "skipped": "Ignoré",
       "stopped": "Arrêté",
       "success": "Réussi"
-    }
+    },
+    "stop": "Arrêter la tâche"
   },
   "notification": {
     "script": {
@@ -219,7 +221,7 @@
     "method": "Source de mise à jour",
     "mirrorCdk": "CDK MirrorC (Optionnel)",
     "settingsTitle": "Paramètres de mise à jour",
-    "shaConnectivityTest": "Méthode de récupération SHA",
+    "shaConnectivityTest": "Connectivité des sources",
     "skip": "Ignorer les mises à jour",
     "tauriAction": "Client",
     "tauriAvailable": "Mise à jour client disponible",
@@ -321,7 +323,6 @@
     "directoryHint": "L’environnement d’exécution et les scripts seront installés dans ce dossier.",
     "duration": "Durée",
     "enter": "Ouvrir l’accueil",
-    "entering": "Ouverture…",
     "errorHint": "Retournez à la configuration pour modifier le chemin d’installation ou réessayer. Copiez les journaux avant de signaler ce problème.",
     "errorTitle": "Erreur d’installation",
     "exit": "Annuler l'installation",
@@ -331,11 +332,17 @@
     "legacyMigrationPrompt": "Une ancienne configuration BAAS a été détectée. La migrer maintenant ?",
     "legacyMigrationTitle": "Migrer BAAS",
     "legacyMigrationYes": "Oui",
+    "logReadFailed": "Impossible de lire le journal d’installation ({{error}}).",
     "logs": "Journal d’installation",
     "noOutput": "Aucune sortie du terminal pour le moment.",
-    "noStructuredLogs": "Aucun journal structuré enregistré.",
+    "ocrFailed": "Échec de l’initialisation de l’OCR",
+    "openRuntimeLogs": "Ouvrir le dossier des journaux",
     "portableHint": "Le mode portable utilise le dossier de l’application.",
     "preparing": "Préparation du terminal…",
+    "retryRuntime": "Relancer l’initialisation",
+    "runtimeFailed": "Échec de l’initialisation du backend",
+    "runtimeHint": "Consultez le journal du service, corrigez le problème signalé puis relancez l’initialisation.",
+    "runtimeTimeout": "Délai dépassé pour {{resource}}. Consultez config/logs/baas-service.jsonl et réessayez.",
     "setting": "Paramètres d'installation",
     "start": "Démarrer l'installation",
     "started": "Début",
@@ -343,6 +350,7 @@
     "title": {
       "wizard": "Assistant d'installation"
     },
+    "waitingRuntime": "Initialisation du backend en cours…",
     "workflowFailed": "L’installation ou la mise à jour n’a pas abouti."
   },
   "auth": {
@@ -692,6 +700,7 @@
     "commonShop": "Achat en boutique",
     "create": "Fabrication",
     "dailyGameActivity": "Mini-jeu quotidien",
+    "finalRestrictionRls": "Levée automatique de restriction finale",
     "friend": "Nettoyer la liste d'amis",
     "group": "Récupérer les PA du club",
     "hardTask": "Balayer les missions difficiles",
@@ -988,15 +997,6 @@
     "specialDefense": "Défense de base",
     "specialRetrieval": "Récupération d'objets"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Généralement 127.0.0.1. Pour un numéro de série, saisissez-le ici et laissez le port vide.",
     "adbPort": "Port de 0 à 65535, ou détection automatique. Sans adresse, ce champ peut contenir un numéro de série.",
@@ -1207,7 +1207,7 @@
     "profileName": "Entrez le nom de votre profil ici"
   },
   "plugins": {
-    "actions": "Actions",
+    "actions": "Exécution",
     "addEntry": "Ajouter une entrée",
     "archiveSize": "Choisissez une archive ZIP non vide de 10 Mio maximum.",
     "arrayLimit": "{{count}} / {{maximum}} entrées",
@@ -1380,6 +1380,7 @@
     "resultTruncated": "Un aperçu est affiché. Le résultat complet est disponible en JSON.",
     "run": "Exécuter",
     "saved": "Réglages enregistrés.",
+    "saveSettings": "Enregistrer les réglages",
     "search": "Rechercher une extension",
     "settings": "Réglages de l'extension",
     "title": "Extensions",
@@ -1404,7 +1405,7 @@
     "values": "Valeurs"
   },
   "pluginTools": {
-    "chooseAction": "Action",
+    "chooseAction": "Choisir une action",
     "equipment": {
       "blueprint": "Plan",
       "covered": "Objectif déjà atteint",
@@ -1456,7 +1457,9 @@
   },
   "student": {
     "add": "Ajouter élève",
-    "search": "Rechercher un étudiant"
+    "addCustomName": "Ajouter « {{name}} »",
+    "search": "Rechercher un étudiant",
+    "searchOrEnterName": "Rechercher ou saisir un nom"
   },
   "sweepPlan": {
     "add": "Ajouter un niveau",
@@ -1501,6 +1504,7 @@
     "stable": "Stable"
   },
   "updateMethod": {
+    "auto": "Automatique",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

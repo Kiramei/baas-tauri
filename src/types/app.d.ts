@@ -119,6 +119,12 @@ interface InitState {
   [key: string]: any;
 }
 
+export interface RuntimeFailure {
+  stage: string;
+  message: string;
+  log_path?: string;
+}
+
 interface SyncOperation {
   op: string;
   path: string;
@@ -174,7 +180,11 @@ interface WebSocketState {
     onAcknowledged?: () => void
   ) => void | (() => void);
   patch: (path: string, value: any) => void;
-  trigger: (payload: CommandPayload, callback?: (e: any) => void) => number;
+  trigger: (
+    payload: CommandPayload,
+    callback?: (e: any) => void,
+    options?: { restoringIdleScheduler: boolean }
+  ) => number;
   triggerStream: (payload: CommandPayload, callback?: (e: any) => void) => number;
   triggerBinary: (
     payload: CommandPayload,
@@ -188,9 +198,10 @@ interface WebSocketState {
   pendingBinaryQueue: number[];
 
   _all_data_initialized: boolean;
+  _runtime_failure: RuntimeFailure | null;
   _heartbeat_time: number;
   _initiating: boolean;
-  _android_ui_ready: boolean;
+  _client_data_ready: boolean;
   _auth_phase: AuthPhase;
   _auth_error: string | null;
   _server_initialized: boolean;

@@ -5,17 +5,21 @@ use crate::system_logs::system_log;
 use baas_shortcut::{
     apply_shortcut_bindings, ShortcutBindingRequest, ShortcutRegistrationReport, ShortcutRegistry,
 };
-use baas_term::types::SessionMetadata;
+use baas_term::{
+    processor::capture_detached_process_output,
+    types::{RendererEvent, SessionMetadata},
+};
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
+    backend_source::{git_sources, installed_version, BackendSource},
     config::{BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
         backend_pid_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
-    repo::{repository_branch, repository_urls, SourceSelector},
-    GitBackend, RepositoryKind, UpdateChannel, WorkflowOptions,
+    repo::{git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor, SourceSelector},
+    BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, UpdaterError, WorkflowOptions,
 };
 use chrono::Utc;
 use crate::{mirrorc_credentials, mirrorc_validation::{validate, MirrorCValidateReport}};
@@ -26,7 +30,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{mpsc::Sender, Arc, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -93,6 +97,7 @@ pub struct UpdaterConfigUpdateRequest {
     pub no_update: Option<bool>,
     pub git_backend: Option<String>,
     pub transport: Option<String>,
+    pub backend_update_source: Option<String>,
 }
 
 /// MirrorC CDK validation request.
@@ -110,6 +115,8 @@ pub struct UpdaterWorkflowRequest {
     pub install_path: Option<PathBuf>,
     pub launch: Option<bool>,
     pub legacy_migration: Option<bool>,
+    #[serde(default)]
+    pub backend_update: BackendUpdateMode,
 }
 
 /// Backend endpoint information emitted after a managed backend is ready.
@@ -717,6 +724,13 @@ pub fn updater_update_config(
         .map(BackendTransport::parse)
         .transpose()
         .map_err(|error| error.message())?;
+    let channel = parsed_channel.unwrap_or(manager.config.general.channel);
+    let source = request
+        .backend_update_source
+        .as_deref()
+        .map(|name| BackendSource::parse(channel, name))
+        .transpose()
+        .map_err(|error| error.message())?;
     manager
         .update(|config| {
             if let Some(path) = request_baas_root_path {
@@ -736,6 +750,9 @@ pub fn updater_update_config(
             }
             if let Some(transport) = parsed_transport {
                 config.general.transport = transport;
+            }
+            if let Some(source) = source {
+                config.desktop.backend_update_source = Some(source.name().into());
             }
         })
         .map_err(|error| error.message())?;
@@ -1074,7 +1091,7 @@ pub async fn updater_get_commit_history(
 
 /// Performs the updater check version operation.
 #[tauri::command]
-pub fn updater_check_version(
+pub async fn updater_check_version(
     app: AppHandle,
     request: UpdaterVersionCheckRequest,
 ) -> Result<UpdaterVersionCheckReport, String> {
@@ -1089,21 +1106,49 @@ pub fn updater_check_version(
     let manager = ensure_default_config(&app)?;
     let channel =
         parse_requested_channel(request.channel.as_deref(), manager.config.general.channel)?;
-    let local = desktop_local_main_sha(&manager.config);
-    let preferred_method = normalized_sha_method(&manager.config.general.get_remote_sha_method);
-    let (method, remote) = if channel == UpdateChannel::Stable &&
-        (!mirrorc_credentials::load(&mirrorc_dir(&app)?)?.is_empty() || preferred_method == "mirrorc") {
-        ("mirrorc".to_string(), crate::mirrorc_validation::remote_version(channel)?)
-    } else {
-        desktop_first_remote_sha(channel, &preferred_method)?
-    };
-    Ok(UpdaterVersionCheckReport {
-        update_available: local.as_deref() != Some(remote.as_str()),
-        local,
-        remote: Some(remote),
-        channel: channel.as_str().to_string(),
-        method,
+    let has_cdk = !mirrorc_credentials::load(&mirrorc_dir(&app)?)?.is_empty();
+    tauri::async_runtime::spawn_blocking(move || {
+        let config = &manager.config;
+        let source = BackendSource::configured(config, channel, has_cdk);
+        let local = installed_version(&config.baas_root(), &config.general.current_baas_sha);
+        let (source, remote) = if source == BackendSource::MirrorChyan {
+            if !has_cdk {
+                return Err("The selected MirrorChyan source requires a CDK".to_string());
+            }
+            (source, crate::mirrorc_validation::remote_version(channel)?)
+        } else {
+            let branch = repository_branch(RepositoryKind::Main).map_err(|error| error.message())?;
+            let use_cli = match config.general.git_backend {
+                GitBackend::Git2 => false,
+                GitBackend::Auto => RealGitExecutor.has_cli(),
+                GitBackend::GitCli => true,
+            };
+            let ranking = config.source_ranking_dir().join("main.json");
+            source
+                .check_git(channel, &ranking, move |url| {
+                    let timeout = Duration::from_secs(15);
+                    if use_cli {
+                        git_ls_remote_with_timeout(url, &branch, timeout).map_err(UpdaterError::Git)
+                    } else {
+                        git_http_branch_sha(url, &branch, timeout)
+                    }
+                })
+                .map_err(|error| error.message())?
+        };
+        Ok(UpdaterVersionCheckReport {
+            update_available: source.update_available(
+                &config.baas_root(),
+                local.as_deref(),
+                &remote,
+            ),
+            local,
+            remote: Some(remote),
+            channel: channel.as_str().to_string(),
+            method: source.name().to_owned(),
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Verifies the updater test sha methods behavior.
@@ -1269,6 +1314,7 @@ pub fn updater_start_workflow(
             mirrorc_credential_dir: Some(credential_dir),
             legacy_migration_dir: legacy_migration.map(|(snapshot, _)| snapshot),
             install_path: Some(install_path),
+            backend_update: request.backend_update,
             launch: request.launch.unwrap_or(true),
             pipe_name,
             shm_name,
@@ -1284,6 +1330,7 @@ pub fn updater_start_workflow(
 #[tauri::command]
 pub fn updater_reset_backend_auth_and_restart(
     app: AppHandle,
+    setup: State<'_, UpdaterTermManager>,
     backend: State<'_, BackendProcessManager>,
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
@@ -1300,14 +1347,19 @@ pub fn updater_reset_backend_auth_and_restart(
     delete_backend_auth_files(&manager.config)?;
 
     let port = available_backend_port()?;
+    let capture = setup.capture_sender();
     match manager.config.general.transport {
-        BackendTransport::Shm => start_backend_shm_detached(&manager.config, port, &shm)?,
+        BackendTransport::Shm => {
+            start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
+        }
         BackendTransport::Pipe => {
             let name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &name)?;
+            start_backend_pipe_detached(&manager.config, port, &name, capture.as_ref())?;
             pipe.configure(name)?;
         }
-        BackendTransport::Websocket => start_backend_detached(&manager.config, port)?,
+        BackendTransport::Websocket => {
+            start_backend_detached(&manager.config, port, capture.as_ref())?
+        }
     }
     backend.remember_config(&manager.config)?;
     wait_for_backend_transport_ready(port, manager.config.general.transport, &shm)?;
@@ -1327,6 +1379,7 @@ pub fn updater_reset_backend_auth_and_restart(
 #[tauri::command]
 pub fn backend_transport_start(
     app: AppHandle,
+    setup: State<'_, UpdaterTermManager>,
     backend: State<'_, BackendProcessManager>,
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
@@ -1342,14 +1395,19 @@ pub fn backend_transport_start(
     shm.close_all()?;
 
     let port = available_backend_port()?;
+    let capture = setup.capture_sender();
     match transport {
-        BackendTransport::Websocket => start_backend_detached(&manager.config, port)?,
+        BackendTransport::Websocket => {
+            start_backend_detached(&manager.config, port, capture.as_ref())?
+        }
         BackendTransport::Pipe => {
             let pipe_name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &pipe_name)?;
+            start_backend_pipe_detached(&manager.config, port, &pipe_name, capture.as_ref())?;
             pipe.configure(pipe_name)?;
         }
-        BackendTransport::Shm => start_backend_shm_detached(&manager.config, port, &shm)?,
+        BackendTransport::Shm => {
+            start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
+        }
     }
     backend.remember_config(&manager.config)?;
     wait_for_backend_transport_ready(port, transport, &shm)?;
@@ -1377,14 +1435,19 @@ pub fn updater_abort_workflow(
 /// Performs the updater terminal snapshot operation.
 #[tauri::command]
 pub fn updater_terminal_snapshot(
+    after_transcript_revision: Option<u64>,
     manager: State<'_, UpdaterTermManager>,
 ) -> Result<TerminalSnapshot, String> {
-    system_log(
-        "TRACE",
-        "updater_terminal",
-        "Updater terminal snapshot requested",
-    );
-    manager.snapshot()
+    manager.snapshot(after_transcript_revision)
+}
+
+/// Releases the capture once Setup has finished with this session.
+#[tauri::command]
+pub fn updater_finish_terminal_capture(
+    manager: State<'_, UpdaterTermManager>,
+    session_id: String,
+) -> Result<(), String> {
+    manager.finish_capture(&session_id)
 }
 
 /// Performs the updater resize term operation.
@@ -1415,60 +1478,6 @@ fn parse_requested_channel(
     }
 }
 
-/// Returns the normalized sha method result.
-fn normalized_sha_method(value: &str) -> String {
-    match value.trim() {
-        "" | "git2" | "git_cli" | "auto" => "github".to_string(),
-        other => other.to_string(),
-    }
-}
-
-/// Handles the desktop local main sha workflow.
-fn desktop_local_main_sha(config: &UpdaterConfig) -> Option<String> {
-    let configured = config.general.current_baas_sha.trim();
-    if !configured.is_empty() {
-        return Some(configured.to_string());
-    }
-    let root = PathBuf::from(config.paths.baas_root_path.trim());
-    if root.as_os_str().is_empty() {
-        return None;
-    }
-    git_rev_parse_head(&root).ok()
-}
-
-/// Handles the desktop first remote sha workflow.
-fn desktop_first_remote_sha(
-    channel: UpdateChannel,
-    preferred_method: &str,
-) -> Result<(String, String), String> {
-    let branch = repository_branch(RepositoryKind::Main).map_err(|error| error.message())?;
-    let methods = sha_method_sources(channel);
-    let mut ordered = Vec::new();
-    if methods
-        .iter()
-        .any(|(name, url)| name == preferred_method && url.is_some())
-    {
-        ordered.push(preferred_method.to_string());
-    }
-    for (name, url) in &methods {
-        if url.is_some() && !ordered.iter().any(|item| item == name) {
-            ordered.push(name.clone());
-        }
-    }
-
-    let mut last_error = None;
-    for method in ordered {
-        let Some((_, Some(url))) = methods.iter().find(|(name, _)| name == &method) else {
-            continue;
-        };
-        match git_ls_remote_with_timeout(url, &branch, Duration::from_secs(15)) {
-            Ok(sha) => return Ok((method, sha)),
-            Err(error) => last_error = Some(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| "no git source configured".to_string()))
-}
-
 /// Verifies the sha test timeout behavior.
 fn sha_test_timeout(timeout: Option<f64>) -> Duration {
     Duration::from_secs_f64(
@@ -1491,8 +1500,13 @@ async fn run_sha_probe(
     let worker_name = name.clone();
     let worker = tauri::async_runtime::spawn_blocking(move || {
         let result = match url {
-            Some(url) => git_ls_remote_with_timeout(&url, &branch, timeout),
-            None if worker_name == "mirrorc" => crate::mirrorc_validation::remote_version_with_timeout(channel, timeout),
+            Some(url) if RealGitExecutor.has_cli() => {
+                git_ls_remote_with_timeout(&url, &branch, timeout)
+            }
+            Some(url) => git_http_branch_sha(&url, &branch, timeout).map_err(|error| error.message()),
+            None if worker_name == "mirrorc" => {
+                crate::mirrorc_validation::remote_version_with_timeout(channel, timeout)
+            }
             None => Err("Unknown revision source".to_owned()),
         };
         UpdaterShaTestReport {
@@ -1531,52 +1545,13 @@ async fn run_sha_probe(
 
 /// Handles the sha method sources workflow.
 fn sha_method_sources(channel: UpdateChannel) -> Vec<(String, Option<String>)> {
-    let urls = repository_urls(RepositoryKind::Main, channel);
-    vec![
-        ("github".to_string(), urls.first().cloned()),
-        ("mirrorc".to_string(), None),
-        ("cnb".to_string(), find_url(&urls, "cnb.cool")),
-        ("gitee".to_string(), find_url(&urls, "gitee.com")),
-        ("gitcode".to_string(), find_url(&urls, "gitcode.com")),
-        (
-            "github_proxy_v4".to_string(),
-            find_url(&urls, "v4.gh-proxy.org"),
-        ),
-        (
-            "github_proxy_v6".to_string(),
-            find_url(&urls, "v6.gh-proxy.org"),
-        ),
-        (
-            "github_proxy_cdn".to_string(),
-            find_url(&urls, "cdn.gh-proxy.org"),
-        ),
-        ("gh_proxy".to_string(), find_url(&urls, "://gh-proxy.org")),
-        ("sevencdn".to_string(), find_url(&urls, "gh.sevencdn.com")),
-        ("githubfast".to_string(), find_url(&urls, "githubfast.com")),
-    ]
-}
-
-/// Returns the find url result.
-fn find_url(urls: &[String], needle: &str) -> Option<String> {
-    urls.iter().find(|url| url.contains(needle)).cloned()
-}
-
-/// Handles the git rev parse head workflow.
-fn git_rev_parse_head(root: &Path) -> Result<String, String> {
-    let mut command = Command::new("git");
-    hide_command_window(&mut command);
-    configure_git_environment(&mut command);
-    let output = command
-        .arg("rev-parse")
-        .arg("HEAD")
-        .current_dir(root)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    let mut sources = git_sources(channel)
+        .map(|source| (source.name().to_owned(), source.git_url().map(str::to_owned)))
+        .collect::<Vec<_>>();
+    if channel == UpdateChannel::Stable {
+        sources.insert(1, ("mirrorc".into(), None));
     }
+    sources
 }
 
 /// Handles the git ls remote with timeout workflow.
@@ -1787,13 +1762,28 @@ fn mirrorc_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|error| error.to_string())
 }
 
-fn public_updater_config(config: &UpdaterConfig, directory: &Path) -> Result<serde_json::Value, String> {
+fn public_updater_config(
+    config: &UpdaterConfig,
+    directory: &Path,
+) -> Result<serde_json::Value, String> {
     let mut snapshot = serde_json::to_value(config).map_err(|error| error.to_string())?;
-    let general = snapshot["general"].as_object_mut().ok_or("Missing updater configuration")?;
+    if let Some(snapshot) = snapshot.as_object_mut() {
+        snapshot.remove("desktop");
+    }
+    let general = snapshot["general"]
+        .as_object_mut()
+        .ok_or("Missing updater configuration")?;
     general.remove("mirrorc_cdk");
-    general.insert("mirrorc_cdk_configured".into(), serde_json::Value::Bool(
-        !mirrorc_credentials::load(directory)?.is_empty()
-    ));
+    let has_cdk = !mirrorc_credentials::load(directory)?.is_empty();
+    general.insert(
+        "mirrorc_cdk_configured".into(),
+        serde_json::Value::Bool(has_cdk),
+    );
+    let source = BackendSource::configured(config, config.general.channel, has_cdk);
+    general.insert(
+        "backend_update_source".into(),
+        serde_json::Value::String(source.name().into()),
+    );
     Ok(snapshot)
 }
 
@@ -2047,9 +2037,13 @@ fn available_backend_port() -> Result<u16, String> {
 }
 
 /// Performs the start backend detached operation.
-fn start_backend_detached(config: &UpdaterConfig, port: u16) -> Result<(), String> {
+fn start_backend_detached(
+    config: &UpdaterConfig,
+    port: u16,
+    capture: Option<&Sender<RendererEvent>>,
+) -> Result<(), String> {
     let command = launch_backend_command(config, port);
-    spawn_backend_detached(config, port, command)
+    spawn_backend_detached(config, port, command, capture)
 }
 
 /// Returns a platform-native local Pipe endpoint.
@@ -2070,12 +2064,13 @@ fn start_backend_shm_detached(
     config: &UpdaterConfig,
     port: u16,
     shm: &BackendShmManager,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     validate_backend_shm_support(config).map_err(|error| error.message())?;
     let name = backend_shm_endpoint();
     shm.configure(name.clone())?;
     let command = launch_backend_shm_command(config, port, &name);
-    if let Err(error) = spawn_backend_detached(config, port, command) {
+    if let Err(error) = spawn_backend_detached(config, port, command, capture) {
         let _ = shm.close_all();
         return Err(error);
     }
@@ -2106,9 +2101,10 @@ fn start_backend_pipe_detached(
     config: &UpdaterConfig,
     port: u16,
     pipe_name: &str,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     let command = launch_backend_pipe_command(config, port, pipe_name);
-    spawn_backend_detached(config, port, command)
+    spawn_backend_detached(config, port, command, capture)
 }
 
 /// Spawns one prepared backend command and records its PID.
@@ -2116,6 +2112,7 @@ fn spawn_backend_detached(
     config: &UpdaterConfig,
     port: u16,
     command: baas_updater::environ::CommandSpec,
+    capture: Option<&Sender<RendererEvent>>,
 ) -> Result<(), String> {
     system_log(
         "INFO",
@@ -2140,7 +2137,13 @@ fn spawn_backend_detached(
         use std::os::windows::process::CommandExt;
         process.creation_flags(0x08000000);
     }
-    let child = process.spawn().map_err(|error| error.to_string())?;
+    if capture.is_some() {
+        process.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    let mut child = process.spawn().map_err(|error| error.to_string())?;
+    if let Some(capture) = capture {
+        capture_detached_process_output(&mut child, "restart-backend", "restart-backend", capture);
+    }
     let pid_file = command
         .detached_pid_file
         .clone()

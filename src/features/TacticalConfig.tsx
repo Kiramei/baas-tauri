@@ -8,6 +8,17 @@ import { useWebSocketStore } from "@/store/WebsocketStore";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
 import { serverMap } from "@/shared/GlobalUtilities";
 
+const DIFFICULTY_LABELS = new Map([
+  ["NORMAL", "Normal"],
+  ["HARD", "Hard"],
+  ["VERYHARD", "VeryHard"],
+  ["HARDCORE", "Hardcore"],
+  ["EXTREME", "Extreme"],
+  ["INSANE", "Insane"],
+  ["TORMENT", "Torment"],
+  ["LUNATIC", "Lunatic"],
+]);
+
 interface TacticalConfigProps {
   profileId?: string;
   onClose: () => void;
@@ -20,24 +31,18 @@ const TacticalConfig: React.FC<TacticalConfigProps> = ({ profileId }) => {
     () => ({ totalForceFightDifficulty: String(settings.totalForceFightDifficulty ?? "") }),
     [settings]
   );
-  const difficulties = (staticConfig.total_assault_difficulties[serverMap[settings.server]] ??
-    []) as string[];
+  const difficulties = staticConfig.total_assault_difficulties?.[serverMap[settings.server]];
   const [draft, setDraft] = useConfigurationDraft(profileId!, "tactical", initial);
-  const difficultyLabels: Record<string, string> = {
-    NORMAL: t("configurationDifficulties.normal"),
-    HARD: t("configurationDifficulties.hard"),
-    VERYHARD: t("configurationDifficulties.veryHard"),
-    HARDCORE: t("configurationDifficulties.hardcore"),
-    EXTREME: t("configurationDifficulties.extreme"),
-    INSANE: t("configurationDifficulties.insane"),
-    TORMENT: t("configurationDifficulties.torment"),
-  };
-  const options = [
-    ...new Set([
-      ...difficulties,
-      ...(draft.totalForceFightDifficulty ? [draft.totalForceFightDifficulty] : []),
-    ]),
-  ].map((value) => ({ value, label: difficultyLabels[value] ?? value }));
+  const available = new Set(
+    Array.isArray(difficulties)
+      ? difficulties.filter((value): value is string => typeof value === "string" && value !== "")
+      : []
+  );
+  if (draft.totalForceFightDifficulty) available.add(draft.totalForceFightDifficulty);
+  const options = Array.from(available, (value) => ({
+    value,
+    label: DIFFICULTY_LABELS.get(value) ?? value,
+  }));
   return (
     <ConfigurationGroup title={t("tactical")}>
       <ConfigurationSelect

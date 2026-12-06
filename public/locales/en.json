@@ -79,6 +79,7 @@
     "noneRunning": "No task is currently running",
     "overview": "Task Overview",
     "running": "Running Task",
+    "start": "Start task",
     "status": {
       "failed": "Failed",
       "idle": "Idle",
@@ -87,7 +88,8 @@
       "skipped": "Skipped",
       "stopped": "Stopped",
       "success": "Success"
-    }
+    },
+    "stop": "Stop task"
   },
   "notification": {
     "script": {
@@ -219,7 +221,7 @@
     "method": "Update Source",
     "mirrorCdk": "MirrorC CDK (Optional)",
     "settingsTitle": "Update Settings",
-    "shaConnectivityTest": "SHA Retrieval Method",
+    "shaConnectivityTest": "Source connectivity",
     "skip": "Skip updates",
     "tauriAction": "Client",
     "tauriAvailable": "Client update available",
@@ -321,7 +323,6 @@
     "directoryHint": "The runtime and script files will be installed in this directory.",
     "duration": "Duration",
     "enter": "Open Home",
-    "entering": "Opening…",
     "errorHint": "Return to setup to change the install path or retry. Copy logs before reporting this issue.",
     "errorTitle": "Setup error",
     "exit": "Cancel Installation",
@@ -331,11 +332,17 @@
     "legacyMigrationPrompt": "Detected a legacy BAAS configuration. Migrate the old installation now?",
     "legacyMigrationTitle": "Migrate BAAS",
     "legacyMigrationYes": "Yes",
+    "logReadFailed": "Could not read the setup log ({{error}}).",
     "logs": "Installation logs",
     "noOutput": "No terminal output yet.",
-    "noStructuredLogs": "No structured logs captured.",
+    "ocrFailed": "OCR initialization failed",
+    "openRuntimeLogs": "Open log folder",
     "portableHint": "Portable mode uses the directory beside the app.",
     "preparing": "Preparing terminal…",
+    "retryRuntime": "Retry initialization",
+    "runtimeFailed": "Backend initialization failed",
+    "runtimeHint": "Check the service log, fix the reported problem, then retry initialization.",
+    "runtimeTimeout": "Timed out waiting for {{resource}}. Check config/logs/baas-service.jsonl and retry.",
     "setting": "Installation Settings",
     "start": "Start Installation",
     "started": "Started",
@@ -343,6 +350,7 @@
     "title": {
       "wizard": "Setup Wizard"
     },
+    "waitingRuntime": "Waiting for the backend to initialize…",
     "workflowFailed": "The installation or update did not complete successfully."
   },
   "auth": {
@@ -692,6 +700,7 @@
     "commonShop": "Shop Purchase",
     "create": "Crafting",
     "dailyGameActivity": "Daily Mini-game",
+    "finalRestrictionRls": "Auto Final Restriction Release",
     "friend": "Clean up Friends List",
     "group": "Claim club AP",
     "hardTask": "Sweep Hard missions",
@@ -988,15 +997,6 @@
     "specialDefense": "Base Defense",
     "specialRetrieval": "Item Retrieval"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Usually 127.0.0.1. For a device serial, enter it here and leave the port empty.",
     "adbPort": "Port 0–65535, or detect a device. With an empty address, this can hold a device serial.",
@@ -1207,7 +1207,7 @@
     "profileName": "Enter your profile name here"
   },
   "plugins": {
-    "actions": "Actions",
+    "actions": "Execution",
     "addEntry": "Add entry",
     "archiveSize": "Choose a non-empty ZIP archive no larger than 10 MiB.",
     "arrayLimit": "{{count}} / {{maximum}} entries",
@@ -1380,6 +1380,7 @@
     "resultTruncated": "A preview is shown. The full result is available as JSON.",
     "run": "Run action",
     "saved": "Settings saved.",
+    "saveSettings": "Save settings",
     "search": "Search plugins",
     "settings": "Plugin settings",
     "title": "Plugins",
@@ -1404,7 +1405,7 @@
     "values": "Values"
   },
   "pluginTools": {
-    "chooseAction": "Action",
+    "chooseAction": "Choose an action",
     "equipment": {
       "blueprint": "Blueprint",
       "covered": "Target already met",
@@ -1456,7 +1457,9 @@
   },
   "student": {
     "add": "Add Student",
-    "search": "Search Student"
+    "addCustomName": "Add “{{name}}”",
+    "search": "Search Student",
+    "searchOrEnterName": "Search or enter a student name"
   },
   "sweepPlan": {
     "add": "Add stage",
@@ -1501,6 +1504,7 @@
     "stable": "Stable"
   },
   "updateMethod": {
+    "auto": "Automatic",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

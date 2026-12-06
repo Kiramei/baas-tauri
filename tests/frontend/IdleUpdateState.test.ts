@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   allProfilesIdle,
   captureUpdateResumeState,
+  idleBackendUpdateCandidate,
+  isUpdateResumeStateForRoot,
   restoreUpdateResumeState,
   performIdleUpdate,
 } from "../../src/shared/IdleUpdateState";
@@ -61,6 +63,38 @@ describe("idle backend update", () => {
     expect(allProfilesIdle(["a"], { a: { running: false } })).toBe(false);
   });
 
+  test("a checked version triggers only once while the installation stays at the old version", () => {
+    const report = { local: "installed", remote: "checked", channel: "stable", method: "github" };
+    const first = idleBackendUpdateCandidate(report, "/BAAS", null)!;
+    expect(first.target).toEqual({
+      mode: "checked",
+      channel: "stable",
+      version: "checked",
+      source: "github",
+    });
+
+    const saved = JSON.parse(JSON.stringify(first.attempt));
+    expect(idleBackendUpdateCandidate(report, "/BAAS", saved)).toBeNull();
+    expect(idleBackendUpdateCandidate({ ...report, method: "mirrorc" }, "/BAAS", saved)).toBeNull();
+
+    const later = idleBackendUpdateCandidate(
+      { ...report, remote: "another", method: "mirrorc" },
+      "/BAAS",
+      saved
+    )!;
+    expect(later.target.source).toBe("mirrorc");
+    expect(idleBackendUpdateCandidate(report, "/BAAS", later.attempt)).toBeNull();
+    expect(
+      idleBackendUpdateCandidate({ ...report, local: "reinstalled" }, "/BAAS", saved)
+    ).not.toBe(null);
+    expect(idleBackendUpdateCandidate(report, "/another-install", saved)).not.toBe(null);
+  });
+
+  test("a failed lookup cannot reuse the previously reported remote version", () => {
+    const report = { local: "installed", remote: "checked", channel: "stable", method: "mirrorc" };
+    expect(idleBackendUpdateCandidate({ ...report, error: "network" }, "/BAAS", null)).toBeNull();
+  });
+
   test("restores only saved profiles and keeps stopped profiles stopped", async () => {
     const saved = captureUpdateResumeState("D:/BAAS", ["a", "b", "removed"], {
       a: idle,
@@ -73,6 +107,21 @@ describe("idle backend update", () => {
     });
     expect(calls).toEqual(["start_scheduler:a", "stop_scheduler:b"]);
     expect(saved.running).toEqual({ a: true, b: false, removed: true });
+  });
+
+  test("background setup only resumes a valid snapshot for this installation", () => {
+    const saved = captureUpdateResumeState("D:/BAAS", ["a"], { a: idle });
+    expect(isUpdateResumeStateForRoot(saved, "D:/BAAS")).toBe(true);
+    expect(isUpdateResumeStateForRoot(saved, "D:/Other")).toBe(false);
+    for (const value of [
+      null,
+      { ...saved, schema: 2 },
+      { ...saved, running: {} },
+      { ...saved, running: [true] },
+      { ...saved, running: { a: "false" } },
+    ]) {
+      expect(isUpdateResumeStateForRoot(value, "D:/BAAS")).toBe(false);
+    }
   });
 
   test("a restore command failure is propagated so the saved state can be retried", async () => {

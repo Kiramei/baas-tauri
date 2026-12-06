@@ -1,3 +1,14 @@
+## 0.0.13
+
+> Desktop startup and script updates, Android landscape controls, and configuration improvements.
+
+- Desktop setup can check for and install client updates before the backend is ready. Setup keeps the full log when it fails and allows users to proceed while optional MirrorChyan credentials are being checked.
+- New desktop installations default to WebSocket. The desktop starts profiles marked for autostart after connecting to the backend.
+- Desktop script update checks and installs use the same source. The selected source persists across backend restarts, and an older mirror revision triggers no update. Idle updates keep the window in the background.
+- Android landscape mode adds start and stop controls for the selected profile.
+- Auto push lets users choose normal or hard stages in the execution panel after updating the backend. Saved stages provide the initial values for each run.
+- The interface shows Final Restriction Release season status, clarifies combat settings and scheduler names, accepts custom student names for cafe invitations, and adds a copy button to Home logs.
+
 ## 0.0.12.post1
 
 > Android 17 background controls, installer documentation, and client release mirroring.

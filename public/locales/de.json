@@ -79,6 +79,7 @@
     "noneRunning": "Derzeit wird keine Aufgabe ausgeführt",
     "overview": "Aufgabenübersicht",
     "running": "Laufende Aufgabe",
+    "start": "Aufgabe starten",
     "status": {
       "failed": "Fehlgeschlagen",
       "idle": "Inaktiv",
@@ -87,7 +88,8 @@
       "skipped": "Übersprungen",
       "stopped": "Gestoppt",
       "success": "Erfolgreich"
-    }
+    },
+    "stop": "Aufgabe stoppen"
   },
   "notification": {
     "script": {
@@ -219,7 +221,7 @@
     "method": "Update-Quelle",
     "mirrorCdk": "MirrorC-CDK",
     "settingsTitle": "Update-Einstellungen",
-    "shaConnectivityTest": "SHA-Abrufmethode",
+    "shaConnectivityTest": "Quellenverbindung",
     "skip": "Updates überspringen",
     "tauriAction": "Client",
     "tauriAvailable": "Client-Update verfügbar",
@@ -321,7 +323,6 @@
     "directoryHint": "Laufzeitumgebung und Skriptdateien werden in diesem Ordner installiert.",
     "duration": "Dauer",
     "enter": "Startseite öffnen",
-    "entering": "Wird geöffnet…",
     "errorHint": "Kehren Sie zur Einrichtung zurück, um den Installationspfad zu ändern oder es erneut zu versuchen. Kopieren Sie die Protokolle, bevor Sie das Problem melden.",
     "errorTitle": "Installationsfehler",
     "exit": "Installation abbrechen",
@@ -331,11 +332,17 @@
     "legacyMigrationPrompt": "Eine ältere BAAS-Konfiguration wurde gefunden. Jetzt migrieren?",
     "legacyMigrationTitle": "BAAS migrieren",
     "legacyMigrationYes": "Ja",
+    "logReadFailed": "Installationsprotokoll konnte nicht gelesen werden ({{error}}).",
     "logs": "Installationsprotokoll",
     "noOutput": "Noch keine Terminalausgabe.",
-    "noStructuredLogs": "Keine strukturierten Protokolle erfasst.",
+    "ocrFailed": "OCR-Initialisierung fehlgeschlagen",
+    "openRuntimeLogs": "Protokollordner öffnen",
     "portableHint": "Im portablen Modus wird der Ordner der Anwendung verwendet.",
     "preparing": "Terminal wird vorbereitet…",
+    "retryRuntime": "Initialisierung wiederholen",
+    "runtimeFailed": "Backend-Initialisierung fehlgeschlagen",
+    "runtimeHint": "Prüfe das Dienstprotokoll, behebe den gemeldeten Fehler und wiederhole die Initialisierung.",
+    "runtimeTimeout": "Zeitüberschreitung beim Warten auf {{resource}}. Prüfe config/logs/baas-service.jsonl und versuche es erneut.",
     "setting": "Installationseinstellungen",
     "start": "Installation starten",
     "started": "Begonnen",
@@ -343,6 +350,7 @@
     "title": {
       "wizard": "Einrichtungsassistent"
     },
+    "waitingRuntime": "Warten auf die Backend-Initialisierung…",
     "workflowFailed": "Installation oder Update wurde nicht erfolgreich abgeschlossen."
   },
   "auth": {
@@ -692,6 +700,7 @@
     "commonShop": "Shop-Kauf",
     "create": "Herstellung",
     "dailyGameActivity": "Tägliches Minispiel",
+    "finalRestrictionRls": "Automatische Aufhebung der Endbeschränkung",
     "friend": "Freundesliste aufräumen",
     "group": "Club-AP abholen",
     "hardTask": "Schwere Missionen sweepen",
@@ -988,15 +997,6 @@
     "specialDefense": "Basisverteidigung",
     "specialRetrieval": "Materialbergung"
   },
-  "configurationDifficulties": {
-    "extreme": "Extreme",
-    "hard": "Hard",
-    "hardcore": "Hardcore",
-    "insane": "Insane",
-    "normal": "Normal",
-    "torment": "Torment",
-    "veryHard": "Very Hard"
-  },
   "configurationHelp": {
     "adbAddress": "Meist 127.0.0.1. Bei einer Gerätekennung diese hier eingeben und den Port leer lassen.",
     "adbPort": "Port 0–65535 oder Gerät erkennen. Ohne Adresse kann hier eine Gerätekennung stehen.",
@@ -1207,7 +1207,7 @@
     "profileName": "Geben Sie hier Ihren Profilnamen ein"
   },
   "plugins": {
-    "actions": "Aktionen",
+    "actions": "Ausführen",
     "addEntry": "Eintrag hinzufügen",
     "archiveSize": "Wähle ein nicht leeres ZIP-Archiv mit höchstens 10 MiB.",
     "arrayLimit": "{{count}} / {{maximum}} Einträge",
@@ -1380,6 +1380,7 @@
     "resultTruncated": "Eine Vorschau wird angezeigt. Das vollständige Ergebnis ist als JSON verfügbar.",
     "run": "Aktion starten",
     "saved": "Einstellungen gespeichert.",
+    "saveSettings": "Einstellungen speichern",
     "search": "Plugins suchen",
     "settings": "Plugin-Einstellungen",
     "title": "Plugins",
@@ -1404,7 +1405,7 @@
     "values": "Werte"
   },
   "pluginTools": {
-    "chooseAction": "Aktion",
+    "chooseAction": "Aktion auswählen",
     "equipment": {
       "blueprint": "Bauplan",
       "covered": "Ziel bereits erreicht",
@@ -1456,7 +1457,9 @@
   },
   "student": {
     "add": "Schüler hinzufügen",
-    "search": "Schüler suchen"
+    "addCustomName": "„{{name}}“ hinzufügen",
+    "search": "Schüler suchen",
+    "searchOrEnterName": "Schüler suchen oder Namen eingeben"
   },
   "sweepPlan": {
     "add": "Stufe hinzufügen",
@@ -1501,6 +1504,7 @@
     "stable": "Stabil"
   },
   "updateMethod": {
+    "auto": "Automatisch",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

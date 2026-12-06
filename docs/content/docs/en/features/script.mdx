@@ -1,6 +1,6 @@
 ---
 title: Script
-description: Screenshot cadence, legacy autostart, completion actions, backend capture/control choices and Android-local behavior.
+description: Screenshot cadence, desktop autostart, completion actions, backend capture/control choices and Android-local behavior.
 ---
 
 Open **Configuration → Script**. These per-profile settings save automatically; they are separate from the application's Connection & runtime settings and the live-preview encoder.
@@ -13,12 +13,12 @@ Open **Configuration → Script**. These per-profile settings save automatically
 
 ## Startup and Completion
 
-| Control           | Saved field | Meaning / limitation                                                                                |
-| ----------------- | ----------- | --------------------------------------------------------------------------------------------------- |
-| Autostart         | `autostart` | Stores the legacy backend/launcher startup flag; it is not an operating-system startup registration |
-| Completion action | `then`      | Do nothing, exit BAAS, exit emulator, exit both, or shut down the host                              |
+| Control           | Saved field | Meaning / limitation                                                   |
+| ----------------- | ----------- | ---------------------------------------------------------------------- |
+| Autostart         | `autostart` | Starts this profile's scheduled tasks when the desktop client opens    |
+| Completion action | `then`      | Do nothing, exit BAAS, exit emulator, exit both, or shut down the host |
 
-In the audited Tauri client, no startup consumer of `autostart` was found outside the configuration editor. Do not rely on this switch alone for unattended app-launch scheduling; verify the actual backend/launcher behavior.
+The desktop client waits for the backend to be ready and for profiles to load before starting their schedulers. It does this once per app launch.
 
 Completion values retain the backend strings `无动作`, `退出 Baas`, `退出 模拟器`, `退出 Baas 和 模拟器` and `关机`, even in an English UI. The audited backend applies `then` when its scheduler considers the next wait long enough, not after each individual task.
 

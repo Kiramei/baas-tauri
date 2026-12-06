@@ -12,6 +12,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -23,9 +24,9 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 #[serde(rename_all = "kebab-case")]
 pub enum BackendTransport {
     /// Encrypted loopback WebSocket transport.
+    #[cfg_attr(any(windows, target_os = "linux", target_os = "macos"), default)]
     Websocket,
     /// Native shared-memory transport owned by the Tauri process.
-    #[cfg_attr(any(windows, target_os = "linux", target_os = "macos"), default)]
     Shm,
     /// Native pipe transport retained on other platforms and as an explicit choice.
     #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), default)]
@@ -70,6 +71,10 @@ pub struct UpdaterConfig {
     pub schema_version: u32,
     /// General updater behavior and user preferences.
     pub general: GeneralConfig,
+    /// Preferences owned by the desktop updater and retained by the backend.
+    #[cfg(not(target_os = "android"))]
+    #[serde(skip_serializing_if = "DesktopConfig::is_empty")]
+    pub desktop: DesktopConfig,
     /// Installation and cache paths.
     pub paths: PathConfig,
     /// Repository source ranking state.
@@ -84,6 +89,8 @@ impl Default for UpdaterConfig {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
             general: GeneralConfig::default(),
+            #[cfg(not(target_os = "android"))]
+            desktop: DesktopConfig::default(),
             paths: PathConfig::default(),
             repositories: RepositoryConfig::default(),
             python: PythonConfig::default(),
@@ -145,7 +152,7 @@ pub struct GeneralConfig {
     /// Current Cpp repository SHA recorded after Git or MirrorC updates.
     #[serde(alias = "current_baas_cpp_sha")]
     pub current_baas_cpp_sha: String,
-    /// Preferred remote SHA method learned from previous runs.
+    /// Legacy backend source shared with the backend's setup.toml projection.
     #[serde(alias = "get_remote_sha_method")]
     pub get_remote_sha_method: String,
     /// Whether to launch after synchronization.
@@ -183,6 +190,22 @@ impl Default for GeneralConfig {
             git_backend: GitBackend::Auto,
             source_list: default_pypi_sources(),
         }
+    }
+}
+
+/// Desktop preferences kept outside the backend's shared configuration tables.
+#[cfg(not(target_os = "android"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DesktopConfig {
+    /// Source for both backend version checks and repository synchronization.
+    pub backend_update_source: Option<String>,
+}
+
+#[cfg(not(target_os = "android"))]
+impl DesktopConfig {
+    fn is_empty(&self) -> bool {
+        self.backend_update_source.is_none()
     }
 }
 
@@ -297,8 +320,12 @@ impl ConfigManager {
         }
 
         let content = fs::read_to_string(&config_path)?;
-        let config = migrate_toml(&content)?;
+        let (config, migrated_document) = parse_toml(&content)?;
         config.validate()?;
+        if let Some(document) = migrated_document {
+            // Protect a preview installation's preference before the service starts.
+            write_toml(&config_path, &document)?;
+        }
         Ok(Self {
             config_path,
             config,
@@ -310,9 +337,7 @@ impl ConfigManager {
         if let Some(parent) = self.config_path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let content = toml::to_string_pretty(&self.config)?;
-        fs::write(&self.config_path, content)?;
-        Ok(())
+        write_toml(&self.config_path, &self.config)
     }
 
     /// Updates the in-memory configuration and saves it atomically from the
@@ -348,6 +373,17 @@ impl ConfigManager {
     }
 }
 
+fn write_toml(path: &Path, value: &impl Serialize) -> UpdaterResult<()> {
+    let parent = path
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(toml::to_string_pretty(value)?.as_bytes())?;
+    temporary.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
 /// Returns the default setup.toml path next to the executable.
 pub fn default_config_path() -> UpdaterResult<PathBuf> {
     exe_adjacent_config_path()
@@ -369,13 +405,51 @@ pub fn exe_adjacent_config_path() -> UpdaterResult<PathBuf> {
 
 /// Parses current or legacy setup.toml into the current schema.
 pub fn migrate_toml(content: &str) -> UpdaterResult<UpdaterConfig> {
+    parse_toml(content).map(|(config, _)| config)
+}
+
+fn parse_toml(content: &str) -> UpdaterResult<(UpdaterConfig, Option<toml::Value>)> {
     let value: toml::Value = toml::from_str(content)?;
+    #[cfg(not(target_os = "android"))]
+    let mut value = value;
+    #[cfg(not(target_os = "android"))]
+    let changed = move_legacy_desktop_source(&mut value);
+    #[cfg(target_os = "android")]
+    let changed = false;
+
+    let config = config_from_toml(&value)?;
+    Ok((config, changed.then_some(value)))
+}
+
+#[cfg(not(target_os = "android"))]
+fn move_legacy_desktop_source(value: &mut toml::Value) -> bool {
+    let Some(tables) = value.as_table_mut() else {
+        return false;
+    };
+    let Some(source) = tables
+        .get_mut("general")
+        .and_then(toml::Value::as_table_mut)
+        .and_then(|general| general.remove("backend_update_source"))
+    else {
+        return false;
+    };
+    let desktop = tables
+        .entry("desktop")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if let Some(desktop) = desktop.as_table_mut() {
+        desktop.entry("backend_update_source").or_insert(source);
+    }
+    true
+}
+
+fn config_from_toml(value: &toml::Value) -> UpdaterResult<UpdaterConfig> {
     if value.get("schema_version").is_some()
         || value.get("schemaVersion").is_some()
         || value.get("general").is_some()
         || value.get("paths").is_some()
         || value.get("python").is_some()
         || value.get("repositories").is_some()
+        || value.get("desktop").is_some()
     {
         let mut config: UpdaterConfig = value.clone().try_into()?;
         migrate_transport(&mut config);
@@ -505,7 +579,14 @@ mod tests {
     #[test]
     fn legacy_native_transport_migrates_once_for_current_platform() {
         let config = migrate_toml("[general]\ntransport = 'pipe'\n").unwrap();
-        assert_eq!(config.general.transport, BackendTransport::default());
+        assert_eq!(
+            config.general.transport,
+            if cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+                BackendTransport::Shm
+            } else {
+                BackendTransport::Pipe
+            }
+        );
         assert_eq!(config.general.transport_version, 1);
         let serialized = toml::to_string(&config).unwrap();
         assert_eq!(migrate_toml(&serialized).unwrap(), config);
@@ -560,7 +641,24 @@ mod tests {
 
         assert_eq!(config.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(config.general.channel, UpdateChannel::Stable);
-        assert_eq!(config.general.transport, BackendTransport::default());
+        assert_eq!(
+            config.general.transport,
+            if cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+                BackendTransport::Websocket
+            } else {
+                BackendTransport::Pipe
+            }
+        );
+        for content in [
+            "",
+            "[general]\nlaunch = true\n",
+            "[General]\nlaunch = true\n",
+        ] {
+            assert_eq!(
+                migrate_toml(content).unwrap().general.transport,
+                config.general.transport
+            );
+        }
         assert_eq!(config.general.git_backend, GitBackend::Auto);
         assert_eq!(config.python.runtime_path, "default");
         assert!(!config.general.source_list.is_empty());
@@ -719,6 +817,52 @@ gitBackend = "git_cli"
         assert!(!saved.contains("baasRootPath"));
         assert!(!saved.contains("mirrorcCdk"));
         assert!(!saved.contains("runtimePath"));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn desktop_source_survives_a_shared_config_rewrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("setup.toml");
+        fs::write(
+            &path,
+            "[general]\nbackend_update_source = 'github'\nbackend_option = true\n",
+        )
+        .unwrap();
+
+        let loaded = ConfigManager::load_from(&path).unwrap();
+        assert_eq!(
+            loaded.config.desktop.backend_update_source.as_deref(),
+            Some("github")
+        );
+        let mut document: toml::Table =
+            toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let general = document["general"].as_table().unwrap();
+        assert!(!general.contains_key("backend_update_source"));
+        assert_eq!(general["backend_option"].as_bool(), Some(true));
+        document.insert(
+            "general".into(),
+            toml::Value::Table(toml::Table::from_iter([(
+                "get_remote_sha_method".into(),
+                toml::Value::String("gitee".into()),
+            )])),
+        );
+        fs::write(&path, toml::to_string(&document).unwrap()).unwrap();
+
+        let mut loaded = ConfigManager::load_from(&path).unwrap();
+        let configured = |manager: &ConfigManager| {
+            crate::backend_source::BackendSource::configured(
+                &manager.config,
+                UpdateChannel::Stable,
+                false,
+            )
+            .name()
+        };
+        assert_eq!(configured(&loaded), "github");
+        loaded
+            .update(|config| config.desktop.backend_update_source = Some("auto".into()))
+            .unwrap();
+        assert_eq!(configured(&ConfigManager::load_from(path).unwrap()), "auto");
     }
 
     /// Handles the app data compat default path uses exe adjacent path workflow.

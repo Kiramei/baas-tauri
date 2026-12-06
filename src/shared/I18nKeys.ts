@@ -23,6 +23,7 @@ const eventNameMap: Record<string, TranslationKey> = {
   common_shop: "eventName.commonShop",
   create: "eventName.create",
   dailyGameActivity: "eventName.dailyGameActivity",
+  final_restriction_rls: "eventName.finalRestrictionRls",
   friend: "eventName.friend",
   group: "eventName.group",
   hard_task: "eventName.hardTask",
@@ -94,6 +95,7 @@ const shaMethodMap: Record<string, TranslationKey> = {
 };
 
 const updateMethodMap: Record<string, TranslationKey> = {
+  auto: "updateMethod.auto",
   cnb: "updateMethod.cnb",
   gitee: "updateMethod.gitee",
   gitcode: "updateMethod.gitcode",

@@ -26,12 +26,11 @@ Desktop attempts recorded-backend cleanup at app startup, before updating, durin
 
 | Item | Actual role |
 | --- | --- |
-| `updateMethod`, `shaMethod` | Backend projections both read/write `general.get_remote_sha_method`; a patch writes `shaMethod` first and `updateMethod` last, so independent persistence is unavailable |
-| Native version lookup | Reads local HEAD or a recorded SHA, tries the configured SHA method first, then other usable Git lookup sources; reports the method and remote SHA |
-| Native Git transfer | Derives candidate URLs by repository/channel and selects separately through `SourceSelector`; the SHA preference does not pin the download URL |
+| Desktop update source | `desktop.backend_update_source` controls both the main repository's version check and sync. The backend retains this setting when it rewrites the shared configuration. |
+| Desktop Git | Automatic checks use `SourceSelector` and the installation ranking. A specific source is queried directly. Manual and idle updates pass the checked source and SHA to the installer. |
 | Channel and ref | `stable` / `dev` select main-repository source groups, both currently on `master`; Cpp/OCR branches depend on platform/architecture |
-| MirrorChyan | A local CDK enables archive delivery of the stable main backend. Development and OCR use their respective Git sources. |
-| Android repository workflow | Uses embedded Python, MirrorChyan for a configured stable main backend, and git2 for Git sources. |
+| MirrorChyan | On desktop, the updater checks this source's public version. A changed Stable version can be downloaded using the locally saved CDK. Development and OCR use their own Git sources. |
+| Android repository workflow | Uses embedded Python. Checks read the legacy setting and the git2 installer chooses its own source. Stable supports MirrorChyan. |
 
 `SourceSelector` first reuses a persisted successful URL. Otherwise it races enabled probes and takes the first successful response. Only a successful real operation promotes a source; failures disable sources, and exhaustion re-enables them for up to three complete failed cycles. Records live under `.baas-updater/source-ranking/`: desktop repositories use `main.json` / `cpp.json`, Android uses `android-main.json` / `android-cpp.json`. UV, CPython, PyPI and client packages have separate source records.
 

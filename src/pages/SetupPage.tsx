@@ -8,10 +8,20 @@ import { useAppTranslation } from "@/shared/useAppTranslation";
 import { toast } from "sonner";
 
 import StorageUtil from "@/shared/StorageManager";
+import {
+  IDLE_UPDATE_RESUME_KEY,
+  isCheckedBackendUpdateTarget,
+  isUpdateResumeStateForRoot,
+  type UpdateResumeState,
+} from "@/shared/IdleUpdateState";
+import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
-import { waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
-import { useGlobalLogStore } from "@/store/GlobalLogStore";
-import { reloadWithoutPrompt } from "@/shared/reload";
+import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
+import { copyBrowserText } from "@/shared/BrowserClipboard";
+import {
+  finishTerminalCapture,
+  readSetupTerminalTranscript,
+} from "@/shared/SetupTerminalTranscript";
 import CButton from "@/components/ui/CButton.tsx";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -21,6 +31,7 @@ import TermViewer from "@/components/updater/TermViewer.tsx";
 import PathSelector from "@/components/updater/PathSelector";
 import InstallerLayout from "@/components/updater/InstallerLayout";
 import InstallPreflight from "@/components/updater/InstallPreflight";
+import { TauriSelfUpdateProvider } from "@/context/TauriSelfUpdateProvider";
 import { useSetUISettings, useUISetting } from "@/context/UISettingsProvider";
 import { useTheme } from "@/context/ThemeProvider";
 import { normalizeTransportMode } from "@/transport/factory";
@@ -80,63 +91,137 @@ const randomPassword = () => {
   return `baas-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 };
 
-const resetWebsocketRuntimeState = () => {
-  const state = useWebSocketStore.getState();
-  Object.values(state.connections).forEach((connection) => connection?.close());
-  useWebSocketStore.setState({
-    connections: {},
-    pendingCallbacks: {},
-    logStore: {},
-    configStore: {},
-    staticStore: {},
-    eventStore: {},
-    updateStore: {},
-    statusStore: {},
-    versionStore: {},
-    _all_data_initialized: false,
-    _heartbeat_time: 0,
-    _initiating: false,
-    _auth_phase: "idle",
-    _auth_error: null,
-    _server_initialized: false,
-    _server_verified: false,
-    _pwd_epoch: 0,
-    _control: null,
-    _session: null,
-  });
-};
-
 /** Renders the setup page component. */
-const SetupPage = () => {
+const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const [started, setStarted] = useState(false);
   const [settingModal, setSettingModal] = useState(false);
   const [config, setConfig] = useState<UpdaterConfig | null>(null);
+  const [startupPending, setStartupPending] = useState(true);
   const [installPath, setInstallPath] = useState("");
   const [installDisplayPath, setInstallDisplayPath] = useState("");
   const [portable, setPortable] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const [setupPhase, setSetupPhase] = useState(true);
-  const [failure, setFailure] = useState<FailureInfo | null>(null);
+  const [workflowFailure, setFailure] = useState<FailureInfo | null>(null);
   const [backendReady, setBackendReady] = useState<BackendReadyPayload | null>(null);
   const [entering, setEntering] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [terminalTranscript, setTerminalTranscript] = useState("");
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const captureRef = useRef<{ sessionId?: string } | null>(null);
   const enteringRef = useRef(false);
   const setupCompletedRef = useRef(false);
+  const resumingIdleUpdate = useRef(false);
   const abortingRef = useRef(false);
   const pendingWorkflowRef = useRef<{
     path: string;
     config: UpdaterConfig | null;
     migrate: boolean;
+    resume?: UpdateResumeState;
   } | null>(null);
   const migrationAttemptRef = useRef<{ path: string; fallbackPath: string } | null>(null);
   const workflowStartedRef = useRef(false);
-  const terminalLogData = useGlobalLogStore((state) => state.terminalLogData);
   const { t } = useAppTranslation();
+  const runtimeFailure = useWebSocketStore((s) => s._runtime_failure);
+  const runtimeReady = useWebSocketStore(
+    (s) =>
+      s._auth_phase === "authenticated" &&
+      s._all_data_initialized &&
+      s._client_data_ready &&
+      !s._initiating
+  );
+  const failure =
+    backendReady && runtimeFailure
+      ? {
+          step:
+            runtimeFailure.stage === "ocr"
+              ? t("installer.ocrFailed")
+              : t("installer.runtimeFailed"),
+          message: [runtimeFailure.message, runtimeFailure.log_path].filter(Boolean).join("\n"),
+        }
+      : workflowFailure;
+  const canEnter = Boolean(backendReady && runtimeReady && !failure && !entering);
+  const canRetryRuntime = Boolean(
+    backendReady && (runtimeFailure || workflowFailure?.step === "runtime")
+  );
   const { setTheme } = useTheme();
   const setUISettings = useSetUISettings();
   const autoEnterAfterInstall = useUISetting(
     (settings) => settings.autoEnterAfterInstall !== false
   );
   const transport = config?.general?.transport ?? normalizeTransportMode(undefined);
+
+  const failureOpen = failure !== null;
+  const failureLogs = [
+    failure?.step,
+    failure?.message,
+    terminalTranscript,
+    transcriptError ? t("installer.logReadFailed", { error: transcriptError }) : null,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  useEffect(() => {
+    return () => {
+      pendingWorkflowRef.current = null;
+      const capture = captureRef.current;
+      captureRef.current = null;
+      if (capture?.sessionId) finishTerminalCapture(capture.sessionId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!failureOpen || !sessionId) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let revision = 0;
+
+    async function refreshTranscript() {
+      try {
+        const snapshot = await readSetupTerminalTranscript(revision);
+        if (disposed || snapshot.sessionId !== sessionId) return;
+        setTranscriptError(null);
+        if (snapshot.transcript) {
+          revision = snapshot.transcript.revision;
+          setTerminalTranscript(snapshot.transcript.text);
+        }
+      } catch (error) {
+        if (!disposed) {
+          setTranscriptError(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        // Parallel stages and backend startup can still produce output after a failure.
+        if (!disposed) timer = setTimeout(refreshTranscript, 500);
+      }
+    }
+
+    void refreshTranscript();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [failureOpen, sessionId]);
+
+  useEffect(() => {
+    if (!canEnter) return;
+    if (autoEnterAfterInstall) {
+      onEnter();
+      return;
+    }
+    if (!resumingIdleUpdate.current) return;
+
+    // Returning to Home mounts the coordinator that restores the saved schedulers.
+    let active = true;
+    const continueInBackground = async () => {
+      if ((await isApplicationBackground()) && active && resumingIdleUpdate.current) onEnter();
+    };
+    void continueInBackground();
+    window.addEventListener("blur", continueInBackground);
+    return () => {
+      active = false;
+      window.removeEventListener("blur", continueInBackground);
+    };
+  }, [autoEnterAfterInstall, canEnter, onEnter]);
 
   const showWorkflowFailure = useCallback((nextFailure: FailureInfo, preserveExisting = false) => {
     pendingWorkflowRef.current = null;
@@ -150,7 +235,12 @@ const SetupPage = () => {
         request: {
           baasRootPath: path,
           channel: nextConfig?.general?.channel ?? "stable",
-          ...(cdk === undefined ? {} : { mirrorcCdk: cdk }),
+          ...(cdk === undefined
+            ? {}
+            : {
+                mirrorcCdk: cdk,
+                ...(cdk ? { backendUpdateSource: "mirrorc" } : {}),
+              }),
           noUpdate: setupNoUpdate(nextConfig),
           transport: nextConfig?.general?.transport ?? normalizeTransportMode(undefined),
         },
@@ -162,11 +252,19 @@ const SetupPage = () => {
   );
 
   const startInstall = useCallback(
-    async (path = installPath, nextConfig = config, migrate = false) => {
+    async (
+      path = installPath,
+      nextConfig = config,
+      migrate = false,
+      resume?: UpdateResumeState
+    ) => {
       const targetPath = portable ? "." : path || installPath;
       abortingRef.current = false;
       workflowStartedRef.current = false;
-      pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate };
+      pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate, resume };
+      setSessionId(null);
+      setTerminalTranscript("");
+      setTranscriptError(null);
       setFailure(null);
       setBackendReady(null);
       setSetupPhase(false);
@@ -180,20 +278,39 @@ const SetupPage = () => {
     if (workflowStartedRef.current || !pendingWorkflowRef.current) return;
     workflowStartedRef.current = true;
     const pendingWorkflow = pendingWorkflowRef.current;
-    const { path, config: requestConfig, migrate } = pendingWorkflow;
+    const { path, config: requestConfig, migrate, resume } = pendingWorkflow;
     try {
       if (!migrate) {
         StorageUtil.set("base_dir", path);
         await persistConfig(path, requestConfig);
       }
+      const update =
+        !resume?.updateStarted && isCheckedBackendUpdateTarget(resume?.update)
+          ? resume.update
+          : undefined;
+      if (resume && update) {
+        // Claim the checked download before invoking native setup. A reload can still restore
+        // the schedulers without issuing another download for this pending update.
+        await StorageUtil.setDurable(IDLE_UPDATE_RESUME_KEY, { ...resume, updateStarted: true });
+      }
       if (abortingRef.current || pendingWorkflowRef.current !== pendingWorkflow) return;
-      await invoke("updater_start_workflow", {
+      const capture: { sessionId?: string } = {};
+      captureRef.current = capture;
+      const session = await invoke<{ sessionId: string } | null>("updater_start_workflow", {
         request: {
           installPath: path,
           launch: true,
           legacyMigration: migrate,
+          ...(resume ? { backendUpdate: update ?? { mode: "resume" } } : {}),
         },
       });
+      if (!session?.sessionId) return;
+      if (captureRef.current === capture) {
+        capture.sessionId = session.sessionId;
+        setSessionId(session.sessionId);
+      } else {
+        finishTerminalCapture(session.sessionId);
+      }
     } catch (error) {
       if (abortingRef.current || pendingWorkflowRef.current !== pendingWorkflow) return;
       showWorkflowFailure({
@@ -216,9 +333,7 @@ const SetupPage = () => {
 
   const authenticateBackend = useCallback(
     async (payload: BackendReadyPayload, forceNewPassword = false) => {
-      StorageUtil.set("baseBackendAddr", payload.baseBackendAddr);
-      StorageUtil.set("baseBackendPort", payload.baseBackendPort);
-      resetWebsocketRuntimeState();
+      resetSetupConnection(payload);
 
       const password = ensureAutoPassword(forceNewPassword);
       const deadline = Date.now() + 30_000;
@@ -264,38 +379,33 @@ const SetupPage = () => {
       if (useWebSocketStore.getState()._auth_phase !== "authenticated") {
         throw new Error(useWebSocketStore.getState()._auth_error ?? t("installer.autoLoginFailed"));
       }
-
-      await useWebSocketStore.getState().init();
     },
     [t]
   );
 
-  const enterBackend = useCallback(
-    async (payload: BackendReadyPayload, automatic = false) => {
+  const connectBackend = useCallback(
+    async (payload: BackendReadyPayload) => {
       if (enteringRef.current || abortingRef.current) return;
       enteringRef.current = true;
       setEntering(true);
+      let firstError: unknown;
       try {
-        await authenticateBackend(payload);
-      } catch (error) {
-        if (abortingRef.current) return;
         try {
+          await authenticateBackend(payload);
+        } catch (error) {
+          if (abortingRef.current) return;
+          firstError = error;
           const recovered = await invoke<BackendReadyPayload>(
             "updater_reset_backend_auth_and_restart"
           );
           if (abortingRef.current) return;
           setBackendReady(recovered);
           await authenticateBackend(recovered, true);
-          if (automatic) reloadWithoutPrompt();
-        } catch (retryError) {
-          const firstMessage = error instanceof Error ? error.message : String(error);
-          const retryMessage =
-            retryError instanceof Error ? retryError.message : String(retryError);
-          showWorkflowFailure({
-            step: "auth",
-            message: `${firstMessage}\n\nBackend auth reset retry failed: ${retryMessage}`,
-          });
         }
+        if (!abortingRef.current) void useWebSocketStore.getState().init();
+      } catch (retryError) {
+        if (!abortingRef.current)
+          showWorkflowFailure({ step: "auth", message: `${firstError}\n\n${retryError}` });
       } finally {
         enteringRef.current = false;
         setEntering(false);
@@ -304,28 +414,55 @@ const SetupPage = () => {
     [authenticateBackend, showWorkflowFailure]
   );
 
+  const retryRuntime = async () => {
+    if (enteringRef.current) return;
+    enteringRef.current = true;
+    setEntering(true);
+    setFailure(null);
+    try {
+      const state = useWebSocketStore.getState();
+      await state.setTransportMode(state.transportMode);
+    } catch (error) {
+      showWorkflowFailure({
+        step: "runtime",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      enteringRef.current = false;
+      setEntering(false);
+    }
+  };
+
   /** Handles the handle abort interaction. */
   const handleAbort = useCallback(async () => {
     if (abortingRef.current) return;
     abortingRef.current = true;
+    resumingIdleUpdate.current = false;
     pendingWorkflowRef.current = null;
     workflowStartedRef.current = false;
     setBackendReady(null);
+    resetSetupConnection();
     try {
       await invoke("updater_abort_workflow", {
         request: {
           cleanup: true,
         },
       });
-    } finally {
-      setStarted(false);
-      setSetupPhase(true);
-      const migration = migrationAttemptRef.current;
-      if (migration) {
-        migrationAttemptRef.current = null;
-        setMigrating(false);
-        setInstallPath(migration.fallbackPath);
-      }
+    } catch (error) {
+      abortingRef.current = false;
+      throw error;
+    }
+    captureRef.current = null;
+    setSessionId(null);
+    setTerminalTranscript("");
+    setTranscriptError(null);
+    setStarted(false);
+    setSetupPhase(true);
+    const migration = migrationAttemptRef.current;
+    if (migration) {
+      migrationAttemptRef.current = null;
+      setMigrating(false);
+      setInstallPath(migration.fallbackPath);
     }
   }, []);
 
@@ -361,12 +498,9 @@ const SetupPage = () => {
     return () => window.removeEventListener("keydown", handleEscape, true);
   }, [started, setupPhase, backendReady, settingModal, failure, handleAbort]);
 
-  const copyFailureLogs = () => {
-    const text = terminalLogData
-      .map((log) => `[${log.time}] [${log.level.toUpperCase()}] ${log.message}`)
-      .join("\n");
-    void navigator.clipboard.writeText(text);
-    toast.success(t("log.copied"));
+  const copyFailureLogs = async () => {
+    if (await copyBrowserText(failureLogs)) toast.success(t("log.copied"));
+    else toast.error(t("settings.systemLogs.copyFailed"));
   };
 
   const returnToSetup = async () => {
@@ -391,7 +525,7 @@ const SetupPage = () => {
           setMigrating(false);
         }
         setBackendReady(event.payload);
-        if (autoEnterAfterInstall) void enterBackend(event.payload, true);
+        void connectBackend(event.payload);
       };
       void ready().catch((error) => {
         if (!abortingRef.current) {
@@ -406,7 +540,7 @@ const SetupPage = () => {
     return () => {
       unlisten.then((f) => f());
     };
-  }, [autoEnterAfterInstall, enterBackend, showWorkflowFailure]);
+  }, [connectBackend, showWorkflowFailure]);
 
   useEffect(() => {
     if (setupCompletedRef.current) return;
@@ -473,7 +607,12 @@ const SetupPage = () => {
           }
           await startInstall(path, startup.config, true);
         } else if (startup.baasRootExistsNonEmpty && root) {
-          await startInstall(root, startup.config);
+          const resume = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
+          const pendingResume = isUpdateResumeStateForRoot(resume, root) ? resume : undefined;
+          resumingIdleUpdate.current = Boolean(
+            pendingResume && Object.keys(pendingResume.running).length
+          );
+          await startInstall(root, startup.config, false, pendingResume);
         }
       } catch (error) {
         setConfig((current) => current ?? {});
@@ -481,15 +620,18 @@ const SetupPage = () => {
           step: "startup",
           message: error instanceof Error ? error.message : String(error),
         });
+      } finally {
+        setStartupPending(false);
       }
     })();
   }, [setTheme, setUISettings, startInstall, t]);
 
   return (
-    <>
+    <TauriSelfUpdateProvider backendReady={false}>
       <InstallerLayout title={t("installer.title.wizard")} filling={!setupPhase && started}>
-        {setupPhase && config && (
+        {setupPhase && !startupPending && config && (
           <InstallPreflight
+            updatesDisabled={setupNoUpdate(config)}
             channelLabel={
               config.general?.channel === "dev" ? t("updateChannel.dev") : t("updateChannel.stable")
             }
@@ -516,7 +658,7 @@ const SetupPage = () => {
           </InstallPreflight>
         )}
 
-        {setupPhase && !config && (
+        {setupPhase && startupPending && (
           <div
             className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"
             role="status"
@@ -528,10 +670,11 @@ const SetupPage = () => {
         {!setupPhase && started && (
           <div
             className="flex min-h-0 flex-1 flex-col"
-            data-installer-phase={backendReady ? "completed" : "running"}
+            data-installer-phase={failure ? "failed" : canEnter ? "completed" : "running"}
           >
             <TermViewer
-              onAbort={backendReady ? undefined : handleAbort}
+              onBackToSetup={returnToSetup}
+              backDisabled={entering}
               onReady={startWorkflowWhenTerminalReady}
               onFailure={(nextFailure) => {
                 if (!abortingRef.current) showWorkflowFailure(nextFailure);
@@ -554,21 +697,22 @@ const SetupPage = () => {
                 role="status"
               >
                 <div className="flex items-center gap-2.5 text-sm font-medium">
-                  <CheckCircle2
-                    className="size-5 text-blue-500"
-                    strokeWidth={1.8}
-                    aria-hidden="true"
-                  />
-                  {t("installer.completed")}
+                  {canEnter ? (
+                    <CheckCircle2 className="size-5 text-blue-500" aria-hidden="true" />
+                  ) : (
+                    !failure && <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  )}
+                  {failure
+                    ? t("installer.errorTitle")
+                    : canEnter
+                      ? t("installer.completed")
+                      : t("installer.waitingRuntime")}
                 </div>
-                <CButton
-                  disabled={entering}
-                  onClick={() => void enterBackend(backendReady)}
-                  className="h-8 min-w-28 px-4 py-1"
-                >
-                  {entering && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                  {entering ? t("installer.entering") : t("installer.enter")}
-                </CButton>
+                {canEnter && (
+                  <CButton onClick={onEnter} className="h-8 min-w-28 px-4 py-1">
+                    {t("installer.enter")}
+                  </CButton>
+                )}
               </div>
             )}
           </div>
@@ -580,7 +724,9 @@ const SetupPage = () => {
             open
             onCancel={() => setSettingModal(false)}
             onConfirm={async (cdk) => {
-              await persistConfig(installPath, config, cdk);
+              // The install workflow saves the current settings to the chosen directory.
+              // Only a verified replacement or an explicit removal needs to persist now.
+              if (cdk !== undefined) await persistConfig(installPath, config, cdk);
               setSettingModal(false);
             }}
           />
@@ -588,7 +734,7 @@ const SetupPage = () => {
       </InstallerLayout>
       <Modal
         isOpen={failure !== null}
-        onClose={migrating ? () => void returnToSetup() : () => setFailure(null)}
+        onClose={migrating || backendReady ? () => void returnToSetup() : () => setFailure(null)}
         title={t("installer.errorTitle")}
         width={72}
       >
@@ -598,18 +744,32 @@ const SetupPage = () => {
             <div className="mt-1 whitespace-pre-wrap text-foreground">{failure?.message}</div>
           </div>
           <div className="rounded-lg border border-border bg-secondary/50 p-3 text-sm text-foreground">
-            {t("installer.errorHint")}
+            {canRetryRuntime ? t("installer.runtimeHint") : t("installer.errorHint")}
           </div>
-          <div className="rounded-md bg-slate-950 text-slate-100 p-3 max-h-[44vh] overflow-auto text-xs font-mono whitespace-pre-wrap break-words">
-            {terminalLogData.length === 0
-              ? t("installer.noStructuredLogs")
-              : terminalLogData.map((log, index) => (
-                  <div key={`${log.time}-${index}`} className="leading-5">
-                    [{log.time}] [{log.level.toUpperCase()}] {log.message}
-                  </div>
-                ))}
-          </div>
+          <pre
+            aria-label={t("installer.logs")}
+            className="rounded-md bg-slate-950 text-slate-100 p-3 max-h-[44vh] overflow-auto text-xs leading-5 font-mono whitespace-pre-wrap break-words"
+          >
+            {failureLogs}
+          </pre>
           <div className="modal-footer">
+            {canRetryRuntime && (
+              <>
+                <Button disabled={entering} onClick={() => void retryRuntime()}>
+                  {t("installer.retryRuntime")}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void invoke("open_backend_config_folder", { logs: true }).catch((error) =>
+                      toast.error(String(error))
+                    )
+                  }
+                >
+                  {t("installer.openRuntimeLogs")}
+                </Button>
+              </>
+            )}
             <Button variant="secondary" onClick={returnToSetup}>
               <RotateCcw className="w-4 h-4 mr-2" />
               {t("installer.backToSetup")}
@@ -622,7 +782,7 @@ const SetupPage = () => {
         </div>
       </Modal>
       <Toaster />
-    </>
+    </TauriSelfUpdateProvider>
   );
 };
 

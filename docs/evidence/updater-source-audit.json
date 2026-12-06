@@ -1201,8 +1201,8 @@
       },
       {
         "file": "crates/baas-updater/src/mirrorc.rs",
-        "revision": "e1cbc6349a230ed583a42924cb54b91d71c9487b",
-        "sha256": "789be6b03cfe455579a06a43f93dba2f759a9c0a5eeb071285917aa04da168f1",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "04c0e49059154a5af3f32f08d1bc2a4f32c26996f06437e64e84668e46d0245c",
         "gitContentVerified": true
       },
       {
@@ -1273,8 +1273,8 @@
     "sources": [
       {
         "file": "src/pages/SettingsPage.tsx",
-        "revision": "8ba60ed073686f695f48b115ecbee8485939633f",
-        "sha256": "90283c13021434596bd3439df3a04edc835fd492a9f927ab16a135849687466e",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "142ad0072da7244b6ba0bf3f9189ce7e480eb486d46f2384dabb9dcb1315c456",
         "gitContentVerified": true
       },
       {
@@ -1302,5 +1302,246 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "desktopStartupSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "scope": [
+      "Client updates in desktop setup and handoff after runtime initialization",
+      "Desktop window activation, background idle updates and scheduler restoration",
+      "The Android startup coordinator uses the shared client data readiness flag"
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/behavior.rs",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "0c024d06c7502369feb8f4913ff27d51631fbcf7b064a7a2eaa22d3ec2efa59c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "c88eeecd0577716f48e464e3310e42c1a2e5689ab8ff72b6d40bd62e70933047",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/context/TauriSelfUpdateProvider.tsx",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "b75b4c0fc82106283decc972a6a62f87627b6ec13c02ade1e3f580cea7636c1c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/IdleBackendUpdater.tsx",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "b81f46fc62c708abcc487f9ff21b682a688567ebf8b32cda5fdf71d1703381fe",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/shared/IdleUpdateState.ts",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "0c2b11354b636d4d9a17ef078ae0bba2a2126bbdca627deec5e32fc2c13d73d2",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "50878e7d6b7dbefbf561d55418b5be431779e9e561f97cf461985c2d58785006",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/StartupBackendUpdate.ts",
+        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
+        "sha256": "7d524cecd23955d6202df37c15c0f869a435507c0d0217ab2795dd2529695b0a",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/update.mdx": "6fdc8b3c4fc50aac5163b186cfd1d9d1694df4541cbd67457343e93ed8234506",
+      "docs/content/docs/zh/features/update.mdx": "bbe79ca59270416339d679b1440fe2fb2f95d1a9b20e7d1557e70a5d5a0a3a31"
+    }
+  },
+  "desktopSetupTransportSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Desktop setup defaults to WebSocket and keeps supported saved transport choices",
+      "Desktop setup captures complete terminal output, reports backend startup errors, and releases capture when setup ends",
+      "Setup can proceed without changing the saved CDK, and Android startup keeps its existing transport and terminal behavior",
+      "The Android landscape sidebar uses the existing start and stop event"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-updater/src/android.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "99b93c69381616a1f53253fc07610470b7a8f5500b299420c10327c22d67910a",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "b45e87570336b60c0d98e2f7ca5c1f15b3fb5e4c2055eb0559e903b672aeb35d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "78a7c9bc12aac096c590a2f6a45867c7c7c54fa886bd150b88d9353d028d7c2f",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "6086fb09e71786b8da5bdfbc2a06cd1c81ca2d7f0b4e0d3619a061e190c69cad",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/lib.rs",
+        "revision": "0bd80c042c7ea03af836a56aa34a13350ad5bf9f",
+        "sha256": "cd1769ac461740e24c8904373b30997c8fc5011eaa2d98148102bbcc023e439c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/layout/Sidebar.tsx",
+        "revision": "016e1a02e9c0907b889bcf232c53cf02abcd9917",
+        "sha256": "160247b0ed6e6da78794e1a14da981d1cfb63ed0aa7ceb53563a34b9977412c6",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "e6c2615555e80655b9aa7436a4dc2486e3f5129d",
+        "sha256": "3efbbfa34d902710993fcbfdfcfa75f689b85c976591ff84de33bc5739598d93",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/platform/macos/transport.ts",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "104fc6d17c60bc14bb15d339382fc0faa096687365fac80966a2b5a512607325",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/transport/factory.ts",
+        "revision": "f731a32ef5d99e335b32af374c2f9230649d7f84",
+        "sha256": "a0d07aa3cd6bf4d84bdf765fb26e7f4aa190af2ff21a8475c478c2a7d644593e",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "96199f0c2ed21f58f566eb0891e850057a0428e5da09d434ccc7b3a559bb75ca",
+      "docs/content/docs/en/reference/client-api.mdx": "59fba1c1755fe0716fe42c26718845411ab8b8f9bb5a4bda5498773ec360b94f",
+      "docs/content/docs/en/reference/setup-toml.mdx": "be8c427bb9afb3ffe10d986bb67b225e7ec3ab7168ec4cc362571959ca425abc",
+      "docs/content/docs/zh/features/system.mdx": "57458549382b702f2fcfed0054132553c471718902473452e75627219d4a34fb",
+      "docs/content/docs/zh/reference/client-api.mdx": "93e37556050f1b32626a0a51511ab6348dd849c81d4b1c857f7bf5839c37cd0c",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "3c30785ffd8c1afbffd24178847a589e9292ececc4fb42411a6bd93fa757b8cf"
+    }
+  },
+  "desktopBackendSourcesSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Desktop version checks and repository synchronization use the configured source",
+      "Checked desktop updates keep their source and version through reload",
+      "MirrorChyan skips authorization and downloads when the installed version is current",
+      "The desktop updater retains its source when the backend rewrites the shared configuration",
+      "A Git tip known to be older than the installed commit does not offer an update"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-updater/src/backend_source.rs",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
+        "sha256": "602ce91904dbb78e6a7cebfe80e2a669dfaaef4a3a4ab16ba1d991868922818b",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
+        "sha256": "b2980aacee9a3ecee2e75c683f9a0e0cac0d6b5a797951073450e55954be29be",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/mirrorc.rs",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "53b04e9589208174ef694fdb94781d29cceb3018993c56ce6a7d8568ae753de8",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
+        "sha256": "c9d237170ffb8046b2fbe6ca445460f340c81eccfc953750d2ce8af5c9c2c08f",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
+        "sha256": "9bf2e699ae36976f205d1540c18501c2433d22d61e6c0710776b233451502591",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
+        "sha256": "a6a437f279aaa39d2bb743ebf1070909c15b83de7de4cf077aa207d993946840",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/mirrorc_validation.rs",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "a2f5247b910838428582ab8a9cb5e98cb6e2f29dd825842dc43f9d4c1fa5357d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/IdleBackendUpdater.tsx",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "4b728ed3d93aac4828b76eeb3cd53c2af7ea3871663c34002474100860308ff3",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/layout/Sidebar.tsx",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "d099f309b1490daed1d09775c5744362a9d1227344cb0b033fd74d39736ba9cf",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "0daa818cdd359baa85836ea39eef7370578709165f235f8cbfa46088ca21b721",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "434a658848f906efc6c9b250d8bbfc5bef7e3a0cd2fac6e0232a1992d88a79af",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/shared/IdleUpdateState.ts",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "a70d56ce58581a281cadc289b88b3c793190152c02ee503c549011f31a14681b",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/shared/MirrorCdk.ts",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "39d5b46ff2c224f9b7e5d7e2f27f29f83f2a5e4153a89244c656733387b444cb",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/shared/useMirrorCdkSource.ts",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "1667746c41432c2d880160de4268ed7b90246616610a33d46fa2862c4322db96",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "f26f909872dc9bd1a53a9936a779e8c930008578",
+        "sha256": "5f4b205ea098d580fb562e8bfff193e405badb88b462df9bd5b348d513ccc1ac",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/zh/reference/updater-internals.mdx": "439f3e19af272f6db7afef74bb4038473b1d29c1f8034a7bc67572610853d119",
+      "docs/content/docs/zh/features/update.mdx": "4b03562eeb8f0f53dcc6c3f0bca132361146054f6ef104972943355e615c04cc",
+      "docs/content/docs/en/reference/updater-internals.mdx": "308ed721d846ebef1cadf3b19f059a926eae4577851219a699d3f3587a6d2903",
+      "docs/content/docs/en/features/update.mdx": "e023406ca9c159465fcf4faa1c913c19229fc7431fbc6983318b252112effcb1",
+      "docs/content/docs/en/reference/setup-toml.mdx": "7f168d8959e285644b4f7b7309ea097537377da5b596327eef9cc66ff96dba9a",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "1511c06b42963ba9945845b373716d43cfcd3a9a6608954d50afb2a5cf4550eb"
+    }
   }
 }
