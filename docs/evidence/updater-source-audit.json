@@ -1446,13 +1446,13 @@
     "sources": [
       {
         "file": "crates/baas-updater/src/backend_source.rs",
-        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
         "sha256": "602ce91904dbb78e6a7cebfe80e2a669dfaaef4a3a4ab16ba1d991868922818b",
         "gitContentVerified": true
       },
       {
         "file": "crates/baas-updater/src/config.rs",
-        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
         "sha256": "b2980aacee9a3ecee2e75c683f9a0e0cac0d6b5a797951073450e55954be29be",
         "gitContentVerified": true
       },
@@ -1464,19 +1464,19 @@
       },
       {
         "file": "crates/baas-updater/src/repo.rs",
-        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
         "sha256": "c9d237170ffb8046b2fbe6ca445460f340c81eccfc953750d2ce8af5c9c2c08f",
         "gitContentVerified": true
       },
       {
         "file": "crates/baas-updater/src/workflow.rs",
-        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
         "sha256": "9bf2e699ae36976f205d1540c18501c2433d22d61e6c0710776b233451502591",
         "gitContentVerified": true
       },
       {
         "file": "src-tauri/src/commands.rs",
-        "revision": "65a71b04ab88eaa5714b8d94b96e6ba16beae7dd",
+        "revision": "9bf972de68a44d9e979ca8fbb07240c0aa553d78",
         "sha256": "a6a437f279aaa39d2bb743ebf1070909c15b83de7de4cf077aa207d993946840",
         "gitContentVerified": true
       },
