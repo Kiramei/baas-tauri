@@ -911,5 +911,6 @@ jobs:
       - uses: ./.github/actions/notify-qq
         with:
           webhook-secret: ${{ secrets.QQ_RELEASE_WEBHOOK_SECRET }}
+          cnb-token: ${{ secrets.CNB_SYNC_TOKEN }}
           github-token: ${{ github.token }}
           tag-name: ${{ needs.sync-to-cnb-release.outputs.tag }}
