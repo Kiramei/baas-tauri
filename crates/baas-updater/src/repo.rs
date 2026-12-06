@@ -31,6 +31,7 @@ pub(crate) struct GitUpdateGuard {
     repository: String,
     requested_ref: String,
     protect_head: bool,
+    expected_sha: Option<git2::Oid>,
 }
 
 impl GitUpdateGuard {
@@ -116,15 +117,38 @@ impl GitUpdateGuard {
             // force-push retains its rollback semantics. Mirrors have no such authority.
             protect_head: same_delivery
                 && normalized_repository_url(url) != normalized_repository_url(canonical),
+            expected_sha: None,
         })
+    }
+
+    pub(crate) fn with_expected_sha(mut self, expected_sha: Option<git2::Oid>) -> Self {
+        self.expected_sha = expected_sha;
+        self
     }
 
     /// Returns None when shallow objects require one bounded deeper fetch.
     pub(crate) fn validated_target(&self, target: &Path) -> UpdaterResult<Option<git2::Oid>> {
         let repo = Repository::open(target)?;
         let fetched = repo.find_reference("FETCH_HEAD")?.peel_to_commit()?.id();
-        if !self.protect_head || fetched == self.previous {
+        if let Some(expected) = self.expected_sha
+            && fetched != expected
+        {
+            return Err(UpdaterError::VersionUnavailable(format!(
+                "Expected backend version {expected}, but the fetched version is {fetched}"
+            )));
+        }
+        if fetched == self.previous || (!self.protect_head && self.expected_sha.is_none()) {
             return Ok(Some(fetched));
+        }
+        if let Some(expected) = self.expected_sha {
+            return match commit_contains(&repo, fetched, self.previous) {
+                Some(true) => Ok(Some(fetched)),
+                Some(false) => Err(UpdaterError::VersionUnavailable(format!(
+                    "Checked backend version {expected} would not advance installed {}",
+                    self.previous
+                ))),
+                None => Ok(None),
+            };
         }
         if commit_contains(&repo, self.previous, fetched) == Some(true) {
             return Err(UpdaterError::Git(format!(
@@ -144,6 +168,12 @@ impl GitUpdateGuard {
 
     pub(crate) fn require_target(&self, target: &Path) -> UpdaterResult<git2::Oid> {
         self.validated_target(target)?.ok_or_else(|| {
+            if let Some(expected) = self.expected_sha {
+                return UpdaterError::VersionUnavailable(format!(
+                    "Could not verify that checked backend version {expected} advances installed {}",
+                    self.previous
+                ));
+            }
             UpdaterError::Git(format!(
                 "mirror history could not verify forward update for {} {}; trying another source",
                 self.repository, self.requested_ref
@@ -491,6 +521,8 @@ pub struct RepoSyncOptions {
     pub ranking_path: Option<PathBuf>,
     /// Git implementation used for synchronization.
     pub git_backend: GitBackend,
+    /// Exact backend commit authorized by an earlier automatic check.
+    pub expected_sha: Option<git2::Oid>,
 }
 
 /// Measures whether source URLs are reachable and how long they take.
@@ -514,7 +546,13 @@ pub trait GitExecutor {
     /// Runs a shallow CLI clone.
     fn clone_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()>;
     /// Runs a shallow CLI fetch/reset update.
-    fn update_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()>;
+    fn update_cli(
+        &self,
+        url: &str,
+        branch: &str,
+        target: &Path,
+        expected_sha: Option<git2::Oid>,
+    ) -> UpdaterResult<()>;
     /// Returns local HEAD SHA using CLI.
     fn local_sha_cli(&self, target: &Path) -> UpdaterResult<String>;
     /// Returns remote branch HEAD SHA.
@@ -533,6 +571,7 @@ pub trait GitExecutor {
         url: &str,
         branch: &str,
         target: &Path,
+        expected_sha: Option<git2::Oid>,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<()>;
     /// Returns local HEAD SHA using git2.
@@ -638,8 +677,14 @@ impl GitExecutor for RealGitExecutor {
     }
 
     /// Performs the update cli operation.
-    fn update_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()> {
-        let guard = GitUpdateGuard::capture(url, branch, target)?;
+    fn update_cli(
+        &self,
+        url: &str,
+        branch: &str,
+        target: &Path,
+        expected_sha: Option<git2::Oid>,
+    ) -> UpdaterResult<()> {
+        let guard = GitUpdateGuard::capture(url, branch, target)?.with_expected_sha(expected_sha);
         self.update_cli_guarded(url, branch, target, &guard)
     }
 
@@ -716,9 +761,10 @@ impl GitExecutor for RealGitExecutor {
         url: &str,
         branch: &str,
         target: &Path,
+        expected_sha: Option<git2::Oid>,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<()> {
-        let guard = GitUpdateGuard::capture(url, branch, target)?;
+        let guard = GitUpdateGuard::capture(url, branch, target)?.with_expected_sha(expected_sha);
         self.update_git2_guarded(url, branch, target, output, &guard)
     }
 
@@ -805,6 +851,7 @@ impl<E: GitExecutor> RepoManager<E> {
         }
         let branch = repository_branch(options.kind)?;
         let mut last_error: Option<UpdaterError> = None;
+        let mut can_keep_installed = options.expected_sha.is_some();
         let probe_urls = expected_urls
             .iter()
             .map(|url| (url.clone(), url.clone()))
@@ -824,7 +871,12 @@ impl<E: GitExecutor> RepoManager<E> {
                     let detail = last_error
                         .map(|last| format!("; last error: {}", last.message()))
                         .unwrap_or_default();
-                    return Err(UpdaterError::Git(format!("{}{detail}", error.message())));
+                    let message = format!("{}{detail}", error.message());
+                    return Err(if can_keep_installed {
+                        UpdaterError::VersionUnavailable(message)
+                    } else {
+                        UpdaterError::Git(message)
+                    });
                 }
             };
             self.executor.check_cancelled()?;
@@ -836,13 +888,7 @@ impl<E: GitExecutor> RepoManager<E> {
                     source_url
                 ),
             );
-            match self.try_source(
-                &source_url,
-                &branch,
-                &options.target_dir,
-                options.git_backend,
-                output,
-            ) {
+            match self.try_source(&source_url, &branch, options, output) {
                 Ok(status) => {
                     self.executor.check_cancelled()?;
                     if status == UpdateStatus::Installed {
@@ -862,6 +908,7 @@ impl<E: GitExecutor> RepoManager<E> {
                 Err(error) => {
                     self.executor.check_cancelled()?;
                     output.line(OutputStyle::Warning, &format!("{error}"));
+                    can_keep_installed &= matches!(error, UpdaterError::VersionUnavailable(_));
                     selector.mark_failed(&source_url)?;
                     last_error = Some(error);
                     cleanup_failed_clone(&options.target_dir)?;
@@ -875,29 +922,41 @@ impl<E: GitExecutor> RepoManager<E> {
         &self,
         url: &str,
         branch: &str,
-        target: &Path,
-        git_backend: GitBackend,
+        options: &RepoSyncOptions,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<UpdateStatus> {
         self.executor.check_cancelled()?;
+        let target = &options.target_dir;
+        let git_backend = options.git_backend;
+        let expected_sha = options.expected_sha;
         let is_update = prepare_repository_target(target, output)?;
         let can_check_remote = git_backend != GitBackend::Git2 && self.executor.has_cli();
-        if is_update
+        if (is_update || expected_sha.is_some())
             && can_check_remote
-            && let Ok(local_sha) = self.local_sha(target, git_backend)
             && let Ok(remote_sha) = self.executor.remote_sha(url, branch)
-            && local_sha == remote_sha
         {
-            self.executor.check_cancelled()?;
-            self.executor.record_delivery(url, branch, target)?;
-            output.line(
-                OutputStyle::Success,
-                &format!("{} repository already at {local_sha}", target.display()),
-            );
-            return Ok(UpdateStatus::Skipped);
+            if let Some(expected) = expected_sha
+                && git2::Oid::from_str(&remote_sha).ok() != Some(expected)
+            {
+                return Err(UpdaterError::VersionUnavailable(format!(
+                    "Source {url} has {remote_sha}, awaiting checked backend version {expected}"
+                )));
+            }
+            if is_update
+                && let Ok(local_sha) = self.local_sha(target, git_backend)
+                && local_sha == remote_sha
+            {
+                self.executor.check_cancelled()?;
+                self.executor.record_delivery(url, branch, target)?;
+                output.line(
+                    OutputStyle::Success,
+                    &format!("{} repository already at {local_sha}", target.display()),
+                );
+                return Ok(UpdateStatus::Skipped);
+            }
         }
 
-        match git_backend {
+        let status = match git_backend {
             GitBackend::GitCli => {
                 if !self.executor.has_cli() {
                     return Err(UpdaterError::Git(
@@ -905,39 +964,60 @@ impl<E: GitExecutor> RepoManager<E> {
                     ));
                 }
                 if is_update {
-                    self.executor.update_cli(url, branch, target)?;
-                    Ok(UpdateStatus::Updated)
+                    self.executor
+                        .update_cli(url, branch, target, expected_sha)?;
+                    UpdateStatus::Updated
                 } else {
                     self.executor.clone_cli(url, branch, target)?;
-                    Ok(UpdateStatus::Installed)
+                    UpdateStatus::Installed
                 }
             }
             GitBackend::Auto => {
-                if self.executor.has_cli() {
-                    let cli_result = if is_update {
-                        self.executor.update_cli(url, branch, target)
+                let cli = self.executor.has_cli().then(|| {
+                    if is_update {
+                        self.executor.update_cli(url, branch, target, expected_sha)
                     } else {
                         self.executor.clone_cli(url, branch, target)
-                    };
-                    match cli_result {
-                        Ok(()) => {
-                            return Ok(if is_update {
-                                UpdateStatus::Updated
-                            } else {
-                                UpdateStatus::Installed
-                            });
-                        }
-                        Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
-                        Err(error) => output.line(
+                    }
+                });
+                match cli {
+                    Some(Ok(())) if is_update => UpdateStatus::Updated,
+                    Some(Ok(())) => UpdateStatus::Installed,
+                    Some(Err(
+                        error @ (UpdaterError::Cancelled | UpdaterError::VersionUnavailable(_)),
+                    )) => {
+                        return Err(error);
+                    }
+                    Some(Err(error)) => {
+                        output.line(
                             OutputStyle::Warning,
                             &format!("Git CLI failed; falling back to git2: {error}"),
-                        ),
+                        );
+                        self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
+                    }
+                    None => {
+                        self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
                     }
                 }
-                self.try_source_git2(url, branch, target, is_update, output)
             }
-            GitBackend::Git2 => self.try_source_git2(url, branch, target, is_update, output),
+            GitBackend::Git2 => {
+                self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
+            }
+        };
+        if status == UpdateStatus::Installed
+            && let Some(expected) = expected_sha
+        {
+            let actual = self.local_sha(target, git_backend)?;
+            if git2::Oid::from_str(&actual).ok() != Some(expected) {
+                // This candidate was cloned into a new staging path. The active installation
+                // can only be replaced after a matching candidate completes.
+                remove_dir_all_retry(target)?;
+                return Err(UpdaterError::VersionUnavailable(format!(
+                    "Source {url} delivered {actual}, awaiting checked backend version {expected}"
+                )));
+            }
         }
+        Ok(status)
     }
 
     /// Handles the try source git2 workflow.
@@ -947,11 +1027,13 @@ impl<E: GitExecutor> RepoManager<E> {
         branch: &str,
         target: &Path,
         is_update: bool,
+        expected_sha: Option<git2::Oid>,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<UpdateStatus> {
         self.executor.check_cancelled()?;
         if is_update {
-            self.executor.update_git2(url, branch, target, output)?;
+            self.executor
+                .update_git2(url, branch, target, expected_sha, output)?;
             Ok(UpdateStatus::Updated)
         } else {
             self.executor.clone_git2(url, branch, target, output)?;
@@ -1589,7 +1671,13 @@ mod tests {
         }
 
         /// Performs the update cli operation.
-        fn update_cli(&self, url: &str, branch: &str, _target: &Path) -> UpdaterResult<()> {
+        fn update_cli(
+            &self,
+            url: &str,
+            branch: &str,
+            _target: &Path,
+            _expected_sha: Option<git2::Oid>,
+        ) -> UpdaterResult<()> {
             self.calls
                 .lock()
                 .unwrap()
@@ -1635,6 +1723,7 @@ mod tests {
             url: &str,
             branch: &str,
             _target: &Path,
+            _expected_sha: Option<git2::Oid>,
             _output: &(impl OutputSink + ?Sized),
         ) -> UpdaterResult<()> {
             self.calls
@@ -1795,6 +1884,7 @@ mod tests {
                     target_dir: target,
                     ranking_path: Some(ranking),
                     git_backend: GitBackend::Auto,
+                    expected_sha: None,
                 },
                 &Probe {
                     ok: vec![url.clone()],
@@ -1835,6 +1925,7 @@ mod tests {
                     target_dir: target,
                     ranking_path: Some(ranking),
                     git_backend: GitBackend::Auto,
+                    expected_sha: None,
                 },
                 &Probe { ok: vec![url] },
                 &crate::NoopOutput,
@@ -1887,7 +1978,9 @@ mod tests {
         fs::write(target.join("app.txt"), "local change").unwrap();
         let updated = commit_file("updated");
 
-        RealGitExecutor.update_cli(&url, "master", &target).unwrap();
+        RealGitExecutor
+            .update_cli(&url, "master", &target, None)
+            .unwrap();
 
         assert_eq!(
             fs::read_to_string(target.join("app.txt")).unwrap(),
@@ -2057,6 +2150,48 @@ mod tests {
                 .peel_to_commit()
                 .unwrap()
                 .id()
+        }
+    }
+
+    #[test]
+    fn checked_update_rejects_same_tip_mirror_before_installing_the_expected_commit() {
+        if !RealGitExecutor.has_cli() {
+            return;
+        }
+        for backend in [GitBackend::GitCli, GitBackend::Git2] {
+            let fixture = LocalDelivery::new();
+            let installed = fixture.commit("installed");
+            fixture.clone_target();
+            let checked = fixture.commit("checked by the client");
+            fixture.clone_mirror(installed);
+            let daemon =
+                (backend == GitBackend::Git2).then(|| LocalGitDaemon::start(fixture._dir.path()));
+            let stale_url = daemon.as_ref().map_or_else(
+                || LocalDelivery::url(&fixture.mirror),
+                |daemon| daemon.url.clone(),
+            );
+            let options = RepoSyncOptions {
+                kind: RepositoryKind::Main,
+                channel: crate::UpdateChannel::Stable,
+                target_dir: fixture.target.clone(),
+                ranking_path: None,
+                git_backend: backend,
+                expected_sha: Some(checked),
+            };
+            let manager = RepoManager::new(RealGitExecutor);
+            let stale = manager.try_source(&stale_url, "master", &options, &crate::NoopOutput);
+            assert!(matches!(stale, Err(UpdaterError::VersionUnavailable(_))));
+            assert_eq!(fixture.head(), installed);
+
+            let matching_url = daemon.as_ref().map_or_else(
+                || LocalDelivery::url(&fixture.canonical),
+                |daemon| format!("{}/canonical", daemon.url.trim_end_matches("/mirror")),
+            );
+            let status = manager
+                .try_source(&matching_url, "master", &options, &crate::NoopOutput)
+                .unwrap();
+            assert_eq!(status, UpdateStatus::Updated);
+            assert_eq!(fixture.head(), checked);
         }
     }
 
@@ -2307,6 +2442,7 @@ mod tests {
                     target_dir: target,
                     ranking_path: Some(ranking_path.clone()),
                     git_backend: GitBackend::Auto,
+                    expected_sha: None,
                 },
                 &Probe { ok: vec![] },
                 &crate::NoopOutput,
@@ -2409,8 +2545,14 @@ mod tests {
                 .try_source(
                     selected_url,
                     requested_ref,
-                    &fixture.target,
-                    GitBackend::Auto,
+                    &RepoSyncOptions {
+                        kind: RepositoryKind::Main,
+                        channel: crate::UpdateChannel::Dev,
+                        target_dir: fixture.target.clone(),
+                        ranking_path: None,
+                        git_backend: GitBackend::Auto,
+                        expected_sha: None,
+                    },
                     &crate::NoopOutput,
                 )
                 .unwrap();
@@ -2483,6 +2625,7 @@ mod tests {
                     target_dir: target,
                     ranking_path: Some(ranking),
                     git_backend: GitBackend::Git2,
+                    expected_sha: None,
                 },
                 &FastSourceProbe {
                     fast_url: fast_url.clone(),
@@ -2522,6 +2665,7 @@ mod tests {
                     target_dir: target.clone(),
                     ranking_path: Some(ranking),
                     git_backend: GitBackend::Git2,
+                    expected_sha: None,
                 },
                 &Probe {
                     ok: vec![url.clone()],
@@ -2556,6 +2700,7 @@ mod tests {
                     target_dir: target,
                     ranking_path: None,
                     git_backend: GitBackend::Git2,
+                    expected_sha: None,
                 },
                 &Probe { ok: urls },
                 &crate::NoopOutput,

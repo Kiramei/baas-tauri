@@ -18,7 +18,7 @@ use baas_updater::{
     },
     legacy_ui::{self, LegacyAppearance},
     repo::{repository_branch, repository_urls, SourceSelector},
-    GitBackend, RepositoryKind, UpdateChannel, WorkflowOptions,
+    BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, WorkflowOptions,
 };
 use chrono::Utc;
 use crate::{mirrorc_credentials, mirrorc_validation::{validate, MirrorCValidateReport}};
@@ -113,6 +113,8 @@ pub struct UpdaterWorkflowRequest {
     pub install_path: Option<PathBuf>,
     pub launch: Option<bool>,
     pub legacy_migration: Option<bool>,
+    #[serde(default)]
+    pub backend_update: BackendUpdateMode,
 }
 
 /// Backend endpoint information emitted after a managed backend is ready.
@@ -1272,6 +1274,7 @@ pub fn updater_start_workflow(
             mirrorc_credential_dir: Some(credential_dir),
             legacy_migration_dir: legacy_migration.map(|(snapshot, _)| snapshot),
             install_path: Some(install_path),
+            backend_update: request.backend_update,
             launch: request.launch.unwrap_or(true),
             pipe_name,
             shm_name,

@@ -116,6 +116,9 @@ try {
           case "updater_terminal_snapshot":
             return {};
           case "updater_start_workflow": {
+            const workflowCalls = JSON.parse(sessionStorage.fixtureWorkflows ?? "[]");
+            workflowCalls.push(args.request.backendUpdate ?? null);
+            sessionStorage.fixtureWorkflows = JSON.stringify(workflowCalls);
             window.record("workflow");
             window.ready = true;
             return;
@@ -142,6 +145,13 @@ try {
         .getEntriesByType("resource")
         .find((entry) => new URL(entry.name).pathname === "/src/store/WebsocketStore.ts");
       const { useWebSocketStore: store } = await import(module.name);
+      const laggingMirror = new URL(window.location.href).searchParams.has("laggingMirror");
+      const versionReport = () => ({
+        local: sessionStorage.fixtureUpdated && !laggingMirror ? "new" : "old",
+        remote: "new",
+        channel: "stable",
+        method: laggingMirror ? "mirrorc" : "github",
+      });
       store.setState({
         startAuthFlow: async () => store.setState({ _auth_phase: "authenticated" }),
         init: async () =>
@@ -152,7 +162,7 @@ try {
             configStore: { a: {}, b: {} },
             _receivedSnapshots: { "config:a": true, "config:b": true },
             connections: { trigger: { readyState: 1 } },
-            versionStore: { local: sessionStorage.fixtureUpdated ? "new" : "old", remote: "new" },
+            versionStore: versionReport(),
           }),
         trigger(request, callback) {
           if (request.command === "status") {
@@ -173,14 +183,17 @@ try {
           return request.timestamp;
         },
       });
+      window.publishFixtureVersion = () => store.setState({ versionStore: versionReport() });
       window.connectFixtureBackend();
     });
   }
 
   const origin = process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8191";
   const homeButton = page.getByRole("button", { name: "Open Home", exact: true });
-  for (const backgroundBeforeReload of [true, false]) {
-    await page.goto(backgroundBeforeReload ? origin + "/?lowPerformance" : origin);
+  for (const scenario of ["lowPerformance", "", "laggingMirror"]) {
+    const backgroundBeforeReload = scenario === "lowPerformance";
+    const laggingMirror = scenario === "laggingMirror";
+    await page.goto(origin + (scenario ? "/?" + scenario : "/"));
     await finishWorkflow();
     // Ordinary startup waits for the explicit entry action.
     await homeButton.waitFor();
@@ -198,6 +211,10 @@ try {
       undefined,
       { polling: 100 }
     );
+    if (laggingMirror) {
+      // The update has been invoked, but the installed version has not changed.
+      await page.reload();
+    }
     await finishWorkflow();
     if (!backgroundBeforeReload) {
       // A completed automatic update in a focused window still offers manual entry.
@@ -235,11 +252,34 @@ try {
       await page.locator("#baas-startup-shell").waitFor({ state: "detached", timeout: 3000 });
     }
     await homeButton.waitFor({ state: "detached" });
+    if (laggingMirror) {
+      // More than the former retry cooldown, with another check reporting the same SHA.
+      await page.evaluate(() => {
+        const now = Date.now.bind(Date);
+        Date.now = () => now() + 6 * 60_000;
+        window.publishFixtureVersion();
+      });
+      await page.waitForTimeout(5_000);
+    }
+    const workflows = await page.evaluate(() => JSON.parse(sessionStorage.fixtureWorkflows));
+    assert.deepEqual(workflows, [
+      null,
+      { mode: "checked", channel: "stable", version: "new", mirrorc: laggingMirror },
+      ...(laggingMirror ? [{ mode: "resume" }] : []),
+    ]);
+    const stops = await page.evaluate(
+      () =>
+        JSON.parse(sessionStorage.fixtureCalls).filter((call) => call === "stop_all_tasks").length
+    );
+    assert.equal(stops, 1);
     assert.deepEqual(errors, []);
     console.log(
       "PASS",
-      backgroundBeforeReload ? "background through reload" : "background after ready",
-      "restored both schedulers without clicking Open Home"
+      laggingMirror
+        ? "lagging mirror: one checked workflow across reloads and repeated version reports"
+        : scenario
+          ? "background through reload: restored both schedulers without clicking Open Home"
+          : "background after ready: restored both schedulers without clicking Open Home"
     );
     await page.evaluate(() => sessionStorage.clear());
   }

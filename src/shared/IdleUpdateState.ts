@@ -5,12 +5,29 @@ export type IdleScriptStatus = {
   run_mode?: string | null;
 };
 
+export type IdleBackendUpdateTarget = {
+  mode: "checked";
+  channel: "stable" | "dev";
+  version: string;
+  mirrorc: boolean;
+};
+
+type IdleBackendUpdateAttempts = {
+  root: string;
+  channel: IdleBackendUpdateTarget["channel"];
+  local: string;
+  versions: string[];
+};
+
 export type UpdateResumeState = {
   schema: 1;
   root: string;
   running: Record<string, boolean>;
+  update?: IdleBackendUpdateTarget;
+  updateStarted?: boolean;
 };
 
+export const IDLE_UPDATE_ATTEMPT_KEY = "idleBackendUpdateAttempt";
 export const IDLE_UPDATE_RESUME_KEY = "idleBackendUpdateResume";
 
 export function isUpdateResumeStateForRoot(
@@ -29,6 +46,53 @@ export function isUpdateResumeStateForRoot(
     return false;
   const states = Object.values(saved.running);
   return states.length > 0 && states.every((running) => typeof running === "boolean");
+}
+
+/** A target can trigger one automatic attempt while the same installation stays at its old SHA. */
+export function idleBackendUpdateCandidate(
+  report: {
+    local?: unknown;
+    remote?: unknown;
+    updateAvailable?: boolean;
+    channel?: unknown;
+    method?: unknown;
+    checking?: boolean;
+    error?: unknown;
+  },
+  root: string,
+  previous: IdleBackendUpdateAttempts | null | undefined
+): { target: IdleBackendUpdateTarget; attempt: IdleBackendUpdateAttempts } | null {
+  const { local, remote, channel, method } = report;
+  if (
+    !root ||
+    report.checking ||
+    report.error ||
+    report.updateAvailable === false ||
+    typeof local !== "string" ||
+    !local ||
+    typeof remote !== "string" ||
+    !remote ||
+    local === remote ||
+    (channel !== "stable" && channel !== "dev") ||
+    typeof method !== "string" ||
+    !method
+  ) {
+    return null;
+  }
+
+  const versions =
+    previous?.root === root &&
+    previous.channel === channel &&
+    previous.local === local &&
+    Array.isArray(previous.versions)
+      ? previous.versions
+      : [];
+  if (versions.includes(remote)) return null;
+
+  return {
+    target: { mode: "checked", version: remote, channel, mirrorc: method === "mirrorc" },
+    attempt: { root, channel, local, versions: [...versions, remote] },
+  };
 }
 
 // An absent/partial status is not evidence that a profile is idle.

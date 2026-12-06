@@ -405,6 +405,7 @@ const SettingsPage: React.FC = () => {
               report.updateAvailable ?? report.update_available ?? report.local !== report.remote,
             channel: report.channel ?? updateChannel,
             method: report.method ?? state.versionStore?.method,
+            error: null,
             lastChecked: Date.now(),
           },
         }));

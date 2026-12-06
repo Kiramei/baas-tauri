@@ -241,6 +241,7 @@ const checkBackendUpdater = async () => {
             report.updateAvailable ?? report.update_available ?? report.local !== report.remote,
           channel: report.channel ?? state.versionStore.channel,
           method: report.method ?? state.versionStore.method,
+          error: null,
           checking: false,
           lastChecked: Date.now(),
         },

@@ -434,6 +434,7 @@ fn run_workflow(
     let options = WorkflowOptions {
         config_path: Some(root.join("setup.toml")),
         install_path: Some(root.to_owned()),
+        backend_update: Default::default(),
         launch: false,
         pipe_name: None,
         shm_name: None,

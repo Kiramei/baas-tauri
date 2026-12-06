@@ -316,6 +316,39 @@ impl<H: MirrorHttp> MirrorCClient<H> {
         request: &MirrorUpdateRequest<'_>,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<MirrorUpdateResult> {
+        self.update_to_version(request, None, output)
+    }
+
+    pub(crate) fn update_to_version(
+        &self,
+        request: &MirrorUpdateRequest<'_>,
+        expected_version: Option<&str>,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<MirrorUpdateResult> {
+        if let Some(expected) = expected_version {
+            // Confirm the checked version anonymously before requesting a CDK download URL.
+            let preview = self
+                .latest(request.kind, request.channel, "", "")
+                .map_err(|error| {
+                    UpdaterError::VersionUnavailable(format!(
+                        "MirrorC could not confirm checked backend version {expected}: {error}"
+                    ))
+                })?;
+            let available_version = preview
+                .latest_version_name
+                .as_deref()
+                .filter(|_| preview.is_success());
+            if available_version != Some(expected) {
+                let available = available_version.unwrap_or("no public version");
+                return Err(UpdaterError::VersionUnavailable(format!(
+                    "MirrorC reported {available}, awaiting checked backend version {expected}"
+                )));
+            }
+            if expected == request.current_version {
+                return Ok(mirror_repository_current(request, output));
+            }
+        }
+
         let latest = self.latest(
             request.kind,
             request.channel,
@@ -344,16 +377,15 @@ impl<H: MirrorHttp> MirrorCClient<H> {
             .clone()
             .ok_or_else(|| UpdaterError::MirrorC("MirrorC response missing version".to_string()))?;
 
+        if let Some(expected) = expected_version
+            && version != expected
+        {
+            return Err(UpdaterError::VersionUnavailable(format!(
+                "MirrorC changed to {version} after the check for {expected}"
+            )));
+        }
         if version == request.current_version && !version.is_empty() {
-            output.line(
-                OutputStyle::Info,
-                "MirrorC repository is already up to date",
-            );
-            return Ok(MirrorUpdateResult {
-                kind: request.kind,
-                status: UpdateStatus::Skipped,
-                version,
-            });
+            return Ok(mirror_repository_current(request, output));
         }
 
         let download_url = latest
@@ -425,6 +457,21 @@ pub struct MirrorUpdateRequest<'a> {
     pub cdk: &'a str,
     /// Target directory to install/update.
     pub target_dir: &'a Path,
+}
+
+fn mirror_repository_current(
+    request: &MirrorUpdateRequest<'_>,
+    output: &(impl OutputSink + ?Sized),
+) -> MirrorUpdateResult {
+    output.line(
+        OutputStyle::Info,
+        "MirrorC repository is already up to date",
+    );
+    MirrorUpdateResult {
+        kind: request.kind,
+        status: UpdateStatus::Skipped,
+        version: request.current_version.to_string(),
+    }
 }
 
 /// Only the upstream stable repository is published as a BAAS backend on MirrorChyan.
@@ -865,7 +912,71 @@ fn format_bytes(bytes: u64) -> String {
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use std::{io::Write, net::TcpListener, process::Command, thread, time::Instant};
+
+    struct VersionPreviews<'a> {
+        public_version: &'a str,
+        authenticated_version: &'a str,
+        lookups: RefCell<Vec<bool>>,
+    }
+
+    impl MirrorHttp for VersionPreviews<'_> {
+        fn get_json(&self, url: &str, _: Duration) -> UpdaterResult<serde_json::Value> {
+            let url = url::Url::parse(url).unwrap();
+            let authenticated = url.query_pairs().any(|(key, _)| key == "cdk");
+            self.lookups.borrow_mut().push(authenticated);
+            let version = if authenticated {
+                self.authenticated_version
+            } else {
+                self.public_version
+            };
+            Ok(serde_json::json!({
+                "code": 0,
+                "msg": "ok",
+                "data": {"version_name": version, "url": "https://test.invalid/package"}
+            }))
+        }
+
+        fn download(
+            &self,
+            _: &str,
+            _: Duration,
+            _: &(impl OutputSink + ?Sized),
+        ) -> UpdaterResult<Vec<u8>> {
+            panic!("A skipped or mismatched version cannot download a package");
+        }
+    }
+
+    #[test]
+    fn checked_update_requires_matching_public_and_authenticated_versions() {
+        let target = tempfile::tempdir().unwrap();
+        let request = MirrorUpdateRequest {
+            kind: RepositoryKind::Main,
+            channel: UpdateChannel::Stable,
+            current_version: "installed",
+            cdk: "fixture-only",
+            target_dir: target.path(),
+        };
+        for (expected, public_version, authenticated_version, lookups) in [
+            ("checked", "installed", "installed", &[false][..]),
+            ("installed", "installed", "installed", &[false][..]),
+            ("checked", "checked", "another", &[false, true][..]),
+        ] {
+            let client = MirrorCClient::new(VersionPreviews {
+                public_version,
+                authenticated_version,
+                lookups: RefCell::default(),
+            });
+            let result = client.update_to_version(&request, Some(expected), &crate::NoopOutput);
+            if expected == request.current_version {
+                assert_eq!(result.unwrap().status, UpdateStatus::Skipped);
+            } else {
+                assert!(matches!(result, Err(UpdaterError::VersionUnavailable(_))));
+            }
+            assert_eq!(*client.http.lookups.borrow(), lookups);
+        }
+    }
 
     #[test]
     fn mirror_http_bypasses_proxy_and_omits_credentials_from_errors() {
