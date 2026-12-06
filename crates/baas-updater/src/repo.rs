@@ -198,7 +198,11 @@ fn normalized_repository_url(url: &str) -> String {
 
 /// Read raw parent IDs instead of revwalk: --depth=1 marks old tips shallow
 /// even when the installed repository already contains their parent objects.
-fn commit_contains(repo: &Repository, descendant: git2::Oid, ancestor: git2::Oid) -> Option<bool> {
+pub(crate) fn commit_contains(
+    repo: &Repository,
+    descendant: git2::Oid,
+    ancestor: git2::Oid,
+) -> Option<bool> {
     let odb = repo.odb().ok()?;
     let mut pending = vec![descendant];
     let mut visited = HashSet::new();
@@ -2358,6 +2362,26 @@ mod tests {
                 "master"
             );
         }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn version_check_skips_a_known_older_tip_in_a_shallow_checkout() {
+        if !RealGitExecutor.has_cli() {
+            return;
+        }
+        let fixture = LocalDelivery::new();
+        let old = fixture.commit("old").to_string();
+        let installed = fixture.commit("installed").to_string();
+        fixture.clone_target();
+        let newer = fixture.commit("newer").to_string();
+        let source =
+            crate::backend_source::BackendSource::parse(UpdateChannel::Stable, "gitee").unwrap();
+        let available =
+            |remote: &str| source.update_available(&fixture.target, Some(&installed), remote);
+        assert!(!available(&old));
+        assert!(!available(&installed));
+        assert!(available(&newer));
     }
 
     #[test]

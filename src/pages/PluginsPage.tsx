@@ -52,6 +52,15 @@ import {
 
 type PluginRequester = typeof pluginRequest;
 const isJobActive = (job: PluginJob | null) => job?.state === "queued" || job?.state === "running";
+const autoPushStageFields = new Map([
+  ["normal", "normal_stages"],
+  ["hard", "hard_stages"],
+]);
+
+function autoPushStageField(action: PluginAction): string | undefined {
+  const field = autoPushStageFields.get(action.id);
+  return field && action.input_schema.properties?.[field] ? field : undefined;
+}
 
 function ErrorNotice({ error }: { error: unknown }) {
   const { t } = useTranslation();
@@ -134,6 +143,7 @@ function ActionPanel({
   blocked,
   onPending,
   mailboxSnapshot,
+  initialInput,
 }: {
   action: PluginAction;
   plugin: PluginDescriptor;
@@ -143,13 +153,16 @@ function ActionPanel({
   blocked: boolean;
   onPending: (pending: boolean) => void;
   mailboxSnapshot: HoardMailSnapshot | null;
+  initialInput?: JsonValue;
 }) {
   const { t, i18n } = useTranslation();
   const isHoardPlan = isBuiltinTool(plugin, "baas.hoard-ap") && action.id === "plan";
   const inputSchema = isHoardPlan ? hoardPlanInputSchema(action.input_schema) : action.input_schema;
   const hasInput =
     inputSchema.type !== "object" || Object.keys(inputSchema.properties ?? {}).length > 0;
-  const [values, setValues] = useState(() => pluginDefaults(inputSchema));
+  const [editedValues, setValues] = useState<JsonValue>();
+  const values =
+    editedValues === undefined ? initialInput ?? pluginDefaults(inputSchema) : editedValues;
   const [useSnapshot, setUseSnapshot] = useState(false);
   const [invalidPaths, setInvalidPaths] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState(false);
@@ -447,12 +460,30 @@ function PluginDetail({
   );
   const invalid = Object.values(invalidPaths).some(Boolean);
   const busy = pending || actionPending || isJobActive(job);
-  const hasSettings = Object.keys(plugin.settings_schema.properties ?? {}).length > 0;
-  const settingsIssues = validatePluginValue(plugin.settings_schema, draft);
+  const settingsSchema = plugin.settings_schema;
+  const isAutoPush = isBuiltinTool(plugin, "baas.auto-push");
+  // The full settings payload still carries saved stages for older clients.
+  const executionFields = new Set(isAutoPush ? plugin.actions.map(autoPushStageField) : []);
+  const visibleSettingsSchema = isAutoPush
+    ? {
+        ...settingsSchema,
+        properties: Object.fromEntries(
+          Object.entries(settingsSchema.properties ?? {}).filter(
+            ([field]) => !executionFields.has(field)
+          )
+        ),
+      }
+    : settingsSchema;
+  const hasSettings = Object.keys(settingsSchema.properties ?? {}).length > 0;
+  const settingsIssues = validatePluginValue(settingsSchema, draft);
   const settingsDirty =
     hasSettings && settings !== null && !pluginJsonEqual(draft, settings.values);
   const selectedAction =
     plugin.actions.find((action) => action.id === selectedActionId) ?? plugin.actions[0];
+  const stageField = isAutoPush && selectedAction ? autoPushStageField(selectedAction) : undefined;
+  const savedStage = stageField ? settings?.values[stageField] : undefined;
+  const initialActionInput =
+    stageField && savedStage !== undefined ? { [stageField]: savedStage } : undefined;
   const mutate = async (command: string, payload: Record<string, unknown>, global = false) => {
     setPending(true);
     setError(null);
@@ -587,7 +618,7 @@ function PluginDetail({
                 <BuiltinToolForm
                   key={`${settings.revision}:${formGeneration}`}
                   plugin={plugin}
-                  schema={plugin.settings_schema}
+                  schema={visibleSettingsSchema}
                   value={draft}
                   onChange={(value) => {
                     setDraft(value);
@@ -657,6 +688,7 @@ function PluginDetail({
                 onJob={onJob}
                 onPending={setActionPending}
                 mailboxSnapshot={mailboxSnapshot}
+                initialInput={initialActionInput}
                 blocked={busy || loading || settingsDirty || (hasSettings && !settings)}
               />
             )}

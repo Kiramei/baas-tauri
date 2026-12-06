@@ -1,6 +1,6 @@
 [package]
 name = "baasx-runtime"
-version = "0.0.13-0.post.1"
+version = "0.0.13"
 edition = "2024"
 description = "Headless managed backend installer and launch specifications for BAASX"
 

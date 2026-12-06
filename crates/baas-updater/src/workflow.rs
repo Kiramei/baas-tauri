@@ -942,10 +942,10 @@ fn terminal_config_task(
             .map_err(|error| error.message())?;
         if legacy_migration.is_some()
             && configured_source == BackendSource::MirrorChyan
-            && update_config.general.backend_update_source.is_none()
+            && update_config.desktop.backend_update_source.is_none()
         {
             // Reserve the Git staging path too, since a rejected CDK can switch sources.
-            update_config.general.backend_update_source = Some("auto".into());
+            update_config.desktop.backend_update_source = Some("auto".into());
             let git_job = repository_job(&update_config, RepositoryKind::Main);
             register_cleanup_paths(&args.cleanup_state, &git_job, &cpp_job)
                 .map_err(|error| error.message())?;
@@ -1207,7 +1207,8 @@ fn terminal_repo_thread_task(
         }
         _ => (configured_source, None),
     };
-    let allow_legacy_cdk_fallback = legacy_migration && config.general.backend_update_source.is_none();
+    let allow_legacy_cdk_fallback =
+        legacy_migration && config.desktop.backend_update_source.is_none();
     let mut rejected_legacy_cdk = false;
     let mut skipped = config.general.no_update || backend_update == BackendUpdateMode::Resume;
     let outcome = if skipped {
@@ -1260,7 +1261,7 @@ fn terminal_repo_thread_task(
                 );
                 rejected_legacy_cdk = true;
                 config.general.mirrorc_cdk.clear();
-                config.general.backend_update_source = Some("auto".into());
+                config.desktop.backend_update_source = Some("auto".into());
                 job = repository_job(&config, args.kind);
                 terminal_sync_repository(
                     &args,

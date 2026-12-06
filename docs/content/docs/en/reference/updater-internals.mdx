@@ -26,7 +26,7 @@ Desktop attempts recorded-backend cleanup at app startup, before updating, durin
 
 | Item | Actual role |
 | --- | --- |
-| Desktop update source | `backend_update_source` controls both the main repository's version check and sync. Older installations retain their saved source preference. |
+| Desktop update source | `desktop.backend_update_source` controls both the main repository's version check and sync. The backend retains this setting when it rewrites the shared configuration. |
 | Desktop Git | Automatic checks use `SourceSelector` and the installation ranking. A specific source is queried directly. Manual and idle updates pass the checked source and SHA to the installer. |
 | Channel and ref | `stable` / `dev` select main-repository source groups, both currently on `master`; Cpp/OCR branches depend on platform/architecture |
 | MirrorChyan | On desktop, the updater checks this source's public version. A changed Stable version can be downloaded using the locally saved CDK. Development and OCR use their own Git sources. |

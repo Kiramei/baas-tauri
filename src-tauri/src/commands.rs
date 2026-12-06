@@ -752,7 +752,7 @@ pub fn updater_update_config(
                 config.general.transport = transport;
             }
             if let Some(source) = source {
-                config.general.backend_update_source = Some(source.name().into());
+                config.desktop.backend_update_source = Some(source.name().into());
             }
         })
         .map_err(|error| error.message())?;
@@ -1136,7 +1136,11 @@ pub async fn updater_check_version(
                 .map_err(|error| error.message())?
         };
         Ok(UpdaterVersionCheckReport {
-            update_available: local.as_deref() != Some(remote.as_str()),
+            update_available: source.update_available(
+                &config.baas_root(),
+                local.as_deref(),
+                &remote,
+            ),
             local,
             remote: Some(remote),
             channel: channel.as_str().to_string(),
@@ -1758,9 +1762,17 @@ fn mirrorc_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|error| error.to_string())
 }
 
-fn public_updater_config(config: &UpdaterConfig, directory: &Path) -> Result<serde_json::Value, String> {
+fn public_updater_config(
+    config: &UpdaterConfig,
+    directory: &Path,
+) -> Result<serde_json::Value, String> {
     let mut snapshot = serde_json::to_value(config).map_err(|error| error.to_string())?;
-    let general = snapshot["general"].as_object_mut().ok_or("Missing updater configuration")?;
+    if let Some(snapshot) = snapshot.as_object_mut() {
+        snapshot.remove("desktop");
+    }
+    let general = snapshot["general"]
+        .as_object_mut()
+        .ok_or("Missing updater configuration")?;
     general.remove("mirrorc_cdk");
     let has_cdk = !mirrorc_credentials::load(directory)?.is_empty();
     general.insert(
