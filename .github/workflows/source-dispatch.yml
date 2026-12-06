@@ -119,6 +119,9 @@ jobs:
           poll-interval-seconds: "60"
           minimum-assets: "1"
           make-latest: legacy
+          sync-tag: "true"
+          upload-assets: "true"
+          overwrite-assets: "true"
 
   replay-qq-notification:
     if: github.repository == 'Kiramei/baas-tauri' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'qq-notification'
@@ -144,6 +147,3 @@ jobs:
           cnb-token: ${{ secrets.CNB_SYNC_TOKEN }}
           github-token: ${{ github.token }}
           tag-name: ${{ inputs.tag-name }}
-          sync-tag: "true"
-          upload-assets: "true"
-          overwrite-assets: "true"
