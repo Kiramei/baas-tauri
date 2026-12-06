@@ -19,6 +19,11 @@ try {
     const listeners = new Map();
     let callbackId = 0;
     const profileState = () => JSON.parse(sessionStorage.fixtureStore ?? "{}");
+    const settings = () =>
+      JSON.parse(
+        sessionStorage.fixtureSourceSettings ??
+          '{"channel":"stable","backend_update_source":"auto","mirrorc_cdk_configured":true}'
+      );
     const hidden = () => sessionStorage.fixtureHidden === "true";
     Object.defineProperty(document, "hasFocus", { value: () => !hidden() });
     Object.defineProperty(document, "visibilityState", {
@@ -78,7 +83,7 @@ try {
               uiSettings: {
                 lang: "en",
                 autoEnterAfterInstall: false,
-                idleAutoUpdate: true,
+                idleAutoUpdate: !new URL(window.location.href).searchParams.has("sourceSettings"),
                 lowPerformanceMode: new URL(window.location.href).searchParams.has(
                   "lowPerformance"
                 ),
@@ -107,12 +112,36 @@ try {
           case "updater_get_startup_state":
             return {
               configPath: "/fixture/setup.toml",
-              config: { general: { transport: "shm" } },
+              config: { general: { ...settings(), transport: "shm" } },
               defaultInstallPath: "/fixture",
               installPath: "/fixture",
               baasRootExistsNonEmpty: true,
               portable: false,
             };
+          case "updater_update_config": {
+            const general = settings();
+            if (args.request.backendUpdateSource) {
+              general.backend_update_source = args.request.backendUpdateSource;
+              window.record("source:" + general.backend_update_source);
+            }
+            if (args.request.channel) general.channel = args.request.channel;
+            if (args.request.mirrorcCdk !== undefined) {
+              general.mirrorc_cdk_configured = Boolean(args.request.mirrorcCdk);
+            }
+            sessionStorage.fixtureSourceSettings = JSON.stringify(general);
+            return { general };
+          }
+          case "updater_check_version": {
+            const { backend_update_source: method, channel } = settings();
+            window.record("check:" + method);
+            return {
+              local: "a".repeat(40),
+              remote: "a".repeat(40),
+              updateAvailable: false,
+              method: method === "auto" ? "gitee" : method,
+              channel,
+            };
+          }
           case "updater_terminal_snapshot":
             return {};
           case "updater_start_workflow": {
@@ -264,7 +293,12 @@ try {
     const workflows = await page.evaluate(() => JSON.parse(sessionStorage.fixtureWorkflows));
     assert.deepEqual(workflows, [
       null,
-      { mode: "checked", channel: "stable", version: "new", mirrorc: laggingMirror },
+      {
+        mode: "checked",
+        channel: "stable",
+        version: "new",
+        source: laggingMirror ? "mirrorc" : "github",
+      },
       ...(laggingMirror ? [{ mode: "resume" }] : []),
     ]);
     const stops = await page.evaluate(
@@ -283,6 +317,38 @@ try {
     );
     await page.evaluate(() => sessionStorage.clear());
   }
+
+  await page.goto(origin + "/?sourceSettings");
+  await finishWorkflow();
+  await homeButton.click();
+  await page.locator(".app-layout").waitFor();
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await page.getByRole("button", { name: "Updates", exact: true }).first().click();
+  const source = page.getByRole("combobox", { name: "Update Source", exact: true });
+  assert.equal((await source.innerText()).trim(), "Automatic");
+  assert.equal(await page.getByRole("combobox", { name: "Source connectivity" }).count(), 0);
+  for (const [label, name] of [
+    ["Gitee", "gitee"],
+    ["MirrorC", "mirrorc"],
+  ]) {
+    await source.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await page.waitForFunction(
+      (selected) => JSON.parse(sessionStorage.fixtureCalls).includes("check:" + selected),
+      name
+    );
+    assert.equal((await source.innerText()).trim(), label);
+  }
+  const settingsCalls = await page.evaluate(() => ({
+    calls: JSON.parse(sessionStorage.fixtureCalls),
+    config: JSON.parse(sessionStorage.fixtureSourceSettings),
+  }));
+  assert.equal(settingsCalls.config.mirrorc_cdk_configured, true);
+  assert.equal(settingsCalls.calls.filter((call) => call === "workflow").length, 1);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS source preferences: one selector, native source persistence, no same-version update"
+  );
 } catch (error) {
   console.error("Fixture calls:", await page.evaluate(() => sessionStorage.fixtureCalls));
   console.error(

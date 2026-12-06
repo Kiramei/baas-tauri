@@ -221,7 +221,7 @@
     "method": "업데이트 소스",
     "mirrorCdk": "MirrorC CDK (선택 사항)",
     "settingsTitle": "업데이트 설정",
-    "shaConnectivityTest": "SHA 검색 방법",
+    "shaConnectivityTest": "업데이트 소스 연결 테스트",
     "skip": "이번 업데이트 건너뛰기",
     "tauriAction": "클라이언트",
     "tauriAvailable": "클라이언트 업데이트 있음",
@@ -1504,6 +1504,7 @@
     "stable": "안정 버전"
   },
   "updateMethod": {
+    "auto": "자동",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

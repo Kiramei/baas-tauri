@@ -70,7 +70,7 @@ describe("idle backend update", () => {
       mode: "checked",
       channel: "stable",
       version: "checked",
-      mirrorc: false,
+      source: "github",
     });
 
     const saved = JSON.parse(JSON.stringify(first.attempt));
@@ -82,7 +82,7 @@ describe("idle backend update", () => {
       "/BAAS",
       saved
     )!;
-    expect(later.target.mirrorc).toBe(true);
+    expect(later.target.source).toBe("mirrorc");
     expect(idleBackendUpdateCandidate(report, "/BAAS", later.attempt)).toBeNull();
     expect(
       idleBackendUpdateCandidate({ ...report, local: "reinstalled" }, "/BAAS", saved)

@@ -145,9 +145,13 @@ pub struct GeneralConfig {
     /// Current Cpp repository SHA recorded after Git or MirrorC updates.
     #[serde(alias = "current_baas_cpp_sha")]
     pub current_baas_cpp_sha: String,
-    /// Preferred remote SHA method learned from previous runs.
+    /// Legacy backend source shared with the backend's setup.toml projection.
     #[serde(alias = "get_remote_sha_method")]
     pub get_remote_sha_method: String,
+    /// Desktop source for both version checks and repository synchronization.
+    #[cfg(not(target_os = "android"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backend_update_source: Option<String>,
     /// Whether to launch after synchronization.
     pub launch: bool,
     /// Whether an existing process may be force-launched/replaced.
@@ -176,6 +180,8 @@ impl Default for GeneralConfig {
             current_baas_sha: String::new(),
             current_baas_cpp_sha: String::new(),
             get_remote_sha_method: String::new(),
+            #[cfg(not(target_os = "android"))]
+            backend_update_source: None,
             launch: false,
             force_launch: false,
             debug: false,

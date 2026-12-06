@@ -9,7 +9,17 @@ export type IdleBackendUpdateTarget = {
   mode: "checked";
   channel: "stable" | "dev";
   version: string;
-  mirrorc: boolean;
+  source: string;
+};
+
+type BackendVersionReport = {
+  local?: unknown;
+  remote?: unknown;
+  updateAvailable?: boolean;
+  channel?: unknown;
+  method?: unknown;
+  checking?: boolean;
+  error?: unknown;
 };
 
 type IdleBackendUpdateAttempts = {
@@ -45,40 +55,52 @@ export function isUpdateResumeStateForRoot(
   )
     return false;
   const states = Object.values(saved.running);
-  return states.length > 0 && states.every((running) => typeof running === "boolean");
+  return (
+    (states.length > 0 || isCheckedBackendUpdateTarget(saved.update)) &&
+    states.every((running) => typeof running === "boolean")
+  );
 }
 
-/** A target can trigger one automatic attempt while the same installation stays at its old SHA. */
-export function idleBackendUpdateCandidate(
-  report: {
-    local?: unknown;
-    remote?: unknown;
-    updateAvailable?: boolean;
-    channel?: unknown;
-    method?: unknown;
-    checking?: boolean;
-    error?: unknown;
-  },
-  root: string,
-  previous: IdleBackendUpdateAttempts | null | undefined
-): { target: IdleBackendUpdateTarget; attempt: IdleBackendUpdateAttempts } | null {
-  const { local, remote, channel, method } = report;
+export function isCheckedBackendUpdateTarget(value: unknown): value is IdleBackendUpdateTarget {
+  if (!value || typeof value !== "object") return false;
+  const target = value as Partial<IdleBackendUpdateTarget>;
+  return (
+    target.mode === "checked" &&
+    (target.channel === "stable" || target.channel === "dev") &&
+    typeof target.version === "string" &&
+    Boolean(target.version) &&
+    typeof target.source === "string" &&
+    Boolean(target.source)
+  );
+}
+
+export function checkedBackendUpdate(report: BackendVersionReport) {
+  const { local, remote: version, channel, method: source } = report;
+  const target = { mode: "checked", version, channel, source };
   if (
-    !root ||
     report.checking ||
     report.error ||
     report.updateAvailable === false ||
     typeof local !== "string" ||
     !local ||
-    typeof remote !== "string" ||
-    !remote ||
-    local === remote ||
-    (channel !== "stable" && channel !== "dev") ||
-    typeof method !== "string" ||
-    !method
+    local === version ||
+    !isCheckedBackendUpdateTarget(target)
   ) {
     return null;
   }
+  return { target, local };
+}
+
+/** A target can trigger one automatic attempt while the same installation stays at its old SHA. */
+export function idleBackendUpdateCandidate(
+  report: BackendVersionReport,
+  root: string,
+  previous: IdleBackendUpdateAttempts | null | undefined
+): { target: IdleBackendUpdateTarget; attempt: IdleBackendUpdateAttempts } | null {
+  const checked = checkedBackendUpdate(report);
+  if (!root || !checked) return null;
+  const { target, local } = checked;
+  const { channel, version } = target;
 
   const versions =
     previous?.root === root &&
@@ -87,11 +109,11 @@ export function idleBackendUpdateCandidate(
     Array.isArray(previous.versions)
       ? previous.versions
       : [];
-  if (versions.includes(remote)) return null;
+  if (versions.includes(version)) return null;
 
   return {
-    target: { mode: "checked", version: remote, channel, mirrorc: method === "mirrorc" },
-    attempt: { root, channel, local, versions: [...versions, remote] },
+    target,
+    attempt: { root, channel, local, versions: [...versions, version] },
   };
 }
 

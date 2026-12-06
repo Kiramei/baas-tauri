@@ -221,7 +221,7 @@
     "method": "Update Source",
     "mirrorCdk": "MirrorC CDK (Optional)",
     "settingsTitle": "Update Settings",
-    "shaConnectivityTest": "SHA Retrieval Method",
+    "shaConnectivityTest": "Source connectivity",
     "skip": "Skip updates",
     "tauriAction": "Client",
     "tauriAvailable": "Client update available",
@@ -1504,6 +1504,7 @@
     "stable": "Stable"
   },
   "updateMethod": {
+    "auto": "Automatic",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

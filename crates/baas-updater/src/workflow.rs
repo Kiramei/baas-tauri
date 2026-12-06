@@ -3,6 +3,7 @@
 use crate::{
     BackendUpdateMode, GitBackend, OutputSink, OutputStyle, RepositoryKind, UpdateStatus,
     UpdaterError, UpdaterResult, WorkflowOptions,
+    backend_source::{BackendSource, installed_version},
     config::{ConfigManager, UpdaterConfig},
     environ::{
         CommandSpec, EnvironmentManager, EnvironmentSourceKind, HttpSourceProbe, RealProcessRunner,
@@ -15,7 +16,7 @@ use crate::{
         with_environment_source_failover,
     },
     legacy_ui, mirrorc_credentials,
-    mirrorc::{MirrorCClient, MirrorUpdateRequest, ReqwestMirrorHttp, supports_mirror_package},
+    mirrorc::{MirrorCClient, MirrorUpdateRequest, ReqwestMirrorHttp},
     repo::{
         GitExecutor, GitHttpSourceProbe, GitSourceProbe, GitUpdateGuard, RealGitExecutor,
         RepoManager, RepoSyncOptions,
@@ -106,6 +107,7 @@ pub trait WorkflowServices: Send + Sync {
         config: &UpdaterConfig,
         target_dir: &Path,
         ranking_path: &Path,
+        source: BackendSource,
         expected_version: Option<&str>,
         output: &(dyn OutputSink + Send + Sync),
     ) -> UpdaterResult<RepositoryOutcome>;
@@ -155,21 +157,22 @@ impl WorkflowServices for RealWorkflowServices {
         config: &UpdaterConfig,
         target_dir: &Path,
         ranking_path: &Path,
+        source: BackendSource,
         expected_version: Option<&str>,
         output: &(dyn OutputSink + Send + Sync),
     ) -> UpdaterResult<RepositoryOutcome> {
-        if use_mirrorc(config, kind) {
+        if source == BackendSource::MirrorChyan {
             let current_version = if target_dir.join("main.service.py").is_file() {
-                config.general.current_baas_sha.as_str()
+                installed_version(target_dir, &config.general.current_baas_sha).unwrap_or_default()
             } else {
-                ""
+                String::new()
             };
             let mirror = MirrorCClient::new(ReqwestMirrorHttp);
-            let result = mirror.update_to_version(
+            let result = mirror.sync_repository(
                 &MirrorUpdateRequest {
                     kind,
                     channel: config.general.channel,
-                    current_version,
+                    current_version: &current_version,
                     cdk: &config.general.mirrorc_cdk,
                     target_dir,
                 },
@@ -196,7 +199,9 @@ impl WorkflowServices for RealWorkflowServices {
             git_backend: config.general.git_backend,
             expected_sha: expected_git_sha(expected_version)?,
         };
-        let result = if config.general.git_backend == GitBackend::Git2
+        let result = if let Some(url) = source.git_url() {
+            repo.sync_from(&options, url, output)?
+        } else if config.general.git_backend == GitBackend::Git2
             || (config.general.git_backend == GitBackend::Auto && !executor.has_cli())
         {
             repo.sync(&options, &GitHttpSourceProbe, output)?
@@ -273,16 +278,22 @@ fn expected_git_sha(version: Option<&str>) -> UpdaterResult<Option<git2::Oid>> {
         .transpose()
 }
 
-fn use_mirrorc(config: &UpdaterConfig, kind: RepositoryKind) -> bool {
-    !config.general.mirrorc_cdk.trim().is_empty()
-        && supports_mirror_package(kind, config.general.channel)
+fn configured_repository_source(config: &UpdaterConfig, kind: RepositoryKind) -> BackendSource {
+    if kind == RepositoryKind::Cpp {
+        return BackendSource::Auto;
+    }
+    BackendSource::configured(
+        config,
+        config.general.channel,
+        !config.general.mirrorc_cdk.trim().is_empty(),
+    )
 }
 
 /// Handles the repository job workflow.
 fn repository_job(config: &UpdaterConfig, kind: RepositoryKind) -> RepositoryJob {
     let root = config.baas_root();
     let tmp = config.tmp_dir();
-    let using_mirrorc = use_mirrorc(config, kind);
+    let using_mirrorc = configured_repository_source(config, kind) == BackendSource::MirrorChyan;
     match kind {
         RepositoryKind::Main => {
             if using_mirrorc {
@@ -917,6 +928,7 @@ fn terminal_config_task(
             update_config.general.mirrorc_cdk.clone_from(cdk);
             manager.config.general.mirrorc_cdk.clear();
         }
+        let configured_source = configured_repository_source(&update_config, RepositoryKind::Main);
         spinner.set_detail("saving migrated configuration");
         manager.save().map_err(|error| error.message())?;
         fs::create_dir_all(manager.config.baas_root()).map_err(|error| error.to_string())?;
@@ -928,9 +940,12 @@ fn terminal_config_task(
         let cpp_job = repository_job(&update_config, RepositoryKind::Cpp);
         register_cleanup_paths(&args.cleanup_state, &main_job, &cpp_job)
             .map_err(|error| error.message())?;
-        if legacy_migration.is_some() && use_mirrorc(&update_config, RepositoryKind::Main) {
+        if legacy_migration.is_some()
+            && configured_source == BackendSource::MirrorChyan
+            && update_config.general.backend_update_source.is_none()
+        {
             // Reserve the Git staging path too, since a rejected CDK can switch sources.
-            update_config.general.mirrorc_cdk.clear();
+            update_config.general.backend_update_source = Some("auto".into());
             let git_job = repository_job(&update_config, RepositoryKind::Main);
             register_cleanup_paths(&args.cleanup_state, &git_job, &cpp_job)
                 .map_err(|error| error.message())?;
@@ -943,9 +958,11 @@ fn terminal_config_task(
         state.legacy_migration = legacy_migration.is_some();
         state.backend_update = match args.options.backend_update {
             BackendUpdateMode::Checked {
-                channel, mirrorc, ..
+                channel,
+                ref source,
+                ..
             } if channel != update_config.general.channel
-                || (!mirrorc && use_mirrorc(&update_config, RepositoryKind::Main)) =>
+                || configured_source.checked(channel, source).is_none() =>
             {
                 output.line(
                     OutputStyle::Warning,
@@ -1176,12 +1193,21 @@ fn terminal_repo_thread_task(
             ),
         );
     }
-    let expected_version = match &backend_update {
-        BackendUpdateMode::Checked { version, .. } if args.kind == RepositoryKind::Main => {
-            Some(version.as_str())
+    let configured_source = configured_repository_source(&config, args.kind);
+    let (source, expected_version) = match &backend_update {
+        BackendUpdateMode::Checked {
+            channel,
+            version,
+            source,
+        } if args.kind == RepositoryKind::Main => {
+            let selected_source = configured_source
+                .checked(*channel, source)
+                .ok_or_else(|| "Backend update source changed after the check".to_string())?;
+            (selected_source, Some(version.as_str()))
         }
-        _ => None,
+        _ => (configured_source, None),
     };
+    let allow_legacy_cdk_fallback = legacy_migration && config.general.backend_update_source.is_none();
     let mut rejected_legacy_cdk = false;
     let mut skipped = config.general.no_update || backend_update == BackendUpdateMode::Resume;
     let outcome = if skipped {
@@ -1197,8 +1223,9 @@ fn terminal_repo_thread_task(
         output.line(
             OutputStyle::Info,
             &format!(
-                "{} repository: choosing MirrorC or Git source",
-                args.kind.as_str()
+                "{} repository source: {}",
+                args.kind.as_str(),
+                source.name(),
             ),
         );
         let result = terminal_sync_repository(
@@ -1206,6 +1233,7 @@ fn terminal_repo_thread_task(
             &config,
             &job,
             &ranking_path,
+            source,
             expected_version,
             &output,
             &cancelled,
@@ -1214,7 +1242,10 @@ fn terminal_repo_thread_task(
             Err(
                 error @ (UpdaterError::VersionUnavailable(_)
                 | UpdaterError::MirrorCCredential { .. }),
-            ) if expected_version.is_some() && job.final_dir.join("main.service.py").is_file() => {
+            ) if (expected_version.is_some()
+                || (source == BackendSource::MirrorChyan && !allow_legacy_cdk_fallback))
+                && job.final_dir.join("main.service.py").is_file() =>
+            {
                 output.line(
                     OutputStyle::Warning,
                     &format!("Keeping the installed backend: {}", error.message()),
@@ -1222,19 +1253,21 @@ fn terminal_repo_thread_task(
                 skipped = true;
                 Ok(skipped_repository_outcome(args.kind, &config))
             }
-            Err(UpdaterError::MirrorCCredential { code, .. }) if legacy_migration => {
+            Err(UpdaterError::MirrorCCredential { code, .. }) if allow_legacy_cdk_fallback => {
                 output.line(
                     OutputStyle::Warning,
                     &format!("MirrorC rejected the legacy CDK (code {code}). Continuing with Git."),
                 );
                 rejected_legacy_cdk = true;
                 config.general.mirrorc_cdk.clear();
+                config.general.backend_update_source = Some("auto".into());
                 job = repository_job(&config, args.kind);
                 terminal_sync_repository(
                     &args,
                     &config,
                     &job,
                     &ranking_path,
+                    BackendSource::Auto,
                     None,
                     &output,
                     &cancelled,
@@ -1284,6 +1317,7 @@ fn terminal_sync_repository(
     config: &UpdaterConfig,
     job: &RepositoryJob,
     ranking_path: &Path,
+    source: BackendSource,
     expected_version: Option<&str>,
     output: &ThreadOutput,
     cancelled: &AtomicBool,
@@ -1294,7 +1328,7 @@ fn terminal_sync_repository(
         cancelled,
     };
     executor.check_cancelled()?;
-    let mirrorc = use_mirrorc(config, args.kind);
+    let mirrorc = source == BackendSource::MirrorChyan;
     if expected_version.is_some()
         && !mirrorc
         && !job.needs_move
@@ -1310,22 +1344,24 @@ fn terminal_sync_repository(
             config,
             &job.target_dir,
             ranking_path,
+            source,
             expected_version,
             output,
         );
     }
-    let result = RepoManager::new(executor).sync(
-        &RepoSyncOptions {
-            kind: args.kind,
-            channel: config.general.channel,
-            target_dir: job.target_dir.clone(),
-            ranking_path: Some(ranking_path.to_owned()),
-            git_backend: config.general.git_backend,
-            expected_sha: expected_git_sha(expected_version)?,
-        },
-        &GitSourceProbe,
-        output,
-    )?;
+    let repository = RepoManager::new(executor);
+    let options = RepoSyncOptions {
+        kind: args.kind,
+        channel: config.general.channel,
+        target_dir: job.target_dir.clone(),
+        ranking_path: Some(ranking_path.to_owned()),
+        git_backend: config.general.git_backend,
+        expected_sha: expected_git_sha(expected_version)?,
+    };
+    let result = match source.git_url() {
+        Some(url) => repository.sync_from(&options, url, output)?,
+        None => repository.sync(&options, &GitSourceProbe, output)?,
+    };
     Ok(RepositoryOutcome {
         kind: args.kind,
         status: result.status,
@@ -2608,7 +2644,10 @@ mod tests {
         assert_eq!(cpp_job.target_dir, install_path.join("tmp/cpp-repo"));
         config.general.channel = crate::UpdateChannel::Dev;
         assert!(repository_job(&config, RepositoryKind::Main).needs_move);
-        assert!(!use_mirrorc(&config, RepositoryKind::Main));
+        assert_ne!(
+            configured_repository_source(&config, RepositoryKind::Main),
+            BackendSource::MirrorChyan
+        );
     }
 
     #[test]
@@ -2622,7 +2661,7 @@ mod tests {
             "mode": "checked",
             "channel": "stable",
             "version": "checked",
-            "mirrorc": false,
+            "source": "github",
         }))
         .unwrap();
         let state = Arc::new(Mutex::new(TerminalWorkflowState::default()));

@@ -221,7 +221,7 @@
     "method": "Источник обновления",
     "mirrorCdk": "CDK MirrorC (необязательно)",
     "settingsTitle": "Настройки обновления",
-    "shaConnectivityTest": "Метод получения SHA",
+    "shaConnectivityTest": "Проверка доступности источников",
     "skip": "Пропустить это обновление",
     "tauriAction": "Клиент",
     "tauriAvailable": "Доступно обновление клиента",
@@ -1504,6 +1504,7 @@
     "stable": "Стабильная"
   },
   "updateMethod": {
+    "auto": "Автоматически",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",

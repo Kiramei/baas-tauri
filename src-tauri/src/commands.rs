@@ -11,14 +11,15 @@ use baas_term::{
 };
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
+    backend_source::{git_sources, installed_version, BackendSource},
     config::{BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
         backend_pid_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
-    repo::{repository_branch, repository_urls, SourceSelector},
-    BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, WorkflowOptions,
+    repo::{git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor, SourceSelector},
+    BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, UpdaterError, WorkflowOptions,
 };
 use chrono::Utc;
 use crate::{mirrorc_credentials, mirrorc_validation::{validate, MirrorCValidateReport}};
@@ -96,6 +97,7 @@ pub struct UpdaterConfigUpdateRequest {
     pub no_update: Option<bool>,
     pub git_backend: Option<String>,
     pub transport: Option<String>,
+    pub backend_update_source: Option<String>,
 }
 
 /// MirrorC CDK validation request.
@@ -722,6 +724,13 @@ pub fn updater_update_config(
         .map(BackendTransport::parse)
         .transpose()
         .map_err(|error| error.message())?;
+    let channel = parsed_channel.unwrap_or(manager.config.general.channel);
+    let source = request
+        .backend_update_source
+        .as_deref()
+        .map(|name| BackendSource::parse(channel, name))
+        .transpose()
+        .map_err(|error| error.message())?;
     manager
         .update(|config| {
             if let Some(path) = request_baas_root_path {
@@ -741,6 +750,9 @@ pub fn updater_update_config(
             }
             if let Some(transport) = parsed_transport {
                 config.general.transport = transport;
+            }
+            if let Some(source) = source {
+                config.general.backend_update_source = Some(source.name().into());
             }
         })
         .map_err(|error| error.message())?;
@@ -1079,7 +1091,7 @@ pub async fn updater_get_commit_history(
 
 /// Performs the updater check version operation.
 #[tauri::command]
-pub fn updater_check_version(
+pub async fn updater_check_version(
     app: AppHandle,
     request: UpdaterVersionCheckRequest,
 ) -> Result<UpdaterVersionCheckReport, String> {
@@ -1094,21 +1106,45 @@ pub fn updater_check_version(
     let manager = ensure_default_config(&app)?;
     let channel =
         parse_requested_channel(request.channel.as_deref(), manager.config.general.channel)?;
-    let local = desktop_local_main_sha(&manager.config);
-    let preferred_method = normalized_sha_method(&manager.config.general.get_remote_sha_method);
-    let (method, remote) = if channel == UpdateChannel::Stable &&
-        (!mirrorc_credentials::load(&mirrorc_dir(&app)?)?.is_empty() || preferred_method == "mirrorc") {
-        ("mirrorc".to_string(), crate::mirrorc_validation::remote_version(channel)?)
-    } else {
-        desktop_first_remote_sha(channel, &preferred_method)?
-    };
-    Ok(UpdaterVersionCheckReport {
-        update_available: local.as_deref() != Some(remote.as_str()),
-        local,
-        remote: Some(remote),
-        channel: channel.as_str().to_string(),
-        method,
+    let has_cdk = !mirrorc_credentials::load(&mirrorc_dir(&app)?)?.is_empty();
+    tauri::async_runtime::spawn_blocking(move || {
+        let config = &manager.config;
+        let source = BackendSource::configured(config, channel, has_cdk);
+        let local = installed_version(&config.baas_root(), &config.general.current_baas_sha);
+        let (source, remote) = if source == BackendSource::MirrorChyan {
+            if !has_cdk {
+                return Err("The selected MirrorChyan source requires a CDK".to_string());
+            }
+            (source, crate::mirrorc_validation::remote_version(channel)?)
+        } else {
+            let branch = repository_branch(RepositoryKind::Main).map_err(|error| error.message())?;
+            let use_cli = match config.general.git_backend {
+                GitBackend::Git2 => false,
+                GitBackend::Auto => RealGitExecutor.has_cli(),
+                GitBackend::GitCli => true,
+            };
+            let ranking = config.source_ranking_dir().join("main.json");
+            source
+                .check_git(channel, &ranking, move |url| {
+                    let timeout = Duration::from_secs(15);
+                    if use_cli {
+                        git_ls_remote_with_timeout(url, &branch, timeout).map_err(UpdaterError::Git)
+                    } else {
+                        git_http_branch_sha(url, &branch, timeout)
+                    }
+                })
+                .map_err(|error| error.message())?
+        };
+        Ok(UpdaterVersionCheckReport {
+            update_available: local.as_deref() != Some(remote.as_str()),
+            local,
+            remote: Some(remote),
+            channel: channel.as_str().to_string(),
+            method: source.name().to_owned(),
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Verifies the updater test sha methods behavior.
@@ -1438,60 +1474,6 @@ fn parse_requested_channel(
     }
 }
 
-/// Returns the normalized sha method result.
-fn normalized_sha_method(value: &str) -> String {
-    match value.trim() {
-        "" | "git2" | "git_cli" | "auto" => "github".to_string(),
-        other => other.to_string(),
-    }
-}
-
-/// Handles the desktop local main sha workflow.
-fn desktop_local_main_sha(config: &UpdaterConfig) -> Option<String> {
-    let configured = config.general.current_baas_sha.trim();
-    if !configured.is_empty() {
-        return Some(configured.to_string());
-    }
-    let root = PathBuf::from(config.paths.baas_root_path.trim());
-    if root.as_os_str().is_empty() {
-        return None;
-    }
-    git_rev_parse_head(&root).ok()
-}
-
-/// Handles the desktop first remote sha workflow.
-fn desktop_first_remote_sha(
-    channel: UpdateChannel,
-    preferred_method: &str,
-) -> Result<(String, String), String> {
-    let branch = repository_branch(RepositoryKind::Main).map_err(|error| error.message())?;
-    let methods = sha_method_sources(channel);
-    let mut ordered = Vec::new();
-    if methods
-        .iter()
-        .any(|(name, url)| name == preferred_method && url.is_some())
-    {
-        ordered.push(preferred_method.to_string());
-    }
-    for (name, url) in &methods {
-        if url.is_some() && !ordered.iter().any(|item| item == name) {
-            ordered.push(name.clone());
-        }
-    }
-
-    let mut last_error = None;
-    for method in ordered {
-        let Some((_, Some(url))) = methods.iter().find(|(name, _)| name == &method) else {
-            continue;
-        };
-        match git_ls_remote_with_timeout(url, &branch, Duration::from_secs(15)) {
-            Ok(sha) => return Ok((method, sha)),
-            Err(error) => last_error = Some(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| "no git source configured".to_string()))
-}
-
 /// Verifies the sha test timeout behavior.
 fn sha_test_timeout(timeout: Option<f64>) -> Duration {
     Duration::from_secs_f64(
@@ -1514,8 +1496,13 @@ async fn run_sha_probe(
     let worker_name = name.clone();
     let worker = tauri::async_runtime::spawn_blocking(move || {
         let result = match url {
-            Some(url) => git_ls_remote_with_timeout(&url, &branch, timeout),
-            None if worker_name == "mirrorc" => crate::mirrorc_validation::remote_version_with_timeout(channel, timeout),
+            Some(url) if RealGitExecutor.has_cli() => {
+                git_ls_remote_with_timeout(&url, &branch, timeout)
+            }
+            Some(url) => git_http_branch_sha(&url, &branch, timeout).map_err(|error| error.message()),
+            None if worker_name == "mirrorc" => {
+                crate::mirrorc_validation::remote_version_with_timeout(channel, timeout)
+            }
             None => Err("Unknown revision source".to_owned()),
         };
         UpdaterShaTestReport {
@@ -1554,52 +1541,13 @@ async fn run_sha_probe(
 
 /// Handles the sha method sources workflow.
 fn sha_method_sources(channel: UpdateChannel) -> Vec<(String, Option<String>)> {
-    let urls = repository_urls(RepositoryKind::Main, channel);
-    vec![
-        ("github".to_string(), urls.first().cloned()),
-        ("mirrorc".to_string(), None),
-        ("cnb".to_string(), find_url(&urls, "cnb.cool")),
-        ("gitee".to_string(), find_url(&urls, "gitee.com")),
-        ("gitcode".to_string(), find_url(&urls, "gitcode.com")),
-        (
-            "github_proxy_v4".to_string(),
-            find_url(&urls, "v4.gh-proxy.org"),
-        ),
-        (
-            "github_proxy_v6".to_string(),
-            find_url(&urls, "v6.gh-proxy.org"),
-        ),
-        (
-            "github_proxy_cdn".to_string(),
-            find_url(&urls, "cdn.gh-proxy.org"),
-        ),
-        ("gh_proxy".to_string(), find_url(&urls, "://gh-proxy.org")),
-        ("sevencdn".to_string(), find_url(&urls, "gh.sevencdn.com")),
-        ("githubfast".to_string(), find_url(&urls, "githubfast.com")),
-    ]
-}
-
-/// Returns the find url result.
-fn find_url(urls: &[String], needle: &str) -> Option<String> {
-    urls.iter().find(|url| url.contains(needle)).cloned()
-}
-
-/// Handles the git rev parse head workflow.
-fn git_rev_parse_head(root: &Path) -> Result<String, String> {
-    let mut command = Command::new("git");
-    hide_command_window(&mut command);
-    configure_git_environment(&mut command);
-    let output = command
-        .arg("rev-parse")
-        .arg("HEAD")
-        .current_dir(root)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    let mut sources = git_sources(channel)
+        .map(|source| (source.name().to_owned(), source.git_url().map(str::to_owned)))
+        .collect::<Vec<_>>();
+    if channel == UpdateChannel::Stable {
+        sources.insert(1, ("mirrorc".into(), None));
     }
+    sources
 }
 
 /// Handles the git ls remote with timeout workflow.
@@ -1814,9 +1762,16 @@ fn public_updater_config(config: &UpdaterConfig, directory: &Path) -> Result<ser
     let mut snapshot = serde_json::to_value(config).map_err(|error| error.to_string())?;
     let general = snapshot["general"].as_object_mut().ok_or("Missing updater configuration")?;
     general.remove("mirrorc_cdk");
-    general.insert("mirrorc_cdk_configured".into(), serde_json::Value::Bool(
-        !mirrorc_credentials::load(directory)?.is_empty()
-    ));
+    let has_cdk = !mirrorc_credentials::load(directory)?.is_empty();
+    general.insert(
+        "mirrorc_cdk_configured".into(),
+        serde_json::Value::Bool(has_cdk),
+    );
+    let source = BackendSource::configured(config, config.general.channel, has_cdk);
+    general.insert(
+        "backend_update_source".into(),
+        serde_json::Value::String(source.name().into()),
+    );
     Ok(snapshot)
 }
 

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import StorageUtil from "@/shared/StorageManager";
 import {
   IDLE_UPDATE_RESUME_KEY,
+  isCheckedBackendUpdateTarget,
   isUpdateResumeStateForRoot,
   type UpdateResumeState,
 } from "@/shared/IdleUpdateState";
@@ -234,7 +235,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         request: {
           baasRootPath: path,
           channel: nextConfig?.general?.channel ?? "stable",
-          ...(cdk === undefined ? {} : { mirrorcCdk: cdk }),
+          ...(cdk === undefined
+            ? {}
+            : {
+                mirrorcCdk: cdk,
+                ...(cdk ? { backendUpdateSource: "mirrorc" } : {}),
+              }),
           noUpdate: setupNoUpdate(nextConfig),
           transport: nextConfig?.general?.transport ?? normalizeTransportMode(undefined),
         },
@@ -278,7 +284,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         StorageUtil.set("base_dir", path);
         await persistConfig(path, requestConfig);
       }
-      const update = resume?.updateStarted ? undefined : resume?.update;
+      const update =
+        !resume?.updateStarted && isCheckedBackendUpdateTarget(resume?.update)
+          ? resume.update
+          : undefined;
       if (resume && update) {
         // Claim the checked download before invoking native setup. A reload can still restore
         // the schedulers without issuing another download for this pending update.
@@ -600,7 +609,9 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         } else if (startup.baasRootExistsNonEmpty && root) {
           const resume = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
           const pendingResume = isUpdateResumeStateForRoot(resume, root) ? resume : undefined;
-          resumingIdleUpdate.current = pendingResume !== undefined;
+          resumingIdleUpdate.current = Boolean(
+            pendingResume && Object.keys(pendingResume.running).length
+          );
           await startInstall(root, startup.config, false, pendingResume);
         }
       } catch (error) {

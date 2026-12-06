@@ -27,7 +27,7 @@ import CButton from "@/components/ui/CButton.tsx";
 import { IconTooltip } from "@/components/ui/Tooltip";
 import { toast } from "sonner";
 import { ImagePlus, Palette, RotateCcw, Trash2 } from "lucide-react";
-import { useWebSocketStore } from "@/store/WebsocketStore";
+import { refreshDesktopBackendVersion, useWebSocketStore } from "@/store/WebsocketStore";
 import { supportsSharedMemory } from "@/transport/factory";
 import { getTimestampMs } from "@/shared/GlobalUtilities.ts";
 import { loadLocale } from "@/shared/I18nTranslator.ts";
@@ -51,11 +51,6 @@ import {
   ColorPickerTrigger,
 } from "@/components/ui/ColorPicker";
 
-type RepoConfig = {
-  label: string;
-  method: string;
-};
-
 type TauriBackendVersionReport = {
   local?: string | null;
   remote?: string | null;
@@ -74,47 +69,17 @@ type ShaMethodReport = {
   error?: string | null;
 };
 
-const reposInit: RepoConfig[] = [
-  {
-    label: "updateMethod.github",
-    method: "github",
-  },
-  {
-    label: "updateMethod.cnb",
-    method: "cnb",
-  },
-  {
-    label: "updateMethod.gitee",
-    method: "gitee",
-  },
-  {
-    label: "updateMethod.gitcode",
-    method: "gitcode",
-  },
-  {
-    label: "updateMethod.githubProxyV4",
-    method: "github_proxy_v4",
-  },
-  {
-    label: "updateMethod.githubProxyV6",
-    method: "github_proxy_v6",
-  },
-  {
-    label: "updateMethod.githubProxyCdn",
-    method: "github_proxy_cdn",
-  },
-  {
-    label: "updateMethod.ghProxy",
-    method: "gh_proxy",
-  },
-  {
-    label: "updateMethod.sevencdn",
-    method: "sevencdn",
-  },
-  {
-    label: "updateMethod.githubfast",
-    method: "githubfast",
-  },
+const backendGitSources = [
+  "github",
+  "cnb",
+  "gitee",
+  "gitcode",
+  "github_proxy_v4",
+  "github_proxy_v6",
+  "github_proxy_cdn",
+  "gh_proxy",
+  "sevencdn",
+  "githubfast",
 ];
 
 const SHA_TEST_TIMEOUT_MS = 10_000;
@@ -160,20 +125,6 @@ const mimeFromFilename = (filename: string) => {
 
 const isSupportedBackgroundMime = (mime: string) =>
   ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mime);
-
-const shaMethodsInit = [
-  { label: "shaMethod.github", value: "github" },
-  { label: "shaMethod.mirrorc", value: "mirrorc" },
-  { label: "shaMethod.cnb", value: "cnb" },
-  { label: "shaMethod.gitee", value: "gitee" },
-  { label: "shaMethod.gitcode", value: "gitcode" },
-  { label: "shaMethod.githubProxyV4", value: "github_proxy_v4" },
-  { label: "shaMethod.githubProxyV6", value: "github_proxy_v6" },
-  { label: "shaMethod.githubProxyCdn", value: "github_proxy_cdn" },
-  { label: "shaMethod.ghProxy", value: "gh_proxy" },
-  { label: "shaMethod.sevencdn", value: "sevencdn" },
-  { label: "shaMethod.githubfast", value: "githubfast" },
-];
 
 const availableSections = __WITH_TAURI__ ? SETTINGS_SECTIONS : WEBUI_SETTINGS_SECTIONS;
 
@@ -351,19 +302,24 @@ const SettingsPage: React.FC = () => {
   const [apiLoading, setApiLoading] = useState(false);
   const [versionChecking, setVersionChecking] = useState(false);
 
-  const [updateChannel, setUpdateChannel] = useState<string>(updateConfig["channel"] ?? "stable");
-  const mirror = useMirrorCdkSource(updateConfig, updateChannel, (method) =>
-    modify("global::setup_toml", { updateMethod: method })
+  const [remoteChannel, setUpdateChannel] = useState<string>(updateConfig["channel"] ?? "stable");
+  const mirror = useMirrorCdkSource(
+    updateConfig,
+    remoteChannel,
+    (method) => modify("global::setup_toml", { updateMethod: method }),
+    refreshDesktopBackendVersion
   );
+  const updateChannel = mirror.channel;
   const updateMethod = mirror.method;
-  const reposInitState = mirror.active
-    ? [...reposInit, { label: "updateMethod.mirrorc", method: "mirrorc" }]
-    : reposInit;
-  const shaMethods = shaMethodsInit.filter(
-    (method) => updateChannel === "stable" || method.value !== "mirrorc"
-  );
+  const repoOptions = [
+    ...(__WITH_TAURI__ ? ["auto"] : []),
+    ...backendGitSources,
+    ...(mirror.active || updateMethod === "mirrorc" ? ["mirrorc"] : []),
+  ];
+  const shaMethods =
+    updateChannel === "stable" ? ["mirrorc", ...backendGitSources] : backendGitSources;
   const [shaResults, setShaResults] = useState<ShaDiagnosticResult[]>(
-    __WITH_TAURI__ ? shaMethods.map((m) => ({ method: m.value, status: "pending" })) : []
+    __WITH_TAURI__ ? shaMethods.map((method) => ({ method, status: "pending" })) : []
   );
   const [showShaResults, setShowShaResults] = useState(false);
   const shaTestRunRef = useRef<number | null>(null);
@@ -389,9 +345,7 @@ const SettingsPage: React.FC = () => {
       try {
         const { invoke } = await import("@/shared/TauriInvoke");
         const report = await invoke<TauriBackendVersionReport>("updater_check_version", {
-          request: {
-            channel: updateChannel,
-          },
+          request: {},
         });
         setShaLocal(report.local ?? null);
         setShaRemote(report.remote ?? null);
@@ -415,6 +369,9 @@ const SettingsPage: React.FC = () => {
         setShaRemote(null);
         setLocalVersion(t("version.checkError"));
         setRemoteVersion(t("version.checkError"));
+        useWebSocketStore.setState((state) => ({
+          versionStore: { ...state.versionStore, error: String(error), updateAvailable: false },
+        }));
         toast.error(String(error ?? t("version.checkError")));
       } finally {
         setVersionChecking(false);
@@ -488,7 +445,7 @@ const SettingsPage: React.FC = () => {
     }
     setApiLoading(true);
     setShaResults(
-      __WITH_TAURI__ ? shaMethods.map((m) => ({ method: m.value, status: "testing" })) : []
+      __WITH_TAURI__ ? shaMethods.map((method) => ({ method, status: "testing" })) : []
     );
     shaTestTimeoutRef.current = setTimeout(
       () => {
@@ -539,14 +496,14 @@ const SettingsPage: React.FC = () => {
                 request: {
                   channel: updateChannel,
                   timeout: SHA_TEST_TIMEOUT_SECONDS,
-                  method: method.value,
+                  method,
                 },
               });
               applyResult(result);
             } catch (error) {
               applyResult({
                 success: false,
-                name: method.value,
+                name: method,
                 duration: SHA_TEST_TIMEOUT_SECONDS,
                 value: null,
                 error: error instanceof Error ? error.message : String(error),
@@ -604,6 +561,10 @@ const SettingsPage: React.FC = () => {
   /** Handles the handle update channel interaction. */
   const handleUpdateChannel = (value: string) => {
     const channel = value === "dev" ? "dev" : "stable";
+    if (__WITH_TAURI__) {
+      void mirror.changeChannel(channel);
+      return;
+    }
     setUpdateChannel(channel);
     modify("global::setup_toml", {
       channel,
@@ -962,8 +923,16 @@ const SettingsPage: React.FC = () => {
                       latestDetail: shaRemote || undefined,
                       source: dockerUpdates
                         ? `Docker · origin/${versionStore.branch}`
-                        : t(updateMethodKey(updateMethod)),
-                      checking: versionChecking,
+                        : t(
+                            updateMethodKey(
+                              updateMethod === "auto" &&
+                                !versionStore.error &&
+                                versionStore.channel === updateChannel
+                                ? (versionStore.method ?? "auto")
+                                : updateMethod
+                            )
+                          ),
+                      checking: versionChecking || (__WITH_TAURI__ && mirror.disabled),
                       checkLabel:
                         dockerUpdates && versionStore.updateAvailable
                           ? t("update.backendAction")
@@ -995,7 +964,7 @@ const SettingsPage: React.FC = () => {
                             label={t("update.mirrorCdk")}
                             channel={updateChannel}
                             configured={mirror.configured}
-                            disabled={mirror.disabled}
+                            disabled={mirror.disabled || versionChecking}
                             onChange={mirror.changeKey}
                             onBusy={mirror.setBusy}
                           />
@@ -1004,17 +973,19 @@ const SettingsPage: React.FC = () => {
                           label={t("update.method")}
                           value={updateMethod}
                           onChange={mirror.changeMethod}
-                          disabled={mirror.disabled || (!__WITH_TAURI__ && mirror.active)}
-                          options={reposInitState.map((r) => ({
-                            value: r.method,
-                            label: t(updateMethodKey(r.method)),
+                          disabled={
+                            mirror.disabled || versionChecking || (!__WITH_TAURI__ && mirror.active)
+                          }
+                          options={repoOptions.map((source) => ({
+                            value: source,
+                            label: t(updateMethodKey(source)),
                           }))}
                         />
                         <SettingsSelect
                           label={t("update.channel")}
                           value={updateChannel}
                           onChange={handleUpdateChannel}
-                          disabled={mirror.disabled}
+                          disabled={mirror.disabled || versionChecking}
                           options={[
                             { value: "stable", label: t("updateChannel.stable") },
                             { value: "dev", label: t("updateChannel.dev") },
@@ -1046,13 +1017,13 @@ const SettingsPage: React.FC = () => {
                           : updateConfig["shaMethod"]
                       }
                       onChange={
-                        dockerUpdates
+                        __WITH_TAURI__ || dockerUpdates
                           ? undefined
                           : (value) => modify("global::setup_toml", { shaMethod: value })
                       }
                       options={shaMethods.map((method) => ({
-                        value: method.value,
-                        label: t(shaMethodKey(method.value)),
+                        value: method,
+                        label: t(shaMethodKey(method)),
                       }))}
                       loading={apiLoading}
                       onTest={handleTestSha}

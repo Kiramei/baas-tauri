@@ -65,16 +65,9 @@ pub fn remote_version_with_timeout(
     channel: UpdateChannel,
     timeout: Duration,
 ) -> Result<String, String> {
-    let latest = MirrorCClient::with_timeout(ReqwestMirrorHttp, timeout)
-        .latest(RepositoryKind::Main, channel, "", "")
-        .map_err(|e| e.message())?;
-    if !latest.is_success() {
-        return Err(format!("MirrorChyan returned code {}", latest.code));
-    }
-    latest
-        .latest_version_name
-        .filter(|name| !name.is_empty())
-        .ok_or_else(|| "MirrorChyan did not return a backend version".into())
+    MirrorCClient::with_timeout(ReqwestMirrorHttp, timeout)
+        .public_version(RepositoryKind::Main, channel)
+        .map_err(|error| error.message())
 }
 
 /// Returns the format mirrorc expiry result.

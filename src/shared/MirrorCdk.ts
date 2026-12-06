@@ -1,7 +1,11 @@
 import { invoke } from "@/shared/TauriInvoke";
 
 export interface MirrorCdkConfig {
-  general?: { mirrorc_cdk_configured?: boolean };
+  general?: {
+    mirrorc_cdk_configured?: boolean;
+    backend_update_source?: string;
+    channel?: string;
+  };
 }
 
 export interface MirrorCdkValidation {

@@ -11,6 +11,8 @@ use std::{fmt, path::PathBuf};
 pub mod android;
 #[cfg(all(feature = "desktop", not(target_os = "android")))]
 pub mod app;
+#[cfg(not(target_os = "android"))]
+pub mod backend_source;
 pub mod config;
 pub mod constants;
 #[cfg(not(target_os = "android"))]
@@ -264,7 +266,7 @@ pub enum BackendUpdateMode {
     Checked {
         channel: UpdateChannel,
         version: String,
-        mirrorc: bool,
+        source: String,
     },
     /// Launch the installed backend so scheduler restoration can finish.
     Resume,

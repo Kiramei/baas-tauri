@@ -879,30 +879,10 @@ impl<E: GitExecutor> RepoManager<E> {
                     });
                 }
             };
-            self.executor.check_cancelled()?;
-            output.line(
-                OutputStyle::Info,
-                &format!(
-                    "Synchronizing {} repository from {}",
-                    options.kind.as_str(),
-                    source_url
-                ),
-            );
-            match self.try_source(&source_url, &branch, options, output) {
-                Ok(status) => {
-                    self.executor.check_cancelled()?;
-                    if status == UpdateStatus::Installed {
-                        self.executor
-                            .record_delivery(&source_url, &branch, &options.target_dir)?;
-                    }
-                    let sha = self.local_sha(&options.target_dir, options.git_backend)?;
+            match self.sync_source(options, &source_url, &branch, output) {
+                Ok(result) => {
                     selector.mark_succeeded(&source_url)?;
-                    return Ok(RepoSyncResult {
-                        kind: options.kind,
-                        status,
-                        source_url,
-                        sha,
-                    });
+                    return Ok(result);
                 }
                 Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
                 Err(error) => {
@@ -915,6 +895,46 @@ impl<E: GitExecutor> RepoManager<E> {
                 }
             }
         }
+    }
+
+    /// Synchronizes the selected source without invoking the automatic selector.
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn sync_from(
+        &self,
+        options: &RepoSyncOptions,
+        url: &str,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<RepoSyncResult> {
+        self.sync_source(options, url, &repository_branch(options.kind)?, output)
+    }
+
+    fn sync_source(
+        &self,
+        options: &RepoSyncOptions,
+        url: &str,
+        branch: &str,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<RepoSyncResult> {
+        self.executor.check_cancelled()?;
+        output.line(
+            OutputStyle::Info,
+            &format!(
+                "Synchronizing {} repository from {url}",
+                options.kind.as_str()
+            ),
+        );
+        let status = self.try_source(url, branch, options, output)?;
+        self.executor.check_cancelled()?;
+        if status == UpdateStatus::Installed {
+            self.executor
+                .record_delivery(url, branch, &options.target_dir)?;
+        }
+        Ok(RepoSyncResult {
+            kind: options.kind,
+            status,
+            source_url: url.to_owned(),
+            sha: self.local_sha(&options.target_dir, options.git_backend)?,
+        })
     }
 
     /// Handles the try source workflow.
@@ -1057,6 +1077,44 @@ impl<E: GitExecutor> RepoManager<E> {
             }
         }
     }
+}
+
+/// Reads a branch directly from a Git smart HTTP advertisement when Git CLI is unavailable.
+#[cfg(not(target_os = "android"))]
+pub fn git_http_branch_sha(url: &str, branch: &str, timeout: Duration) -> UpdaterResult<String> {
+    use std::io::Read;
+
+    let response = reqwest::blocking::Client::builder()
+        .timeout(timeout)
+        .build()
+        .and_then(|client| client.get(git_smart_http_probe_url(url)).send())
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|error| UpdaterError::Network(error.to_string()))?;
+    let mut refs = Vec::new();
+    response.take(4 * 1024 * 1024).read_to_end(&mut refs)?;
+    let branch_ref = format!("refs/heads/{branch}");
+    advertised_git_ref(&refs, &branch_ref)
+        .ok_or_else(|| UpdaterError::Git(format!("Remote branch {branch} not found at {url}")))
+}
+
+#[cfg(not(target_os = "android"))]
+fn advertised_git_ref(mut refs: &[u8], requested: &str) -> Option<String> {
+    while let Some(header) = refs.get(..4) {
+        let size = usize::from_str_radix(std::str::from_utf8(header).ok()?, 16).ok()?;
+        if size == 0 {
+            refs = &refs[4..];
+            continue;
+        }
+        let packet = refs.get(4..size)?;
+        refs = &refs[size..];
+        let line = std::str::from_utf8(packet.split(|&byte| byte == 0).next()?).ok()?;
+        if let Some((sha, name)) = line.trim_end().split_once(' ')
+            && name == requested
+        {
+            return git2::Oid::from_str(sha).ok().map(|oid| oid.to_string());
+        }
+    }
+    None
 }
 
 /// Returns the ordered source URLs for a repository and channel.
@@ -1320,12 +1378,19 @@ fn render_probe_status(
 
 /// Saves source ranking to a JSON file.
 pub fn save_ranking(path: &Path, ranking: &SourceRanking) -> UpdaterResult<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
+    use std::io::Write;
+
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
     let content = serde_json::to_string_pretty(ranking)
         .map_err(|error| UpdaterError::Config(error.to_string()))?;
-    fs::write(path, content)?;
+    // Both background checks and the updater use this ranking.
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(content.as_bytes())?;
+    temporary.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -1816,6 +1881,30 @@ mod tests {
         );
     }
 
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn git_http_version_reads_the_branch_advertised_by_that_source() {
+        let fixtures = [
+            "# service=git-upload-pack\n".to_string(),
+            format!("{} HEAD\0symref=HEAD:refs/heads/dev\n", "3".repeat(40)),
+            format!("{} refs/heads/master\n", "4".repeat(40)),
+        ];
+        let mut advertisement = String::new();
+        for line in fixtures {
+            use std::fmt::Write;
+            write!(advertisement, "{:04x}{line}", line.len() + 4).unwrap();
+        }
+        advertisement.push_str("0000");
+        assert_eq!(
+            advertised_git_ref(advertisement.as_bytes(), "refs/heads/master"),
+            Some("4".repeat(40))
+        );
+        assert_eq!(
+            advertised_git_ref(advertisement.as_bytes(), "refs/heads/dev"),
+            None
+        );
+    }
+
     /// Handles the cpp branch mapping matches reference script workflow.
     #[test]
     fn cpp_branch_mapping_matches_reference_script() {
@@ -2179,7 +2268,7 @@ mod tests {
                 expected_sha: Some(checked),
             };
             let manager = RepoManager::new(RealGitExecutor);
-            let stale = manager.try_source(&stale_url, "master", &options, &crate::NoopOutput);
+            let stale = manager.sync_from(&options, &stale_url, &crate::NoopOutput);
             assert!(matches!(stale, Err(UpdaterError::VersionUnavailable(_))));
             assert_eq!(fixture.head(), installed);
 
@@ -2187,10 +2276,11 @@ mod tests {
                 || LocalDelivery::url(&fixture.canonical),
                 |daemon| format!("{}/canonical", daemon.url.trim_end_matches("/mirror")),
             );
-            let status = manager
-                .try_source(&matching_url, "master", &options, &crate::NoopOutput)
+            let result = manager
+                .sync_from(&options, &matching_url, &crate::NoopOutput)
                 .unwrap();
-            assert_eq!(status, UpdateStatus::Updated);
+            assert_eq!(result.status, UpdateStatus::Updated);
+            assert_eq!(result.source_url, matching_url);
             assert_eq!(fixture.head(), checked);
         }
     }

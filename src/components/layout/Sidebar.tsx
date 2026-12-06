@@ -18,6 +18,8 @@ import { PageKey } from "@/types/app";
 import { getTimestampMs } from "@/shared/GlobalUtilities.ts";
 import { updateDockerBackend } from "@/shared/DockerBackendUpdate";
 import { reloadWithoutPrompt } from "@/shared/reload";
+import { checkedBackendUpdate, IDLE_UPDATE_RESUME_KEY } from "@/shared/IdleUpdateState";
+import StorageUtil from "@/shared/StorageManager";
 import { useTauriSelfUpdate } from "@/context/TauriSelfUpdateProvider";
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
 import Header from "@/components/layout/Header";
@@ -72,11 +74,14 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
   const tauriUpdate = useTauriSelfUpdate();
   const tauriVersion = versionConfig["tauri"] ?? {};
   const hasBackendUpdate =
-    (__WITH_TAURI__ ||
-      (__WITH_WEBUI__ && versionConfig.method === "docker-git" && versionConfig.updateAvailable)) &&
     !__WITH_ANDROID__ &&
-    Boolean(versionConfig["remote"]) &&
-    versionConfig["local"] !== versionConfig["remote"];
+    (__WITH_TAURI__
+      ? checkedBackendUpdate(versionConfig) !== null
+      : __WITH_WEBUI__ &&
+        versionConfig.method === "docker-git" &&
+        versionConfig.updateAvailable &&
+        Boolean(versionConfig.remote) &&
+        versionConfig.local !== versionConfig.remote);
   const hasTauriUpdate = Boolean(
     __WITH_TAURI__ && !__WITH_ANDROID__ && tauriVersion.updateAvailable
   );
@@ -227,7 +232,16 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
         if (restarted) reloadWithoutPrompt();
         return;
       }
+      const checked = checkedBackendUpdate(useWebSocketStore.getState().versionStore);
+      const root = StorageUtil.get<string>("base_dir");
+      if (!checked || !root) throw new Error(t("version.checkError"));
       await stopAllTasks();
+      await StorageUtil.setDurable(IDLE_UPDATE_RESUME_KEY, {
+        schema: 1,
+        root,
+        running: {},
+        update: checked.target,
+      });
       reloadWithoutPrompt();
     } catch (error) {
       toast.error(t("update.backendStartFailed"), {

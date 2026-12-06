@@ -103,7 +103,8 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
           latestCandidate.attempt.local !== candidate.attempt.local ||
           latestCandidate.target.channel !== candidate.target.channel ||
           latestCandidate.target.version !== candidate.target.version ||
-          latestCandidate.target.mirrorc !== candidate.target.mirrorc ||
+          latestCandidate.target.source !== candidate.target.source ||
+          StorageUtil.get(IDLE_UPDATE_RESUME_KEY) ||
           latestIds.length !== ids.length ||
           latestIds.some((id) => !ids.includes(id)) ||
           !allProfilesIdle(latestIds, statuses)

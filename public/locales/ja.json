@@ -221,7 +221,7 @@
     "method": "更新元",
     "mirrorCdk": "MirrorC CDK (任意)",
     "settingsTitle": "更新設定",
-    "shaConnectivityTest": "SHA取得方法",
+    "shaConnectivityTest": "更新元の接続テスト",
     "skip": "更新スキップ",
     "tauriAction": "クライアント",
     "tauriAvailable": "クライアント更新あり",
@@ -1504,6 +1504,7 @@
     "stable": "安定版"
   },
   "updateMethod": {
+    "auto": "自動",
     "cnb": "CNB",
     "ghProxy": "gh-proxy.org",
     "gitcode": "GitCode",
