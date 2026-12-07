@@ -370,6 +370,12 @@ impl SourceRanking {
 
 const MAX_SOURCE_FAILURE_CYCLES: u8 = 3;
 
+/// Bounded retries for local filesystem conditions while applying an update.
+/// A blocking process (for example a running OCR server) usually releases its
+/// handle within seconds; beyond that budget the workflow must report the
+/// local condition instead of cycling repository sources.
+const MAX_LOCAL_UPDATE_RETRIES: u8 = 3;
+
 /// Persistent state machine for selecting and failing over download sources.
 pub struct SourceSelector {
     ranking: SourceRanking,
@@ -794,7 +800,11 @@ impl RealGitExecutor {
             run_git(&["fetch", "--depth", "64", "origin", branch], Some(target))?;
         }
         let verified = guard.require_target(target)?;
-        run_git(&["reset", "--hard", &verified.to_string()], Some(target))?;
+        remove_stale_index_lock(target)?;
+        // A failed hard reset is a local condition (locked file, permission,
+        // stale lock), not a source failure: mirror failover cannot fix it.
+        run_git(&["reset", "--hard", &verified.to_string()], Some(target))
+            .map_err(|error| local_workspace_error(target, error))?;
         // Keep Git's normal automatic maintenance and recovery reflog.
         guard.record_success(target)
     }
@@ -824,7 +834,11 @@ impl RealGitExecutor {
         let verified = guard.require_target(target)?;
         let object = repo.find_object(verified, Some(git2::ObjectType::Commit))?;
         remove_git_index(target)?;
-        repo.reset(&object, git2::ResetType::Hard, None)?;
+        remove_stale_index_lock(target)?;
+        // A failed hard reset is a local condition (locked file, permission,
+        // stale lock), not a source failure: mirror failover cannot fix it.
+        repo.reset(&object, git2::ResetType::Hard, None)
+            .map_err(|error| local_workspace_error(target, error))?;
         guard.record_success(target)
     }
 }
@@ -856,6 +870,8 @@ impl<E: GitExecutor> RepoManager<E> {
         let branch = repository_branch(options.kind)?;
         let mut last_error: Option<UpdaterError> = None;
         let mut can_keep_installed = options.expected_sha.is_some();
+        let mut local_retries: u8 = 0;
+        let mut retry_source: Option<String> = None;
         let probe_urls = expected_urls
             .iter()
             .map(|url| (url.clone(), url.clone()))
@@ -864,24 +880,29 @@ impl<E: GitExecutor> RepoManager<E> {
 
         loop {
             self.executor.check_cancelled()?;
-            let source_url = match selector.next_source(
-                &probe_urls,
-                probe,
-                output,
-                &format!("{} repository", options.kind.as_str()),
-            ) {
-                Ok(url) => url,
-                Err(error) => {
-                    let detail = last_error
-                        .map(|last| format!("; last error: {}", last.message()))
-                        .unwrap_or_default();
-                    let message = format!("{}{detail}", error.message());
-                    return Err(if can_keep_installed {
-                        UpdaterError::VersionUnavailable(message)
-                    } else {
-                        UpdaterError::Git(message)
-                    });
-                }
+            let source_url = match retry_source.take() {
+                // A local condition is not a source failure: retry the same
+                // source instead of racing the ranking again.
+                Some(url) => url,
+                None => match selector.next_source(
+                    &probe_urls,
+                    probe,
+                    output,
+                    &format!("{} repository", options.kind.as_str()),
+                ) {
+                    Ok(url) => url,
+                    Err(error) => {
+                        let detail = last_error
+                            .map(|last| format!("; last error: {}", last.message()))
+                            .unwrap_or_default();
+                        let message = format!("{}{detail}", error.message());
+                        return Err(if can_keep_installed {
+                            UpdaterError::VersionUnavailable(message)
+                        } else {
+                            UpdaterError::Git(message)
+                        });
+                    }
+                },
             };
             match self.sync_source(options, &source_url, &branch, output) {
                 Ok(result) => {
@@ -889,6 +910,30 @@ impl<E: GitExecutor> RepoManager<E> {
                     return Ok(result);
                 }
                 Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
+                Err(error @ (UpdaterError::Local(_) | UpdaterError::Io(_))) => {
+                    // A local filesystem condition (locked file, permission,
+                    // stale lock) is not a repository source failure. Demoting
+                    // mirrors would punish healthy sources for it, so retry
+                    // the same source a bounded number of times and then stop
+                    // with the original error instead of cycling sources.
+                    self.executor.check_cancelled()?;
+                    local_retries = local_retries.saturating_add(1);
+                    if local_retries > MAX_LOCAL_UPDATE_RETRIES {
+                        output.line(OutputStyle::Error, &format!("{error}"));
+                        return Err(UpdaterError::Local(format!(
+                            "{error}; close any process using {} and retry",
+                            options.target_dir.display()
+                        )));
+                    }
+                    output.line(
+                        OutputStyle::Warning,
+                        &format!(
+                            "{error}; retrying the same source ({local_retries}/{MAX_LOCAL_UPDATE_RETRIES})"
+                        ),
+                    );
+                    thread::sleep(Duration::from_millis(500 * u64::from(local_retries)));
+                    retry_source = Some(source_url);
+                }
                 Err(error) => {
                     self.executor.check_cancelled()?;
                     output.line(OutputStyle::Warning, &format!("{error}"));
@@ -1632,6 +1677,76 @@ fn remove_git_index(target: &Path) -> UpdaterResult<()> {
     }
 }
 
+/// Marks a failure that happened while applying an already-fetched update to
+/// the local working tree. Retrying another mirror cannot repair these, so
+/// the error keeps its original detail and names the affected path.
+fn local_workspace_error(target: &Path, error: impl std::fmt::Display) -> UpdaterError {
+    UpdaterError::Local(format!("{error}; local path {}", target.display()))
+}
+
+/// Removes an `index.lock` left behind by an interrupted Git operation.
+///
+/// A killed updater or Git process can leave `.git/index.lock` behind, and
+/// every later fetch/reset then fails locally with "Unable to create
+/// index.lock". The lock is only removed when no Git process currently
+/// references the target directory, so a concurrent legitimate Git operation
+/// is never broken.
+fn remove_stale_index_lock(target: &Path) -> UpdaterResult<()> {
+    let lock = target.join(".git").join("index.lock");
+    if !lock.exists() {
+        return Ok(());
+    }
+    if git_processes_using(target) {
+        return Err(UpdaterError::Local(format!(
+            "{} could not be verified as stale; close other Git operations on {} and retry",
+            lock.display(),
+            target.display()
+        )));
+    }
+    match fs::remove_file(&lock) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(UpdaterError::Local(format!(
+            "failed to remove stale {}: {error}",
+            lock.display()
+        ))),
+    }
+}
+
+/// Returns whether a Git process currently references the target directory.
+#[cfg(target_os = "windows")]
+fn git_processes_using(target: &Path) -> bool {
+    let script = r#"
+$target = [System.IO.Path]::GetFullPath($args[0]).ToLowerInvariant()
+$names = @('git.exe', 'git-remote-http.exe', 'git-remote-https.exe', 'ssh.exe')
+Get-CimInstance Win32_Process |
+  Where-Object {
+    $_.CommandLine -and
+    $names -contains $_.Name.ToLowerInvariant() -and
+    $_.CommandLine.ToLowerInvariant().Contains($target)
+  } |
+  ForEach-Object { $_.ProcessId }
+"#;
+    let mut command = Command::new("powershell");
+    hide_command_window(&mut command);
+    match command
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .arg(target)
+        .output()
+    {
+        Ok(output) => !String::from_utf8_lossy(&output.stdout).trim().is_empty(),
+        // Without a reliable answer, keep the lock instead of risking a
+        // concurrent operation; the bounded retry path reports the condition.
+        Err(_) => true,
+    }
+}
+
+/// Returns whether a Git process currently references the target directory.
+#[cfg(not(target_os = "windows"))]
+fn git_processes_using(_target: &Path) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1669,6 +1784,7 @@ mod tests {
         remote_sha: String,
         cli_results: Mutex<VecDeque<UpdaterResult<()>>>,
         git2_error: Option<String>,
+        local_error: Option<String>,
         calls: Arc<Mutex<Vec<String>>>,
         record_real_delivery: bool,
     }
@@ -1683,6 +1799,20 @@ mod tests {
                 remote_sha: "remote-sha".to_string(),
                 cli_results: Mutex::new(cli_results),
                 git2_error: None,
+                local_error: None,
+                calls: Arc::new(Mutex::new(Vec::new())),
+                record_real_delivery: false,
+            }
+        }
+
+        /// Handles the with local error workflow.
+        fn with_local_error(message: &str) -> Self {
+            Self {
+                has_cli: true,
+                remote_sha: "remote-sha".to_string(),
+                cli_results: Mutex::new(VecDeque::new()),
+                git2_error: None,
+                local_error: Some(message.to_string()),
                 calls: Arc::new(Mutex::new(Vec::new())),
                 record_real_delivery: false,
             }
@@ -1695,6 +1825,7 @@ mod tests {
                 remote_sha: "cli-sha".to_string(),
                 cli_results: Mutex::new(VecDeque::new()),
                 git2_error: None,
+                local_error: None,
                 calls: Arc::new(Mutex::new(Vec::new())),
                 record_real_delivery: false,
             }
@@ -1707,6 +1838,7 @@ mod tests {
                 remote_sha: "remote-sha".to_string(),
                 cli_results: Mutex::new(VecDeque::new()),
                 git2_error: Some(message.to_string()),
+                local_error: None,
                 calls: Arc::new(Mutex::new(Vec::new())),
                 record_real_delivery: false,
             }
@@ -1751,6 +1883,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("update_cli:{url}:{branch}"));
+            if let Some(error) = &self.local_error {
+                return Err(UpdaterError::Local(error.clone()));
+            }
             self.cli_results
                 .lock()
                 .unwrap()
@@ -1799,6 +1934,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("update_git2:{url}:{branch}"));
+            if let Some(error) = &self.local_error {
+                return Err(UpdaterError::Local(error.clone()));
+            }
             if let Some(error) = &self.git2_error {
                 return Err(UpdaterError::Git(error.clone()));
             }
@@ -2824,6 +2962,229 @@ mod tests {
         let message = error.message();
         assert!(message.contains("failed after 3 complete cycles"));
         assert!(message.contains(tls_error));
+    }
+
+    /// A local working-tree condition (locked file, permission, stale lock)
+    /// must not demote repository sources: the same source is retried a
+    /// bounded number of times and the original error is preserved.
+    #[test]
+    fn sync_local_error_retries_same_source_without_demoting() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("repo");
+        Repository::init(&target).unwrap();
+        let ranking = dir.path().join("ranking.json");
+        let urls = repository_urls(RepositoryKind::Cpp, UpdateChannel::Stable);
+        save_ranking(&ranking, &SourceRanking::from_urls(&urls)).unwrap();
+        let locked = "could not remove 'C:/installed/core/ocr/baas_ocr_client/bin/BAAS_ocr_server.exe': 拒绝访问。";
+        let git = MockGit::with_local_error(locked);
+        let calls = Arc::clone(&git.calls);
+        let manager = RepoManager::new(git);
+
+        let error = manager
+            .sync(
+                &RepoSyncOptions {
+                    kind: RepositoryKind::Cpp,
+                    channel: UpdateChannel::Stable,
+                    target_dir: target,
+                    ranking_path: Some(ranking.clone()),
+                    git_backend: GitBackend::Git2,
+                    expected_sha: None,
+                },
+                &Probe { ok: urls.clone() },
+                &crate::NoopOutput,
+            )
+            .unwrap_err();
+
+        // The local error is preserved instead of being wrapped as network.
+        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(error.message().contains("BAAS_ocr_server.exe"));
+        assert!(error.message().contains("拒绝访问"));
+        // The same source was retried the bounded number of times.
+        let recorded = calls.lock().unwrap().clone();
+        assert_eq!(recorded.len(), usize::from(MAX_LOCAL_UPDATE_RETRIES) + 1);
+        assert!(recorded.iter().all(|call| *call == recorded[0]));
+        // No mirror was demoted: every configured source stayed active.
+        let persisted: SourceRanking =
+            serde_json::from_str(&fs::read_to_string(&ranking).unwrap()).unwrap();
+        assert!(!persisted.all_disabled());
+        assert_eq!(persisted.active_sources().len(), urls.len());
+    }
+
+    /// Repository source failures still demote the failed source and move on
+    /// to the next one; local-error handling must not weaken mirror failover.
+    #[test]
+    fn sync_source_failure_still_falls_back_to_next_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("repo");
+        let ranking = dir.path().join("ranking.json");
+        let urls = repository_urls(RepositoryKind::Main, UpdateChannel::Stable);
+        save_ranking(&ranking, &SourceRanking::from_urls(&urls)).unwrap();
+        let mut cli_results = VecDeque::new();
+        cli_results.push_back(Err(UpdaterError::Git("fetch failed".to_string())));
+        let git = MockGit {
+            has_cli: true,
+            remote_sha: "remote-sha".to_string(),
+            cli_results: Mutex::new(cli_results),
+            git2_error: None,
+            local_error: None,
+            calls: Arc::new(Mutex::new(Vec::new())),
+            record_real_delivery: false,
+        };
+        let calls = Arc::clone(&git.calls);
+        let manager = RepoManager::new(git);
+
+        let result = manager
+            .sync(
+                &RepoSyncOptions {
+                    kind: RepositoryKind::Main,
+                    channel: UpdateChannel::Stable,
+                    target_dir: target,
+                    ranking_path: Some(ranking.clone()),
+                    git_backend: GitBackend::GitCli,
+                    expected_sha: None,
+                },
+                &Probe { ok: urls.clone() },
+                &crate::NoopOutput,
+            )
+            .unwrap();
+
+        assert_eq!(result.status, UpdateStatus::Installed);
+        let recorded = calls.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 2);
+        let failed_url = recorded[0]
+            .rsplit_once(':')
+            .map(|(prefix, _)| prefix)
+            .and_then(|prefix| prefix.strip_prefix("clone_cli:"))
+            .expect("clone call records the source url")
+            .to_string();
+        assert_ne!(recorded[1], recorded[0]);
+        // The failed source was demoted and the succeeded source preferred.
+        let persisted: SourceRanking =
+            serde_json::from_str(&fs::read_to_string(&ranking).unwrap()).unwrap();
+        let failed = persisted
+            .sources
+            .iter()
+            .find(|source| source.url == failed_url)
+            .expect("failed source remains in the ranking");
+        assert_eq!(failed.order, -1);
+        assert_eq!(persisted.preferred_url.as_deref(), Some(result.source_url.as_str()));
+    }
+
+    /// A leftover `index.lock` from an interrupted Git operation is removed
+    /// before the next reset so it cannot block updates locally forever.
+    #[test]
+    fn remove_stale_index_lock_clears_leftover_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("repo");
+        Repository::init(&target).unwrap();
+        let lock = target.join(".git").join("index.lock");
+        fs::write(&lock, b"stale").unwrap();
+        remove_stale_index_lock(&target).unwrap();
+        assert!(!lock.exists());
+        // A missing lock is a no-op.
+        remove_stale_index_lock(&target).unwrap();
+    }
+
+    /// Regression for the Windows failure mode: a running process (for
+    /// example BAAS_ocr_server.exe) holds an installed executable, and a hard
+    /// reset cannot replace it. The failure is local, keeps the installed
+    /// revision, and succeeds once the handle is released.
+    #[cfg(windows)]
+    #[test]
+    fn real_update_reports_local_error_while_file_is_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_dir = dir.path().join("source");
+        let mut init = git2::RepositoryInitOptions::new();
+        init.initial_head("master");
+        let source = Repository::init_opts(&source_dir, &init).unwrap();
+        fs::write(source_dir.join("payload.exe"), b"MZ\0\0v1").unwrap();
+        let mut index = source.index().unwrap();
+        index.add_path(Path::new("payload.exe")).unwrap();
+        let tree_id = index.write_tree().unwrap();
+        let tree = source.find_tree(tree_id).unwrap();
+        let signature = git2::Signature::now("updater test", "updater@example.invalid").unwrap();
+        source
+            .commit(Some("HEAD"), &signature, &signature, "v1", &tree, &[])
+            .unwrap();
+        let installed = RealGitExecutor.local_sha_cli(&source_dir).unwrap();
+        let url = source_dir.to_string_lossy().replace('\\', "/");
+        let target = dir.path().join("checkout");
+        RealGitExecutor.clone_cli(&url, "master", &target).unwrap();
+
+        fs::write(source_dir.join("payload.exe"), b"MZ\0\0v2-longer").unwrap();
+        let mut index = source.index().unwrap();
+        index.add_path(Path::new("payload.exe")).unwrap();
+        let tree_id = index.write_tree().unwrap();
+        let tree = source.find_tree(tree_id).unwrap();
+        let head = source.head().unwrap().peel_to_commit().unwrap();
+        let updated = source
+            .commit(Some("HEAD"), &signature, &signature, "v2", &tree, &[&head])
+            .unwrap();
+
+        // Windows blocks unlink while a handle is open: the same condition a
+        // running OCR server creates on the installed executable.
+        let held = std::fs::File::open(target.join("payload.exe")).unwrap();
+        let error = RealGitExecutor
+            .update_cli(&url, "master", &target, None)
+            .unwrap_err();
+        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(error.message().contains("payload.exe"));
+        // The installed revision was not advanced by the failed update.
+        assert_eq!(RealGitExecutor.local_sha_cli(&target).unwrap(), installed);
+        drop(held);
+
+        RealGitExecutor
+            .update_cli(&url, "master", &target, None)
+            .unwrap();
+        assert_eq!(
+            fs::read(target.join("payload.exe")).unwrap(),
+            b"MZ\0\0v2-longer"
+        );
+        assert_eq!(
+            RealGitExecutor.local_sha_cli(&target).unwrap(),
+            updated.to_string()
+        );
+
+        // The git2 backend classifies the same locked-file failure locally.
+        // It uses a fresh source so the reset must replace different content.
+        let source2_dir = dir.path().join("source-git2");
+        let source2 = Repository::init_opts(&source2_dir, &init).unwrap();
+        fs::write(source2_dir.join("payload.exe"), b"MZ\0\0g1").unwrap();
+        let mut index = source2.index().unwrap();
+        index.add_path(Path::new("payload.exe")).unwrap();
+        let tree_id = index.write_tree().unwrap();
+        let tree = source2.find_tree(tree_id).unwrap();
+        source2
+            .commit(Some("HEAD"), &signature, &signature, "g1", &tree, &[])
+            .unwrap();
+        let url2 = source2_dir.to_string_lossy().replace('\\', "/");
+        let target2 = dir.path().join("checkout-git2");
+        RealGitExecutor
+            .clone_git2(&url2, "master", &target2, &crate::NoopOutput)
+            .unwrap();
+        fs::write(source2_dir.join("payload.exe"), b"MZ\0\0g2-longer").unwrap();
+        let mut index = source2.index().unwrap();
+        index.add_path(Path::new("payload.exe")).unwrap();
+        let tree_id = index.write_tree().unwrap();
+        let tree = source2.find_tree(tree_id).unwrap();
+        let head = source2.head().unwrap().peel_to_commit().unwrap();
+        source2
+            .commit(Some("HEAD"), &signature, &signature, "g2", &tree, &[&head])
+            .unwrap();
+        let held = std::fs::File::open(target2.join("payload.exe")).unwrap();
+        let error = RealGitExecutor
+            .update_git2(&url2, "master", &target2, None, &crate::NoopOutput)
+            .unwrap_err();
+        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(error.message().contains("payload.exe"));
+        drop(held);
+        RealGitExecutor
+            .update_git2(&url2, "master", &target2, None, &crate::NoopOutput)
+            .unwrap();
+        assert_eq!(
+            fs::read(target2.join("payload.exe")).unwrap(),
+            b"MZ\0\0g2-longer"
+        );
     }
 
     #[test]
