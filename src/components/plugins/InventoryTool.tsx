@@ -41,7 +41,7 @@ export function InventoryToolForm({
       });
   };
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="settings-block min-w-0 space-y-3">
       <PluginSchemaForm
         schema={{ type: "object", properties: { items: schema.properties?.items ?? {} } }}
         value={{ items: input.items ?? [] }}
@@ -57,6 +57,8 @@ export function InventoryToolForm({
         <Button
           size="sm"
           variant={mode === "empty" ? "default" : "outline"}
+          className="text-xs"
+          aria-pressed={mode === "empty"}
           disabled={disabled}
           onClick={() => setMode("empty")}
         >
@@ -67,6 +69,8 @@ export function InventoryToolForm({
             key={group}
             size="sm"
             variant={mode === group ? "default" : "outline"}
+            className="text-xs"
+            aria-pressed={mode === group}
             disabled={disabled}
             onClick={() => setMode(group)}
           >
@@ -76,6 +80,8 @@ export function InventoryToolForm({
         <Button
           size="sm"
           variant={mode === "clear" ? "default" : "outline"}
+          className="text-xs"
+          aria-pressed={mode === "clear"}
           disabled={disabled}
           onClick={() => setMode("clear")}
         >
@@ -84,6 +90,7 @@ export function InventoryToolForm({
         <Button
           size="sm"
           variant="outline"
+          className="text-xs"
           aria-pressed={rotated}
           disabled={disabled || typeof mode !== "number"}
           onClick={() => setRotated((current) => !current)}

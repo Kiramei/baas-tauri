@@ -32,14 +32,14 @@ export default function HomeLayoutEditor({
   return (
     <fieldset
       disabled={disabled}
-      className="min-w-0 space-y-4"
+      className="settings-block"
       aria-label={t("plugins.homeEditor.title")}
     >
       <p className="text-sm leading-6 text-muted-foreground">
         {t("plugins.homeEditor.description")}
       </p>
       <p className="text-xs leading-5 text-muted-foreground">{t("plugins.homeEditor.orderHint")}</p>
-      <ol className="min-w-0 space-y-2" aria-label={t("plugins.homeEditor.title")}>
+      <ol className="min-w-0" aria-label={t("plugins.homeEditor.title")}>
         {layout.section_order.map((section, index) => (
           <li
             key={section}
@@ -61,11 +61,11 @@ export default function HomeLayoutEditor({
               if (!disabled && dragged) move(layout.section_order.indexOf(dragged), index);
               setDragged(null);
             }}
-            className={`min-w-0 rounded-lg border border-border px-3 py-2 ${dragged === section ? "bg-secondary" : "bg-card"}`}
+            className={`settings-block ${dragged === section ? "opacity-60" : ""}`}
             data-home-layout-section={section}
           >
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              <span className="settings-label flex min-w-0 items-center gap-2">
                 <GripVertical
                   className="size-4 shrink-0 text-muted-foreground"
                   aria-hidden="true"
@@ -91,7 +91,7 @@ export default function HomeLayoutEditor({
                         index + direction >= layout.section_order.length
                       }
                       onClick={() => move(index, index + direction)}
-                      className="grid min-h-11 min-w-11 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30"
+                      className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30"
                     >
                       <Icon className="size-4" aria-hidden="true" />
                     </button>
@@ -113,13 +113,11 @@ export default function HomeLayoutEditor({
           </li>
         ))}
       </ol>
-      <div className="rounded-lg border border-border px-3">
-        <SettingsToggle
-          label={t("plugins.homeEditor.showEditEntry")}
-          checked={layout.show_edit_entry}
-          onChange={(show_edit_entry) => update({ show_edit_entry })}
-        />
-      </div>
+      <SettingsToggle
+        label={t("plugins.homeEditor.showEditEntry")}
+        checked={layout.show_edit_entry}
+        onChange={(show_edit_entry) => update({ show_edit_entry })}
+      />
     </fieldset>
   );
 }

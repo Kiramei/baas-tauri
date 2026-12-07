@@ -156,7 +156,7 @@ export const Main: React.FC = () => {
       case "plugins":
         return (
           <Suspense fallback={null}>
-            <PluginsPage />
+            <PluginsPage setActivePage={setActivePage} />
           </Suspense>
         );
       case "settings":

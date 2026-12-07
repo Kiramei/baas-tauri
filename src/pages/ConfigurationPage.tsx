@@ -2,6 +2,7 @@ import { i18nKey } from "@/shared/I18nKeys";
 import React, {
   Dispatch,
   SetStateAction,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -20,11 +21,9 @@ import FinalRestrictionRlsConfig from "@/features/FinalRestrictionRlsConfig";
 import DrillConfig from "@/features/DrillConfig";
 import EmulatorConfig from "@/features/EmulatorConfig";
 import PushConfig from "@/features/PushConfig";
-import OtherConfig from "@/features/OtherConfig";
 import WhiteListConfig from "@/features/WhiteListConfig";
 import ArtifactConfig from "@/features/ArtifactConfig";
 import ScriptConfig from "@/features/ScriptConfig";
-import StageConfig from "@/features/StageConfig";
 import TeamConfig from "@/features/TeamConfig";
 import { useApp } from "@/context/AppContext";
 import { useWindowLayout } from "@/context/WindowLayoutProvider";
@@ -34,16 +33,10 @@ import ConfigurationNavigation from "@/components/layout/ConfigurationNavigation
 import PageActivity from "@/components/PageActivity";
 import { useConfigurationWorkspace } from "@/shared/useConfigurationWorkspace";
 import { useConfigurationSearchHighlight } from "@/shared/useConfigurationSearchHighlight";
-import { useConfigurationHistoryActions } from "@/shared/useConfigurationHistoryActions";
-import { IconTooltip } from "@/components/ui/Tooltip";
-import { Undo2, Redo2 } from "lucide-react";
-import { useApplicationShortcuts } from "@/shared/useApplicationShortcuts";
-import {
-  applicationShortcutMatches,
-  normalizeApplicationShortcut,
-} from "@/shared/ApplicationShortcuts";
-import StorageUtil from "@/shared/StorageManager";
-import type { HotkeyConfig } from "@/components/HotkeyConfig";
+import { ConfigurationHistoryControls } from "@/components/configuration/ConfigurationHistoryControls";
+import type { ConfigurationHistorySection } from "@/shared/ConfigurationHistory";
+import { AUTO_PUSH_PLUGIN_ID } from "@/features/autoPushSettings";
+import { requestPluginOpen } from "@/shared/Plugins";
 import {
   filterConfigurationSections,
   getConfigurationSections,
@@ -75,10 +68,8 @@ const featureComponents: Record<ConfigurationSection, React.FC<FeatureComponentP
   server: ServerConfig,
   script: ScriptConfig,
   emulator: EmulatorConfig,
-  stage: StageConfig,
   team: TeamConfig,
   push: PushConfig,
-  other: OtherConfig,
   plugins: PluginsConfig,
 };
 const stayOnSection = () => {};
@@ -95,8 +86,13 @@ const ConfigurationPage: React.FC<ProfileProps> = ({ profileId, setActivePage })
     [profiles, pid, activeProfile]
   );
   const { selected, query, select, search } = useConfigurationWorkspace(pid, platform);
-  const history = useConfigurationHistoryActions(pid);
-  const applicationShortcuts = useApplicationShortcuts();
+  const openHistorySection = useCallback(
+    (section: ConfigurationHistorySection) => {
+      if (section === "stage") requestPluginOpen(AUTO_PUSH_PLUGIN_ID);
+      else select(section);
+    },
+    [select]
+  );
   const [visited, setVisited] = useState<ConfigurationSection[]>([]);
   const [revisions, setRevisions] = useState<Partial<Record<ConfigurationSection, number>>>({});
   const detailRef = useRef<HTMLDivElement>(null);
@@ -115,53 +111,6 @@ const ConfigurationPage: React.FC<ProfileProps> = ({ profileId, setActivePage })
     if (scroller) scroller.scrollTop = 0;
   }, [selected.id]);
   useConfigurationSearchHighlight(detailRef, selected.id, query, language);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const root = detailRef.current;
-      if (
-        selected.id === "plugins" ||
-        !root?.getClientRects().length ||
-        root.closest("[aria-hidden='true']") ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        document.querySelector("[aria-modal='true'],[role='dialog'],[role='alertdialog']")
-      )
-        return;
-      const mac = /Mac|iPhone|iPad/.test(navigator.platform || "");
-      const target = event.target instanceof Element ? event.target : null;
-      if (
-        target?.closest("input,textarea,select,[contenteditable='true']") &&
-        !target.closest(".configuration-editor")
-      )
-        return;
-      const action = (["undo", "redo"] as const).find((id) =>
-        applicationShortcutMatches(event, id, applicationShortcuts.bindings, mac)
-      );
-      if (!action) return;
-      let profileBindings: HotkeyConfig[] = [];
-      try {
-        const saved = StorageUtil.get<HotkeyConfig[]>("hotkeys");
-        profileBindings = Array.isArray(saved) ? saved : [];
-      } catch {
-        /* Defaults are available before storage initializes. */
-      }
-      if (
-        profileBindings.some(
-          (binding) =>
-            binding.enabled !== false &&
-            binding.value &&
-            normalizeApplicationShortcut(binding.value, mac) ===
-              normalizeApplicationShortcut(applicationShortcuts.bindings[action], mac)
-        )
-      )
-        return;
-      event.preventDefault();
-      const section = history[action]();
-      if (section) select(section);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applicationShortcuts.bindings, history.undo, history.redo, select, selected.id]);
   if (!pid || !profile) return null;
 
   return (
@@ -188,42 +137,11 @@ const ConfigurationPage: React.FC<ProfileProps> = ({ profileId, setActivePage })
                   {profile.name}
                 </span>
               </div>
-              <div
-                className="configuration-history"
-                role="group"
-                aria-label={t("configuration.history")}
-              >
-                <IconTooltip
-                  content={`${t("edit.undo")}${applicationShortcuts.bindings.undo ? ` (${applicationShortcuts.shortcutLabel("undo")})` : ""}`}
-                >
-                  <button
-                    type="button"
-                    aria-label={t("edit.undo")}
-                    disabled={!history.canUndo}
-                    onClick={() => {
-                      const section = history.undo();
-                      if (section) select(section);
-                    }}
-                  >
-                    <Undo2 size={16} />
-                  </button>
-                </IconTooltip>
-                <IconTooltip
-                  content={`${t("edit.redo")}${applicationShortcuts.bindings.redo ? ` (${applicationShortcuts.shortcutLabel("redo")})` : ""}`}
-                >
-                  <button
-                    type="button"
-                    aria-label={t("edit.redo")}
-                    disabled={!history.canRedo}
-                    onClick={() => {
-                      const section = history.redo();
-                      if (section) select(section);
-                    }}
-                  >
-                    <Redo2 size={16} />
-                  </button>
-                </IconTooltip>
-              </div>
+              <ConfigurationHistoryControls
+                profileId={pid}
+                rootRef={detailRef}
+                onApplied={openHistorySection}
+              />
             </div>
           </header>
         )}

@@ -1,3 +1,4 @@
+/* global document, getComputedStyle, innerWidth */
 // Run against `bun run dev:webui --host 127.0.0.1 --port 8317` with Playwright installed.
 // PLAYWRIGHT_MODULE may point to an external installation; no backend/device is contacted.
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -55,7 +56,7 @@ try {
   await page.locator("[data-plugin-detail] input").first().waitFor({ timeout: 120000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(600);
-  const search = page.getByRole("textbox", { name: "搜索插件" });
+  const search = page.getByRole("searchbox", { name: "搜索插件" });
   const searchY = (await search.boundingBox()).y;
   const list = page.locator("[data-plugin-list-scroll]");
   await list.hover();
