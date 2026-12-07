@@ -3217,7 +3217,10 @@ or the lock file may be stale";
         let error = RealGitExecutor
             .update_cli(&url, "master", &target, None)
             .unwrap_err();
-        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(
+            matches!(error, UpdaterError::Local(_)),
+            "CLI phase: expected a Local error, got {error:?}"
+        );
         assert!(error.message().contains("payload.exe"));
         // The installed revision was not advanced by the failed update.
         assert_eq!(RealGitExecutor.local_sha_cli(&target).unwrap(), installed);
@@ -3270,7 +3273,10 @@ or the lock file may be stale";
         let error = RealGitExecutor
             .update_git2(&url2, "master", &target2, None, &crate::NoopOutput)
             .unwrap_err();
-        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(
+            matches!(error, UpdaterError::Local(_)),
+            "git2 phase: expected a Local error, got {error:?}"
+        );
         assert!(error.message().contains("payload.exe"));
         drop(holder2);
         RealGitExecutor
