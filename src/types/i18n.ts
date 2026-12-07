@@ -1154,6 +1154,7 @@ export type TranslationKey =
   | "plugins.run"
   | "plugins.saved"
   | "plugins.saveSettings"
+  | "plugins.saving"
   | "plugins.search"
   | "plugins.settings"
   | "plugins.title"

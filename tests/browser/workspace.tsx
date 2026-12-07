@@ -506,6 +506,17 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
           ? savedAutoPushValues
           : (pluginDefaults(plugin.settings_schema) as PluginSettings["values"]),
       };
+      if (
+        payload.command === "update_plugin_settings" &&
+        payload.payload?.revision !== initial.revision
+      ) {
+        callback?.({
+          status: "error",
+          code: "revision_conflict",
+          error: "Settings revision changed",
+        });
+        return;
+      }
       const next =
         payload.command === "update_plugin_settings"
           ? {
@@ -514,8 +525,19 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
               values: payload.payload?.values as PluginSettings["values"],
             }
           : initial;
-      previewPluginSettings.set(key, next);
-      callback?.({ status: "ok", data: next });
+      const respond = () => {
+        previewPluginSettings.set(key, next);
+        if (payload.command === "update_plugin_settings")
+          previewCommands.push({
+            command: "plugin_settings_saved",
+            configId,
+            payload: next.revision,
+          });
+        callback?.({ status: "ok", data: next });
+      };
+      const delay = Number(query.get("saveDelay"));
+      if (payload.command === "update_plugin_settings" && delay > 0) setTimeout(respond, delay);
+      else respond();
       return;
     }
     if (payload.command === "run_plugin_action") {

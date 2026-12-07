@@ -2,34 +2,16 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  max-width: 1008px;
+  max-width: 760px;
   margin-inline: auto;
   flex-direction: column;
   gap: 24px;
   padding-block: 8px 16px;
 }
 
-.plugin-columns,
-.plugin-navigation {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.plugin-navigation {
-  gap: 12px;
-}
-
-.plugin-navigation-list {
-  display: none;
-}
-
 .plugin-detail-scroll {
   width: 100%;
   min-width: 0;
-  max-width: 760px;
-  margin-inline: auto;
 }
 
 .plugin-fieldset {
@@ -68,38 +50,12 @@
     padding-bottom: 0;
   }
 
-  .plugin-columns {
-    display: grid;
+  .app-page-scroll[data-page="plugins"] .plugin-detail-scroll {
     min-height: 0;
     flex: 1;
-    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 32px;
-  }
-
-  .plugin-navigation {
-    min-height: 0;
-  }
-
-  .plugin-picker {
-    display: none;
-  }
-
-  .plugin-navigation-list {
-    display: grid;
-    min-height: 0;
-    flex: 1;
-    gap: 4px;
-    grid-auto-rows: max-content;
     overflow: auto;
     overscroll-behavior: contain;
-  }
-
-  .plugin-detail-scroll {
-    min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: 0 8px 16px 0;
+    padding-bottom: 16px;
     scrollbar-gutter: stable;
   }
 }

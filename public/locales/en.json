@@ -1384,6 +1384,7 @@
     "run": "Run action",
     "saved": "Settings saved.",
     "saveSettings": "Save settings",
+    "saving": "Saving settings…",
     "search": "Search plugins",
     "settings": "Plugin settings",
     "title": "Plugins",

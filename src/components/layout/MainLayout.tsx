@@ -8,6 +8,7 @@ interface MainLayoutProps {
   children: React.ReactNode;
   activePage: string;
   setActivePage: (page: PageKey) => void;
+  pluginNavigationRef?: React.Ref<HTMLDivElement>;
 }
 
 /** Coordinates the use zoom hook behavior. */
@@ -28,7 +29,12 @@ export function useZoom(scale: number) {
 }
 
 /** Renders the main layout component. */
-const MainLayoutContent: React.FC<MainLayoutProps> = ({ children, activePage, setActivePage }) => {
+const MainLayoutContent: React.FC<MainLayoutProps> = ({
+  children,
+  activePage,
+  setActivePage,
+  pluginNavigationRef,
+}) => {
   const zoomScale = useUISetting((settings) => settings.zoomScale);
   const zoomRef = useZoom(zoomScale / 100);
   const { expanded: desktopSidebarExpanded, registerSidebar, setSidebarLocked } = useWindowLayout();
@@ -47,6 +53,7 @@ const MainLayoutContent: React.FC<MainLayoutProps> = ({ children, activePage, se
         activePage={activePage}
         setActivePage={setActivePage}
         desktopExpanded={desktopSidebarExpanded}
+        pluginNavigationRef={pluginNavigationRef}
       />
       <div
         className={`app-content-shell flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background lg:mb-[2px] lg:mr-[2px] lg:border lg:border-[var(--workspace-edge)] ${desktopSidebarExpanded ? "lg:rounded-tr-[14px]" : "lg:rounded-t-[14px] lg:rounded-bl-[14px]"}`}

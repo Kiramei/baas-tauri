@@ -36,10 +36,16 @@ interface SidebarProps {
   activePage: string;
   setActivePage: (page: PageKey) => void;
   desktopExpanded: boolean;
+  pluginNavigationRef?: React.Ref<HTMLDivElement>;
 }
 
 /** Renders the sidebar component. */
-const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExpanded }) => {
+const Sidebar: React.FC<SidebarProps> = ({
+  activePage,
+  setActivePage,
+  desktopExpanded,
+  pluginNavigationRef,
+}) => {
   const { t } = useTranslation();
   const { activeProfile } = useApp();
   const configuration = useConfigurationWorkspace(activeProfile?.id);
@@ -83,6 +89,8 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
   const hasAnyUpdate = hasBackendUpdate || hasTauriUpdate;
   const sidebarToggleLabel = desktopExpanded ? t("app.collapseSidebar") : t("app.expandSidebar");
   const profilePaneVisible = desktopExpanded || peek;
+  const showPluginNavigation =
+    pluginNavigationRef && activePage === "plugins" && panePage === "plugins" && profilePaneVisible;
   const mobilePage = mobileNavigationPage(activePage, __WITH_ANDROID__ ? "android" : "webui");
 
   const cancelClose = React.useCallback(() => {
@@ -433,7 +441,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
           )}
         </div>
         <div
-          className={`profile-pane-content flex min-h-0 min-w-0 [&>.profile-navigation]:min-w-0 [&>.profile-navigation]:flex-1 lg:flex-1 lg:flex-col lg:overflow-hidden lg:px-2 ${panePage === "configuration" ? "profile-pane-content--configuration" : ""}`}
+          className={`profile-pane-content flex min-h-0 min-w-0 [&>.profile-navigation]:min-w-0 [&>.profile-navigation]:flex-1 lg:flex-1 lg:flex-col lg:overflow-hidden lg:px-2 ${panePage === "configuration" || showPluginNavigation ? "profile-pane-content--configuration" : ""}`}
         >
           <Header
             desktopExpanded={profilePaneVisible}
@@ -461,6 +469,13 @@ const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, desktopExp
                 }}
               />
             </div>
+          )}
+          {showPluginNavigation && (
+            <div
+              ref={pluginNavigationRef}
+              className="configuration-sidebar-navigation hidden min-h-0 min-w-0 flex-1 flex-col lg:flex"
+              data-plugin-sidebar
+            />
           )}
         </div>
         {hasAnyUpdate && (

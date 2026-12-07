@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const origin = process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8318";
-const url = `${origin}/tests/browser/workspace.html?pluginPreview=1&activity=1&section=general`;
+const url = `${origin}/tests/browser/workspace.html?pluginPreview=1&activity=1&section=general&saveDelay=550`;
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
 const errors = [];
@@ -12,7 +12,6 @@ const button = (name, scope = page) => scope.getByRole("button", { name, exact: 
 const stage = page.locator('[data-plugin-detail="baas.auto-push"]');
 const artwork = page.locator('[data-plugin-detail="baas.restore-artwork"]');
 const normal = button("执行: 普通关卡", stage);
-const save = button("保存配置", stage);
 const episodes = stage.getByRole("textbox", { name: "主线章节编号列表" });
 const selectPlugin = (name) => button(name, page.locator("[data-plugin-list-scroll]")).click();
 const commands = () =>
@@ -32,16 +31,28 @@ try {
   await page.goto(url);
   await episodes.waitFor({ timeout: 30000 });
   assert.equal(await episodes.inputValue(), "3,1");
+  const pluginSidebar = page.locator("#desktop-profile-pane [data-plugin-sidebar]");
+  assert(await pluginSidebar.getByRole("searchbox", { name: "搜索插件" }).isVisible());
+  const profileNavigation = page.locator("#desktop-profile-pane .profile-navigation");
+  const profileRect = await profileNavigation.boundingBox();
+  const pluginsRect = await pluginSidebar.boundingBox();
+  assert(pluginsRect.y >= profileRect.y + profileRect.height);
+  assert.equal(await page.locator("[data-plugin-workspace] [data-plugin-list-scroll]").count(), 0);
+  assert.equal(await button("保存配置", stage).count(), 0);
   assert(await stage.getByText("第 10 章", { exact: true }).first().isVisible());
   assert.equal(
     (await commands()).filter(({ command }) => command === "update_plugin_settings").length,
     0
   );
-  assert.equal(await normal.isEnabled(), false);
+  assert(await normal.isEnabled());
   await episodes.fill("2,2");
-  assert.equal(await save.isEnabled(), false);
+  assert.equal(await normal.isEnabled(), false);
+  await page.waitForTimeout(350);
+  assert.equal(
+    (await commands()).filter(({ command }) => command === "update_plugin_settings").length,
+    0
+  );
   await episodes.fill("2, 1");
-  await save.click();
   await stage.getByText("设置已保存。", { exact: true }).waitFor();
   const update = (await commands()).find(({ command }) => command === "update_plugin_settings");
   assert.equal(update.configId, "alpha");
@@ -49,9 +60,22 @@ try {
   assert.equal(update.payload.values.normal_stages, "10-1");
   assert.equal(update.payload.values.story_episodes, "2,1");
   assert.equal((await commands()).filter(({ command }) => command === "solve").length, 0);
+  await episodes.fill("4,1");
   await normal.click();
   await stage.locator('[data-plugin-job="succeeded"]').waitFor();
-  const submitted = (await commands()).find(({ command }) => command === "run_plugin_action");
+  const history = await commands();
+  const lastUpdate = history.filter(({ command }) => command === "update_plugin_settings").at(-1);
+  assert.equal(lastUpdate.payload.revision, 1);
+  assert.equal(lastUpdate.payload.values.story_episodes, "4,1");
+  const submitted = history.find(({ command }) => command === "run_plugin_action");
+  assert(
+    history.findIndex(
+      ({ command, payload }) => command === "plugin_settings_saved" && payload === 2
+    ) < history.indexOf(submitted)
+  );
+  assert(
+    history.some(({ command, payload }) => command === "plugin_settings_saved" && payload === 2)
+  );
   assert.equal(submitted.configId, "alpha");
   assert.equal(submitted.payload.action_id, "normal");
   await stage.getByRole("tab", { name: "活动关卡" }).click();
@@ -63,7 +87,7 @@ try {
     "activity_story"
   );
   console.log(
-    "PASS legacy plans load in one editor, then revisioned save and stage/activity actions"
+    "PASS sidebar under profiles, automatic revisioned saves and execution after acknowledgement"
   );
 
   await page.goto(url + "&savedPlugin=1");
@@ -72,13 +96,16 @@ try {
   assert(await stage.getByText("第 14 章", { exact: true }).isVisible());
   await button("导入配置档的推图设置", stage).click();
   assert.equal(await episodes.inputValue(), "3,1");
-  assert.equal(
-    (await commands()).filter(({ command }) => command === "update_plugin_settings").length,
-    0
-  );
+  await stage.getByText("设置已保存。", { exact: true }).waitFor();
   await button("重新加载设置", stage).click();
-  assert.equal(await episodes.inputValue(), "2,3");
-  console.log("PASS saved plugin values take precedence, explicit import is an editable draft");
+  await episodes.waitFor();
+  assert.equal(await episodes.inputValue(), "3,1");
+  await episodes.fill("4,3");
+  await selectPlugin("主页编辑");
+  await selectPlugin("自动推图");
+  await episodes.waitFor();
+  assert.equal(await episodes.inputValue(), "4,3");
+  console.log("PASS saved plugin values take precedence and edits flush when switching plugins");
 
   await selectPlugin("反和谐");
   await artwork.getByText("恢复国服原始立绘", { exact: true }).waitFor();

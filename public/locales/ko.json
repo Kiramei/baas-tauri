@@ -1384,6 +1384,7 @@
     "run": "작업 실행",
     "saved": "설정이 저장되었습니다.",
     "saveSettings": "설정 저장",
+    "saving": "설정 저장 중…",
     "search": "플러그인 검색",
     "settings": "플러그인 설정",
     "title": "플러그인",

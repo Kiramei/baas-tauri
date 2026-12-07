@@ -1,25 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import {
-  AlertCircle,
-  Image,
-  Loader2,
-  Map,
-  Puzzle,
-  Play,
-  RefreshCw,
-  Trash2,
-  Upload,
-} from "lucide-react";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { createPortal } from "react-dom";
+import { AlertCircle, Loader2, Play, RefreshCw, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { SearchInput } from "@/components/ui/SearchInput";
-import { FormSelect } from "@/components/ui/FormSelect";
 import { SettingsGroup, SettingsRow } from "@/components/settings/SettingsControls";
 import {
   ConfigurationSelect,
   ConfigurationToggle,
 } from "@/components/configuration/ConfigurationControls";
-import { WorkspaceNavigationItem } from "@/components/layout/WorkspaceNavigationItem";
+import { PluginNavigation } from "@/components/layout/PluginNavigation";
+import { useWindowLayout } from "@/context/WindowLayoutProvider";
 import AutoPushEditor, { isInlineAutoPushAction } from "@/components/plugins/AutoPushEditor";
 import RestoreArtworkPlugin, {
   RESTORE_ARTWORK_PLUGIN_ID,
@@ -40,7 +38,8 @@ import BuiltinToolForm from "@/components/plugins/BuiltinToolForm";
 import { InventoryToolResult } from "@/components/plugins/InventoryTool";
 import HoardToolResult from "@/components/plugins/HoardToolResult";
 import EquipmentToolResult from "@/components/plugins/EquipmentToolResult";
-import { isBuiltinTool, isDeviceAction } from "@/shared/PluginTools";
+import { PluginSettingsAutosave } from "@/shared/PluginSettingsAutosave";
+import { isBuiltinTool, isDeviceAction, jsonRecord } from "@/shared/PluginTools";
 import {
   hoardActionInput,
   hoardPlanInputSchema,
@@ -368,6 +367,7 @@ function PluginDetail({
   profileName,
   setActivePage,
   request,
+  autosave,
   onRefresh,
   canUninstall,
   job,
@@ -379,6 +379,7 @@ function PluginDetail({
   profileName?: string;
   setActivePage?: ProfileProps["setActivePage"];
   request: PluginRequester;
+  autosave: PluginSettingsAutosave;
   onRefresh: () => void;
   canUninstall: boolean;
   job: PluginJob | null;
@@ -387,6 +388,15 @@ function PluginDetail({
 }) {
   const { t, i18n } = useTranslation();
   const autoPush = isBuiltinTool(plugin, AUTO_PUSH_PLUGIN_ID);
+  const autoSaveStatus = useSyncExternalStore(autosave.subscribe, autosave.getSnapshot);
+  const editorActive = useRef(false);
+  useEffect(() => {
+    editorActive.current = true;
+    return () => {
+      editorActive.current = false;
+      if (autoPush) void autosave.flush();
+    };
+  }, [autosave, autoPush]);
   const structuredPush = hasAutoPushEditor(plugin);
   const episodes = useStageEpisodes(structuredPush ? configId : undefined);
   const profileConfig = useWebSocketStore((state) =>
@@ -414,9 +424,15 @@ function PluginDetail({
     let disposed = false;
     setLoading(true);
     setError(null);
-    void request<PluginSettings>("get_plugin_settings", configId, { plugin_id: plugin.id })
+    const readSettings = async () => {
+      if (autoPush) await autosave.flush();
+      if (!disposed)
+        return request<PluginSettings>("get_plugin_settings", configId, { plugin_id: plugin.id });
+    };
+    void readSettings()
       .then((value) => {
-        if (!disposed) {
+        if (!disposed && value) {
+          if (autoPush) autosave.load(value);
           setSettings(value);
           setFormGeneration((generation) => generation + 1);
           const configured = useWebSocketStore.getState().configStore[configId];
@@ -438,10 +454,13 @@ function PluginDetail({
     return () => {
       disposed = true;
     };
-  }, [configId, plugin.id, plugin.state, request, reload, structuredPush]);
+  }, [autosave, autoPush, configId, plugin.id, plugin.state, request, reload, structuredPush]);
   const onInvalid = useCallback(
-    (path: string, invalid: boolean) => setInvalidPaths((prev) => ({ ...prev, [path]: invalid })),
-    []
+    (path: string, invalid: boolean) => {
+      setInvalidPaths((prev) => ({ ...prev, [path]: invalid }));
+      if (autoPush && invalid) autosave.schedule(null);
+    },
+    [autosave, autoPush]
   );
   const storySelection = structuredPush
     ? parseMainStoryRegions(readAutoPushDraft(draft).main_story_regions, episodes)
@@ -464,7 +483,8 @@ function PluginDetail({
     busy ||
     loading ||
     invalid ||
-    settingsDirty ||
+    (!autoPush && settingsDirty) ||
+    (autoPush && settingsIssues.length > 0) ||
     (hasSettings && !settings);
   const runAction = async (action: PluginAction, input: JsonValue) => {
     if (actionsBlocked || actionInFlight.current) return;
@@ -475,6 +495,12 @@ function PluginDetail({
     if (actionRequest.current?.key !== key)
       actionRequest.current = { key, id: createPluginRequestId() };
     try {
+      if (autoPush && hasSettings) {
+        const values = storySelection
+          ? patchAutoPushDraft(draft, { main_story_regions: storySelection.value })
+          : jsonRecord(draft);
+        if (!(await autosave.flush(values)) || !editorActive.current) return;
+      }
       const nextJob = await request<PluginJob>("run_plugin_action", configId, {
         plugin_id: plugin.id,
         action_id: action.id,
@@ -512,9 +538,7 @@ function PluginDetail({
       const next = await request<PluginSettings>("update_plugin_settings", configId, {
         plugin_id: plugin.id,
         revision: settings.revision,
-        values: storySelection
-          ? patchAutoPushDraft(draft, { main_story_regions: storySelection.value })
-          : draft,
+        values: draft,
       });
       setSettings(next);
       setDraft(next.values);
@@ -529,6 +553,17 @@ function PluginDetail({
   const changeDraft = (value: JsonValue) => {
     setDraft(value);
     setSaved(false);
+    if (!autoPush) return;
+    const story = structuredPush
+      ? parseMainStoryRegions(readAutoPushDraft(value).main_story_regions, episodes)
+      : null;
+    autosave.schedule(
+      story?.error || validatePluginValue(plugin.settings_schema, value).length
+        ? null
+        : story
+          ? patchAutoPushDraft(value, { main_story_regions: story.value })
+          : jsonRecord(value)
+    );
   };
   const importedStage = structuredPush ? importProfileStageSettings(draft, profileConfig) : draft;
   const useProfileStage = structuredPush && !pluginJsonEqual(draft, importedStage);
@@ -543,19 +578,21 @@ function PluginDetail({
   );
   const settingsActions = (
     <div className="flex flex-wrap items-center gap-2" data-plugin-settings-actions>
-      <Button
-        size="sm"
-        className="text-xs"
-        disabled={busy || invalid || settingsIssues.length > 0 || !settingsDirty}
-        onClick={() => void save()}
-      >
-        {t("plugins.saveSettings")}
-      </Button>
+      {!autoPush && (
+        <Button
+          size="sm"
+          className="text-xs"
+          disabled={busy || invalid || settingsIssues.length > 0 || !settingsDirty}
+          onClick={() => void save()}
+        >
+          {t("plugins.saveSettings")}
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"
         className="text-xs"
-        disabled={busy}
+        disabled={busy || (autoPush && autoSaveStatus.state === "saving")}
         onClick={() => setReload((value) => value + 1)}
       >
         <RefreshCw />
@@ -572,9 +609,10 @@ function PluginDetail({
           {t("plugins.autoPush.importProfile")}
         </Button>
       )}
-      {saved && (
+      {(saved ||
+        (autoPush && (autoSaveStatus.state === "saving" || autoSaveStatus.state === "saved"))) && (
         <span role="status" className="text-xs text-muted-foreground">
-          {t("plugins.saved")}
+          {autoSaveStatus.state === "saving" ? t("plugins.saving") : t("plugins.saved")}
         </span>
       )}
     </div>
@@ -621,10 +659,11 @@ function PluginDetail({
         </p>
       )}
       {error ? <ErrorNotice error={error} /> : null}
+      {autoPush && autoSaveStatus.state === "error" && <ErrorNotice error={autoSaveStatus.error} />}
       {plugin.actions.length > 0 &&
         plugin.state === "available" &&
         configId &&
-        (!plugin.enabled || settingsDirty) && (
+        (!plugin.enabled || (!autoPush && settingsDirty)) && (
           <p role="status" className="text-sm text-muted-foreground">
             {!plugin.enabled ? t("plugins.enableToRun") : t("pluginTools.saveBeforeRun")}
           </p>
@@ -642,7 +681,7 @@ function PluginDetail({
           </p>
         ) : settings ? (
           <div className="space-y-3">
-            {structuredPush && settingsActions}
+            {autoPush && settingsActions}
             {structuredPush ? (
               <AutoPushEditor
                 key={formGeneration}
@@ -671,7 +710,7 @@ function PluginDetail({
               </SettingsGroup>
             )}
             <ValidationNotice issues={settingsIssues} invalid={invalid} />
-            {!structuredPush && settingsActions}
+            {!autoPush && settingsActions}
           </div>
         ) : (
           <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
@@ -792,15 +831,43 @@ function PluginDetail({
 function PluginsWorkspaceContent({
   configId,
   profileName,
+  sidebarTarget,
+  hideDesktopPicker,
   setActivePage,
   request = pluginRequest,
 }: {
   configId?: string;
   profileName?: string;
+  sidebarTarget?: HTMLElement | null;
+  hideDesktopPicker?: boolean;
   setActivePage?: ProfileProps["setActivePage"];
   request?: PluginRequester;
 }) {
   const { t, i18n } = useTranslation();
+  const autosave = useMemo(
+    () =>
+      new PluginSettingsAutosave((revision, values) =>
+        request<PluginSettings>("update_plugin_settings", configId, {
+          plugin_id: AUTO_PUSH_PLUGIN_ID,
+          revision,
+          values,
+        })
+      ),
+    [configId, request]
+  );
+  useEffect(() => {
+    const flush = () => void autosave.flush();
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      flush();
+    };
+  }, [autosave]);
   const [catalog, setCatalog] = useState<PluginCatalog | null>(null);
   const [jobs, setJobs] = useState<Record<string, PluginJob>>({});
   const [mailboxSnapshot, setMailboxSnapshot] = useState<HoardMailSnapshot | null>(null);
@@ -895,8 +962,14 @@ function PluginsWorkspaceContent({
   const selected = plugins.find((plugin) => plugin.id === selectedId) ?? plugins[0];
   const detailScroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (detailScroll.current) detailScroll.current.scrollTop = 0;
-  }, [selected?.id]);
+    const detail = detailScroll.current;
+    if (!detail) return;
+    detail.scrollTop = 0;
+    if (sidebarTarget) {
+      const page = detail.closest<HTMLElement>(".app-page-scroll");
+      if (page) page.scrollTop = 0;
+    }
+  }, [selected?.id, sidebarTarget]);
   const install = async (file: File) => {
     setInstalling(true);
     setError(null);
@@ -910,6 +983,13 @@ function PluginsWorkspaceContent({
     } finally {
       if (live.current) setInstalling(false);
     }
+  };
+  const navigation = {
+    plugins,
+    selected: selected?.id ?? "",
+    query,
+    onQueryChange: setQuery,
+    onSelect: setSelectedId,
   };
   return (
     <div className="plugin-workspace" data-plugin-workspace>
@@ -973,102 +1053,52 @@ function PluginsWorkspaceContent({
           {t("plugins.loading")}
         </p>
       ) : (
-        (catalog || entries.length > 0) && (
-          <div className="plugin-columns" data-plugin-columns>
-            <section className="plugin-navigation" aria-label={t("plugins.catalog")}>
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing && selected) {
-                    event.preventDefault();
-                    setSelectedId(selected.id);
-                  }
-                }}
-                placeholder={t("plugins.search")}
-                autoComplete="off"
-                containerClassName="shrink-0 [&>svg]:size-4"
-                className="pl-9"
-              />
-              {plugins.length > 0 ? (
-                <>
-                  <div className="plugin-picker">
-                    <FormSelect
-                      value={selected?.id ?? ""}
-                      onChange={setSelectedId}
-                      options={plugins.map(({ id, name }) => ({ value: id, label: name }))}
-                      ariaLabel={t("plugins.catalog")}
-                    />
-                  </div>
-                  <nav
-                    className="plugin-navigation-list"
-                    aria-label={t("plugins.catalog")}
-                    data-plugin-list-scroll
-                  >
-                    {plugins.map(({ id, name }) => (
-                      <WorkspaceNavigationItem
-                        key={id}
-                        icon={
-                          id === AUTO_PUSH_PLUGIN_ID
-                            ? Map
-                            : id === RESTORE_ARTWORK_PLUGIN_ID
-                              ? Image
-                              : Puzzle
-                        }
-                        active={selected?.id === id}
-                        label={name}
-                        onClick={() => setSelectedId(id)}
-                      />
-                    ))}
-                  </nav>
-                </>
-              ) : (
-                <p role="status" className="px-2 py-1 text-sm text-muted-foreground">
-                  {query ? t("plugins.noResults") : t("plugins.empty")}
-                </p>
-              )}
-            </section>
-            {selected && (
-              <div ref={detailScroll} className="plugin-detail-scroll" data-plugin-detail-scroll>
-                {selected.plugin ? (
-                  <PluginDetail
-                    key={selected.id}
-                    plugin={selected.plugin}
-                    configId={configId}
-                    profileName={profileName}
-                    setActivePage={setActivePage}
-                    request={request}
-                    onRefresh={refresh}
-                    canUninstall={Boolean(catalog?.capabilities.includes("uninstall"))}
-                    job={jobs[selected.id] ?? null}
-                    onJob={onJob}
-                    mailboxSnapshot={mailboxSnapshot}
-                  />
-                ) : (
-                  <article
-                    className="configuration-editor plugin-detail space-y-5"
-                    data-plugin-detail={selected.id}
-                  >
-                    <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <h2 className="text-2xl font-semibold tracking-tight">{selected.name}</h2>
-                      <span className="min-w-0 truncate text-sm text-muted-foreground">
-                        {profileName}
-                      </span>
-                    </header>
-                    {!configId && (
-                      <p className="text-sm text-muted-foreground">{t("plugins.chooseProfile")}</p>
-                    )}
-                    {selected.id === RESTORE_ARTWORK_PLUGIN_ID ? (
-                      <RestoreArtworkPlugin profileId={configId} setActivePage={setActivePage} />
-                    ) : (
-                      configId && <StageConfig profileId={configId} setActivePage={setActivePage} />
-                    )}
-                  </article>
-                )}
-              </div>
-            )}
+        <>
+          {sidebarTarget && createPortal(<PluginNavigation {...navigation} />, sidebarTarget)}
+          <div className={hideDesktopPicker ? "lg:hidden" : undefined}>
+            <PluginNavigation {...navigation} compact />
           </div>
-        )
+          {selected && (
+            <div ref={detailScroll} className="plugin-detail-scroll" data-plugin-detail-scroll>
+              {selected.plugin ? (
+                <PluginDetail
+                  key={selected.id}
+                  plugin={selected.plugin}
+                  configId={configId}
+                  profileName={profileName}
+                  setActivePage={setActivePage}
+                  request={request}
+                  autosave={autosave}
+                  onRefresh={refresh}
+                  canUninstall={Boolean(catalog?.capabilities.includes("uninstall"))}
+                  job={jobs[selected.id] ?? null}
+                  onJob={onJob}
+                  mailboxSnapshot={mailboxSnapshot}
+                />
+              ) : (
+                <article
+                  className="configuration-editor plugin-detail space-y-5"
+                  data-plugin-detail={selected.id}
+                >
+                  <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 className="text-2xl font-semibold tracking-tight">{selected.name}</h2>
+                    <span className="min-w-0 truncate text-sm text-muted-foreground">
+                      {profileName}
+                    </span>
+                  </header>
+                  {!configId && (
+                    <p className="text-sm text-muted-foreground">{t("plugins.chooseProfile")}</p>
+                  )}
+                  {selected.id === RESTORE_ARTWORK_PLUGIN_ID ? (
+                    <RestoreArtworkPlugin profileId={configId} setActivePage={setActivePage} />
+                  ) : (
+                    configId && <StageConfig profileId={configId} setActivePage={setActivePage} />
+                  )}
+                </article>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -1077,6 +1107,8 @@ function PluginsWorkspaceContent({
 export function PluginsWorkspace(props: {
   configId?: string;
   profileName?: string;
+  sidebarTarget?: HTMLElement | null;
+  hideDesktopPicker?: boolean;
   setActivePage?: ProfileProps["setActivePage"];
   request?: PluginRequester;
   sessionKey?: string;
@@ -1089,7 +1121,12 @@ export function PluginsWorkspace(props: {
   );
 }
 
-export default function PluginsPage({ profileId, setActivePage }: ProfileProps = {}) {
+export default function PluginsPage({
+  profileId,
+  setActivePage,
+  sidebarTarget,
+}: ProfileProps & { sidebarTarget?: HTMLElement | null } = {}) {
+  const { expanded } = useWindowLayout();
   const { activeProfile, profiles } = useApp();
   const profile = profileId ? profiles.find(({ id }) => id === profileId) : activeProfile;
   const connection = useWebSocketStore(pluginCommandConnection);
@@ -1117,6 +1154,8 @@ export default function PluginsPage({ profileId, setActivePage }: ProfileProps =
       key={`${profile?.id ?? "none"}:${Boolean(connection)}:${sessionId ?? "none"}`}
       configId={profile?.id}
       profileName={profile?.name}
+      sidebarTarget={sidebarTarget}
+      hideDesktopPicker={expanded && Boolean(sidebarTarget)}
       setActivePage={setActivePage}
       sessionKey={sessionId}
       request={request}

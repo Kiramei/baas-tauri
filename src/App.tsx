@@ -93,6 +93,9 @@ const parseInstanceKey = (k: string): [PageKey, string | undefined] => {
 /** Renders the main component. */
 export const Main: React.FC = () => {
   const [selectedPage, setActivePage] = React.useState<PageKey>("home");
+  const [pluginNavigationTarget, setPluginNavigationTarget] = React.useState<HTMLDivElement | null>(
+    null
+  );
   const activePage = normalizePageKey(selectedPage);
   useEffect(() => {
     const openPlugins = () => setActivePage("plugins");
@@ -145,26 +148,29 @@ export const Main: React.FC = () => {
   /**
    * Lazily instantiate the requested page while injecting the active profile id when applicable.
    */
-  const renderPage = useCallback((page: PageKey, pid?: string) => {
-    switch (page) {
-      case "home":
-        return <HomePage profileId={pid} />;
-      case "scheduler":
-        return <SchedulerPage profileId={pid} />;
-      case "configuration":
-        return <ConfigurationPage profileId={pid} setActivePage={setActivePage} />;
-      case "plugins":
-        return (
-          <Suspense fallback={null}>
-            <PluginsPage setActivePage={setActivePage} />
-          </Suspense>
-        );
-      case "settings":
-        return <SettingsPage />;
-      default:
-        return <HomePage profileId={pid} />;
-    }
-  }, []);
+  const renderPage = useCallback(
+    (page: PageKey, pid?: string) => {
+      switch (page) {
+        case "home":
+          return <HomePage profileId={pid} />;
+        case "scheduler":
+          return <SchedulerPage profileId={pid} />;
+        case "configuration":
+          return <ConfigurationPage profileId={pid} setActivePage={setActivePage} />;
+        case "plugins":
+          return (
+            <Suspense fallback={null}>
+              <PluginsPage setActivePage={setActivePage} sidebarTarget={pluginNavigationTarget} />
+            </Suspense>
+          );
+        case "settings":
+          return <SettingsPage />;
+        default:
+          return <HomePage profileId={pid} />;
+      }
+    },
+    [pluginNavigationTarget]
+  );
 
   if ((!activeProfile || !activePid) && activePage !== "settings" && activePage !== "plugins") {
     return (
@@ -177,7 +183,11 @@ export const Main: React.FC = () => {
   const renderedKeys = seenKeys.includes(currentKey) ? seenKeys : [...seenKeys, currentKey];
 
   return (
-    <MainLayout activePage={activePage} setActivePage={setActivePage}>
+    <MainLayout
+      activePage={activePage}
+      setActivePage={setActivePage}
+      pluginNavigationRef={setPluginNavigationTarget}
+    >
       <div className="relative flex-1 min-h-0 overflow-hidden h-[calc(100%-70px)] lg:h-full">
         {renderedKeys.map((instKey) => {
           const [page, pid] = parseInstanceKey(instKey);
