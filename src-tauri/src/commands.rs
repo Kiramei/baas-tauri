@@ -2236,14 +2236,27 @@ fn read_backend_pid(pid_file: &Path) -> Result<Option<u32>, String> {
 fn kill_backend_pid(pid: u32) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
+    // The pid file can reference a backend that already exited, or a recycled
+    // pid owned by an unrelated process. Only a process whose command line
+    // still identifies the managed backend is terminated. The script then
+    // waits for the tree to disappear and reports failure instead of always
+    // exiting 0: callers rely on this before replacing installation files,
+    // and a still-running OCR child would keep BAAS_ocr_server.exe locked.
     let script = format!(
         "$targetPid = {pid}; \
          $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\" -ErrorAction SilentlyContinue; \
-         if ($null -ne $process -and $process.CommandLine -like '*main.service.py*') {{ \
-             taskkill.exe /PID $targetPid /T /F | Out-Null \
-         }}; exit 0"
+         if ($null -eq $process) {{ exit 0 }}; \
+         if ($process.CommandLine -notlike '*main.service.py*') {{ exit 0 }}; \
+         taskkill.exe /PID $targetPid /T /F | Out-Null; \
+         $deadline = (Get-Date).AddSeconds(10); \
+         while ($true) {{ \
+             $live = Get-Process -Id $targetPid -ErrorAction SilentlyContinue; \
+             if ($null -eq $live -or $live.HasExited) {{ exit 0 }}; \
+             if ((Get-Date) -ge $deadline) {{ exit 1 }}; \
+             Start-Sleep -Milliseconds 250 \
+         }}"
     );
-    Command::new("powershell.exe")
+    let status = Command::new("powershell.exe")
         .args([
             "-NoLogo",
             "-NoProfile",
@@ -2254,23 +2267,51 @@ fn kill_backend_pid(pid: u32) -> Result<(), String> {
         .creation_flags(0x08000000)
         .status()
         .map_err(|error| error.to_string())?;
+    if !status.success() {
+        system_log(
+            "WARNING",
+            "backend_process",
+            format!("backend process pid={pid} did not terminate after taskkill"),
+        );
+        return Err(format!(
+            "backend process {pid} is still running; close it and retry the update"
+        ));
+    }
     Ok(())
 }
 
 /// Handles the kill backend pid workflow.
 #[cfg(not(target_os = "windows"))]
 fn kill_backend_pid(pid: u32) -> Result<(), String> {
+    // Graceful TERM first, then a bounded wait, then KILL. The script exits
+    // non-zero when the process refuses to die so callers can stop before
+    // replacing installation files instead of assuming the backend is gone.
     let script = format!(
         "if ps -p {pid} -o command= | grep -F 'main.service.py' >/dev/null 2>&1; then \
              kill -TERM {pid} >/dev/null 2>&1 || true; \
-             sleep 1; \
-             kill -KILL {pid} >/dev/null 2>&1 || true; \
-         fi"
+             n=0; while [ $n -lt 3 ] && ps -p {pid} >/dev/null 2>&1; do sleep 1; n=$((n+1)); done; \
+             if ps -p {pid} >/dev/null 2>&1; then \
+                 kill -KILL {pid} >/dev/null 2>&1 || true; \
+                 n=0; while [ $n -lt 2 ] && ps -p {pid} >/dev/null 2>&1; do sleep 1; n=$((n+1)); done; \
+             fi; \
+             if ps -p {pid} >/dev/null 2>&1; then exit 1; fi; \
+         fi; \
+         exit 0"
     );
-    Command::new("sh")
+    let status = Command::new("sh")
         .args(["-lc", &script])
         .status()
         .map_err(|error| error.to_string())?;
+    if !status.success() {
+        system_log(
+            "WARNING",
+            "backend_process",
+            format!("backend process pid={pid} did not terminate after kill"),
+        );
+        return Err(format!(
+            "backend process {pid} is still running; close it and retry the update"
+        ));
+    }
     Ok(())
 }
 
@@ -2332,5 +2373,137 @@ mod tests {
             macos_app_adjacent_install_path_from_exe(Path::new("/tmp/baas")),
             None
         );
+    }
+
+    /// A missing or malformed backend pid file must not fail the stop
+    /// operation: the managed backend is simply not running (or was already
+    /// reaped), and the stale file is cleaned up.
+    #[test]
+    fn stop_backend_pid_file_tolerates_missing_and_malformed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        stop_backend_pid_file(&pid_file).unwrap();
+        assert!(!pid_file.exists());
+
+        fs::write(&pid_file, "not-a-pid").unwrap();
+        stop_backend_pid_file(&pid_file).unwrap();
+        assert!(!pid_file.exists());
+
+        fs::write(&pid_file, "   ").unwrap();
+        stop_backend_pid_file(&pid_file).unwrap();
+        assert!(!pid_file.exists());
+    }
+
+    /// Counts live child processes of `parent` through the Windows process
+    /// table, polling briefly so a freshly spawned tree is not missed.
+    #[cfg(target_os = "windows")]
+    fn wait_tree_children(parent: u32, at_least: Option<usize>) -> usize {
+        let script = format!(
+            "@(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
+        );
+        let mut last = 0;
+        for _ in 0..40 {
+            let output = std::process::Command::new("powershell.exe")
+                .args([
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    &script,
+                ])
+                .creation_flags(0x08000000)
+                .output();
+            if let Ok(output) = output {
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if let Ok(count) = text.parse::<usize>() {
+                    last = count;
+                    match at_least {
+                        Some(want) if count >= want => return count,
+                        None if count == 0 => return 0,
+                        _ => {}
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        last
+    }
+
+    /// The managed backend tree must actually disappear before callers
+    /// replace installation files. The dummy batch mimics the backend command
+    /// line so the ownership guard accepts it, and spawns a child process
+    /// that taskkill /T has to reach.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_pid_terminates_the_managed_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("main.service.py.cmd");
+        fs::write(
+            &script,
+            "@echo off\r\nstart \"\" /b cmd.exe /c \"ping -n 30 127.0.0.1 >nul\"\r\nping -n 30 127.0.0.1 >nul\r\n",
+        )
+        .unwrap();
+        let mut command = std::process::Command::new("cmd.exe");
+        command.args(["/c", script.to_str().unwrap()]);
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        assert!(
+            wait_tree_children(pid, Some(1)) >= 1,
+            "dummy backend did not spawn a child process"
+        );
+
+        let result = kill_backend_pid(pid);
+        // Best-effort cleanup keeps a failed assertion from leaving pings.
+        let _ = std::process::Command::new("taskkill.exe")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x08000000)
+            .status();
+        let _ = child.wait();
+
+        result.unwrap();
+        assert_eq!(
+            wait_tree_children(pid, None),
+            0,
+            "the backend tree survived the kill"
+        );
+    }
+
+    /// A responsive backend is terminated promptly and the stop succeeds.
+    /// The dummy keeps the ownership marker in its command line while alive;
+    /// its forked sleep exits on its own within seconds.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn kill_backend_pid_terminates_responsive_process() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "sleep 5; exit 0 # main.service.py"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let result = kill_backend_pid(pid);
+        let _ = std::process::Command::new("sh")
+            .args(["-c", &format!("kill -KILL {pid} >/dev/null 2>&1 || true")])
+            .status();
+        let _ = child.wait();
+        result.unwrap();
+    }
+
+    /// A backend that ignores TERM must still be force-terminated within the
+    /// bounded budget instead of leaving the stop unreported.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn kill_backend_pid_force_terminates_unresponsive_process() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "trap '' TERM; while true; do sleep 1; done # main.service.py"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let result = kill_backend_pid(pid);
+        let _ = std::process::Command::new("sh")
+            .args(["-c", &format!("kill -KILL {pid} >/dev/null 2>&1 || true")])
+            .status();
+        let _ = child.wait();
+        result.unwrap();
     }
 }
