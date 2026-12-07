@@ -2250,64 +2250,11 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
     // is terminated. Before killing, the whole process tree is snapshotted
     // (pid, creation time, executable); afterwards every snapshotted process
     // must be verifiably gone — a same-pid process created later counts as
-    // pid reuse, not survival. The script exits non-zero when verification
-    // fails or the process table cannot be queried, so callers stop before
-    // replacing installation files instead of assuming the backend is gone.
-    let hint_clause = match instance_hint {
-        Some(hint) => {
-            let escaped = hint.replace('\'', "''");
-            format!(
-                "if (-not $cmdline.ToLower().Contains('{escaped}'.ToLower())) {{ exit 0 }}; "
-            )
-        }
-        None => String::new(),
-    };
-    let script = format!(
-        "$targetPid = {pid}; \
-         $ErrorActionPreference = 'Stop'; \
-         try {{ \
-             $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\"; \
-         }} catch {{ \
-             Write-Output (\"backend-stop: process query failed: \" + $_.Exception.Message); \
-             exit 2; \
-         }}; \
-         if ($null -eq $process) {{ exit 0 }}; \
-         $cmdline = [string]$process.CommandLine; \
-         if ($cmdline -notlike '*main.service.py*') {{ exit 0 }}; \
-         {hint_clause} \
-         $snapshot = @($process); \
-         try {{ \
-             $pending = New-Object System.Collections.Queue; \
-             $pending.Enqueue($targetPid); \
-             while ($pending.Count -gt 0 -and $snapshot.Count -lt 256) {{ \
-                 $parent = $pending.Dequeue(); \
-                 foreach ($child in (Get-CimInstance Win32_Process -Filter \"ParentProcessId = $parent\" -ErrorAction SilentlyContinue)) {{ \
-                     $snapshot += $child; \
-                     $pending.Enqueue($child.ProcessId); \
-                 }}; \
-             }}; \
-         }} catch {{ \
-             Write-Output (\"backend-stop: tree enumeration incomplete: \" + $_.Exception.Message); \
-         }}; \
-         foreach ($entry in $snapshot) {{ \
-             Write-Output (\"backend-stop: tracked pid=\" + $entry.ProcessId + \" exe=\" + $entry.ExecutablePath); \
-         }}; \
-         taskkill.exe /PID $targetPid /T /F | Out-Null; \
-         $deadline = (Get-Date).AddSeconds(10); \
-         while ($true) {{ \
-             $allGone = $true; \
-             foreach ($entry in $snapshot) {{ \
-                 $live = Get-CimInstance Win32_Process -Filter (\"ProcessId = \" + $entry.ProcessId) -ErrorAction SilentlyContinue; \
-                 if ($null -ne $live -and [datetime]$live.CreationDate -eq [datetime]$entry.CreationDate) {{ \
-                     $allGone = $false; \
-                     Write-Output (\"backend-stop: still alive pid=\" + $entry.ProcessId); \
-                 }}; \
-             }}; \
-             if ($allGone) {{ exit 0 }}; \
-             if ((Get-Date) -ge $deadline) {{ exit 1 }}; \
-             Start-Sleep -Milliseconds 250; \
-         }}"
-    );
+    // pid reuse, not survival. Every process-table query is fail-closed: a
+    // query error, a truncated enumeration, or a tree beyond the snapshot cap
+    // aborts with exit code 2 instead of reporting a verified stop, so
+    // callers stop before replacing installation files.
+    let script = windows_backend_kill_script(pid, instance_hint);
     let output = Command::new("powershell.exe")
         .args([
             "-NoLogo",
@@ -2340,6 +2287,85 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
     Err(format!(
         "backend process {pid} is still running; close it and retry the update"
     ))
+}
+
+/// Builds the PowerShell verification script used by `kill_backend_pid`.
+///
+/// A pure function so the fail-closed paths (query errors, snapshot cap) can
+/// be regression-tested against a fake `Get-CimInstance` without touching the
+/// real process table.
+#[cfg(target_os = "windows")]
+fn windows_backend_kill_script(pid: u32, instance_hint: Option<&str>) -> String {
+    let hint_clause = match instance_hint {
+        Some(hint) => {
+            let escaped = hint.replace('\'', "''");
+            format!(
+                "if (-not $cmdline.ToLower().Contains('{escaped}'.ToLower())) {{ exit 0 }}; "
+            )
+        }
+        None => String::new(),
+    };
+    format!(
+        "$targetPid = {pid}; \
+         $ErrorActionPreference = 'Stop'; \
+         try {{ \
+             $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\"; \
+         }} catch {{ \
+             Write-Output (\"backend-stop: process query failed: \" + $_.Exception.Message); \
+             exit 2; \
+         }}; \
+         if ($null -eq $process) {{ exit 0 }}; \
+         $cmdline = [string]$process.CommandLine; \
+         if ($cmdline -notlike '*main.service.py*') {{ exit 0 }}; \
+         {hint_clause} \
+         $snapshot = @($process); \
+         $enumIncomplete = $false; \
+         try {{ \
+             $pending = New-Object System.Collections.Queue; \
+             $pending.Enqueue($targetPid); \
+             while ($pending.Count -gt 0) {{ \
+                 if ($snapshot.Count -ge 256) {{ \
+                     $enumIncomplete = $true; \
+                     break; \
+                 }}; \
+                 $parent = $pending.Dequeue(); \
+                 foreach ($child in (Get-CimInstance Win32_Process -Filter \"ParentProcessId = $parent\" -ErrorAction Stop)) {{ \
+                     $snapshot += $child; \
+                     $pending.Enqueue($child.ProcessId); \
+                 }}; \
+             }}; \
+         }} catch {{ \
+             Write-Output (\"backend-stop: tree enumeration failed: \" + $_.Exception.Message); \
+             exit 2; \
+         }}; \
+         if ($enumIncomplete) {{ \
+             Write-Output (\"backend-stop: process tree exceeded the 256-entry snapshot cap; full verification is not possible\"); \
+             exit 2; \
+         }}; \
+         foreach ($entry in $snapshot) {{ \
+             Write-Output (\"backend-stop: tracked pid=\" + $entry.ProcessId + \" exe=\" + $entry.ExecutablePath); \
+         }}; \
+         taskkill.exe /PID $targetPid /T /F | Out-Null; \
+         $deadline = (Get-Date).AddSeconds(10); \
+         while ($true) {{ \
+             $allGone = $true; \
+             try {{ \
+                 foreach ($entry in $snapshot) {{ \
+                     $live = Get-CimInstance Win32_Process -Filter (\"ProcessId = \" + $entry.ProcessId) -ErrorAction Stop; \
+                     if ($null -ne $live -and [datetime]$live.CreationDate -eq [datetime]$entry.CreationDate) {{ \
+                         $allGone = $false; \
+                         Write-Output (\"backend-stop: still alive pid=\" + $entry.ProcessId); \
+                     }}; \
+                 }}; \
+             }} catch {{ \
+                 Write-Output (\"backend-stop: liveness query failed: \" + $_.Exception.Message); \
+                 exit 2; \
+             }}; \
+             if ($allGone) {{ exit 0 }}; \
+             if ((Get-Date) -ge $deadline) {{ exit 1 }}; \
+             Start-Sleep -Milliseconds 250; \
+         }}"
+    )
 }
 
 /// Handles the kill backend pid workflow.
@@ -2635,5 +2661,116 @@ mod tests {
             .status();
         let _ = child.wait();
         result.unwrap();
+    }
+
+    /// Encodes `text` as UTF-16LE base64 for PowerShell `-EncodedCommand`.
+    #[cfg(target_os = "windows")]
+    fn base64_encode_utf16(text: &str) -> String {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut bytes = Vec::with_capacity(text.len() * 2);
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+        for chunk in bytes.chunks(3) {
+            let b0 = u32::from(chunk[0]);
+            let b1 = u32::from(chunk.get(1).copied().unwrap_or(0));
+            let b2 = u32::from(chunk.get(2).copied().unwrap_or(0));
+            let triple = (b0 << 16) | (b1 << 8) | b2;
+            out.push(ALPHABET[((triple >> 18) & 63) as usize] as char);
+            out.push(ALPHABET[((triple >> 12) & 63) as usize] as char);
+            if chunk.len() > 1 {
+                out.push(ALPHABET[((triple >> 6) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+            if chunk.len() > 2 {
+                out.push(ALPHABET[(triple & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+        out
+    }
+
+    /// Runs `composed` (fake cmdlet prelude + generated kill script) inside a
+    /// child PowerShell via `-EncodedCommand`, returning its exit code and
+    /// stdout. The fake prelude replaces `Get-CimInstance` and shadows
+    /// `taskkill.exe`, so the fail-closed paths are exercised without
+    /// touching the real process table.
+    #[cfg(target_os = "windows")]
+    fn run_kill_script_with_fake_cim(composed: &str) -> (i32, String) {
+        use std::os::windows::process::CommandExt;
+        let encoded = base64_encode_utf16(composed);
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-EncodedCommand",
+                &encoded,
+            ])
+            .creation_flags(0x08000000)
+            .output()
+            .unwrap();
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        )
+    }
+
+    /// Fail-closed regression: a child-enumeration query failure must abort
+    /// with exit code 2 instead of reading the empty result as "no children"
+    /// and reporting a verified stop.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_exits_two_when_tree_enumeration_fails() {
+        let pid = 424242_u32;
+        let script = windows_backend_kill_script(pid, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; throw 'simulated enumeration failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
+            .replace("__PID__", &pid.to_string());
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "enumeration failure must not report success: {output}"
+        );
+        assert!(output.contains("tree enumeration failed"), "{output}");
+        // The script must abort before killing or tracking anything.
+        assert!(!output.contains("tracked pid="), "{output}");
+    }
+
+    /// Fail-closed regression: a liveness-verification query failure must
+    /// abort with exit code 2 instead of reading the empty result as "gone".
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_exits_two_when_liveness_query_fails() {
+        let pid = 424242_u32;
+        let script = windows_backend_kill_script(pid, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = __PID__*') { return [PSCustomObject]@{ ProcessId = 434343; CommandLine = 'child'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/child.exe' }; }; if ($Filter -like '*ParentProcessId*') { return $null; }; throw 'simulated liveness query failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
+            .replace("__PID__", &pid.to_string());
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "liveness query failure must not report success: {output}"
+        );
+        assert!(output.contains("liveness query failed"), "{output}");
+        // Enumeration succeeded (the tree was tracked) before the failure.
+        assert!(output.contains("tracked pid="), "{output}");
+    }
+
+    /// The 256-entry snapshot cap must not silently truncate verification:
+    /// reaching the cap with nodes still pending reports exit code 2.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_reports_incomplete_snapshot_at_cap() {
+        let script = windows_backend_kill_script(424242, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = 424242; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = 424242*') { return 500000..500299 | ForEach-Object { [PSCustomObject]@{ ProcessId = $_; CommandLine = 'c'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/c.exe' } }; }; return $null; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; ";
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "an incomplete snapshot must not report success: {output}"
+        );
+        assert!(output.contains("snapshot cap"), "{output}");
+        assert!(!output.contains("tracked pid="), "{output}");
     }
 }
