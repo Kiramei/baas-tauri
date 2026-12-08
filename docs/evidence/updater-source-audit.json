@@ -1543,5 +1543,56 @@
       "docs/content/docs/en/reference/setup-toml.mdx": "7f168d8959e285644b4f7b7309ea097537377da5b596327eef9cc66ff96dba9a",
       "docs/content/docs/zh/reference/setup-toml.mdx": "1511c06b42963ba9945845b373716d43cfcd3a9a6608954d50afb2a5cf4550eb"
     }
+  },
+  "desktopUpdateRecoverySupplement": {
+    "checkedAt": "2026-12-08T17:54:28Z",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Desktop Git applies non-interactive resets and reports local failures without demoting the selected mirror",
+      "Recheck the dev release workflow referenced by the updater guide"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-term/src/processor.rs",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "5be9b4df32ac334d3aaa2b8d78998f1bb96fc63c4c5a40703c05396de00ff397",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-term/src/types.rs",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "cb0ce84396cadbb1970d7dc5da375a471edf09ffeb8e412e38e005aa96444662",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/app.rs",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "3aae49980fc935bada6844c2cbf2103ceebf5fb8537b4ad140c623089aec2853",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "c36b25805f0ae80853d08d91a43e609fe0dadf0963936d0d00db37a79b5dc14d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "3a54e728c9cebd8fa60283384694b3a4ed5331273bd9268d5c00116b2dd64178",
+        "gitContentVerified": true
+      },
+      {
+        "file": ".github/workflows/release-app.yml",
+        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
+        "sha256": "f089f2e7834a1a4226b4ff16b4776e62f9ed4f74642504c26bf632423f058788",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/reference/updater-internals.mdx": "44a37bc4415ffaeaba5383f61cf2c1d5a518d17a1ea8c1024d7973dc088fa5f3",
+      "docs/content/docs/zh/reference/updater-internals.mdx": "13958e5573ccdc1d34636bb65bf45d933f0c17ba00d230725740a6b81bd56532"
+    }
   }
 }
