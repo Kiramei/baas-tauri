@@ -2194,90 +2194,207 @@ mod tests {
         target: PathBuf,
     }
 
-    // Concurrent Git for Windows daemons can reset otherwise healthy
-    // loopback connections on CI. Keep the native transport fixtures serial.
-    #[cfg(windows)]
-    static LOCAL_GIT_DAEMON: Mutex<()> = Mutex::new(());
-
-    struct LocalGitDaemon {
-        child: std::process::Child,
+    /// Serves real smart HTTP Git requests without Git for Windows'
+    /// intermittent git-daemon socket resets. Shallow fetches still run
+    /// through libgit2 and the real upload-pack protocol.
+    struct LocalGitServer {
         url: String,
-        log: PathBuf,
-        #[cfg(windows)]
-        _exclusive: std::sync::MutexGuard<'static, ()>,
+        stop: Arc<std::sync::atomic::AtomicBool>,
+        worker: Option<thread::JoinHandle<()>>,
     }
 
-    impl Drop for LocalGitDaemon {
+    impl Drop for LocalGitServer {
         fn drop(&mut self) {
-            // Git for Windows' cmd/git.exe launches mingw64/bin/git.exe. Kill
-            // the owned test tree so the daemon cannot outlive its launcher or
-            // retain Cargo's inherited output handles after the test completes.
-            #[cfg(windows)]
-            {
-                let mut command = Command::new("taskkill.exe");
-                hide_command_window(&mut command);
-                let _ = command
-                    .args(["/PID", &self.child.id().to_string(), "/T", "/F"])
-                    .output();
-            }
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-            if let Ok(log) = fs::read_to_string(&self.log) {
-                if !log.is_empty() {
-                    eprintln!("Local Git daemon output:\n{log}");
-                }
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(worker) = self.worker.take() {
+                let _ = worker.join();
             }
         }
     }
 
-    impl LocalGitDaemon {
+    impl LocalGitServer {
         fn start(root: &Path) -> Self {
-            #[cfg(windows)]
-            let exclusive = LOCAL_GIT_DAEMON
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-            let port = listener.local_addr().unwrap().port();
-            drop(listener);
-            let log = root.join("git-daemon.log");
-            let mut command = Command::new("git");
-            hide_command_window(&mut command);
-            configure_git_cli_command(&mut command);
-            let child = command
-                .args([
-                    "daemon",
-                    "--verbose",
-                    "--reuseaddr",
-                    "--export-all",
-                    "--listen=127.0.0.1",
-                    &format!("--port={port}"),
-                    &format!("--base-path={}", root.display()),
-                ])
-                .stdout(std::process::Stdio::null())
-                .stderr(fs::File::create(&log).unwrap())
-                .spawn()
-                .unwrap();
-            let mut daemon = Self {
-                child,
-                url: format!("git://127.0.0.1:{port}/mirror"),
-                log,
-                #[cfg(windows)]
-                _exclusive: exclusive,
-            };
-            let started = Instant::now();
-            loop {
-                let log = fs::read_to_string(&daemon.log).unwrap_or_default();
-                if log.contains("Ready to rumble") {
-                    break;
+            use std::io::ErrorKind;
+            use std::net::TcpListener;
+
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let url = format!("http://{}/mirror", listener.local_addr().unwrap());
+            listener.set_nonblocking(true).unwrap();
+            let root = root.to_path_buf();
+            let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let worker_stop = Arc::clone(&stop);
+            let worker = thread::spawn(move || {
+                while !worker_stop.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((connection, _)) => {
+                            if let Err(error) = serve_git_http(&root, connection) {
+                                eprintln!("Git HTTP fixture: {error}");
+                            }
+                        }
+                        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(error) => panic!("Git HTTP fixture listener: {error}"),
+                    }
                 }
-                assert!(
-                    daemon.child.try_wait().unwrap().is_none()
-                        && started.elapsed() < Duration::from_secs(10),
-                    "local Git daemon did not start: {log}"
-                );
-                thread::sleep(Duration::from_millis(10));
+            });
+            Self {
+                url,
+                stop,
+                worker: Some(worker),
             }
-            daemon
+        }
+    }
+
+    fn serve_git_http(root: &Path, connection: std::net::TcpStream) -> std::io::Result<()> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::process::Stdio;
+
+        connection.set_nonblocking(false)?;
+        connection.set_read_timeout(Some(Duration::from_secs(10)))?;
+        connection.set_write_timeout(Some(Duration::from_secs(10)))?;
+        let mut reader = BufReader::new(connection);
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 {
+            return Ok(());
+        }
+        let request = line.clone();
+        let mut parts = request.split_whitespace();
+        let method = parts.next().unwrap_or_default();
+        let url = parts.next().unwrap_or_default();
+        let (path, query) = url.split_once('?').unwrap_or((url, ""));
+        let mut headers = std::collections::HashMap::new();
+        loop {
+            line.clear();
+            if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
+                break;
+            }
+            if let Some((field, value)) = line.split_once(':') {
+                headers.insert(field.to_ascii_lowercase(), value.trim().to_owned());
+            }
+        }
+        let header = |name| headers.get(name).map(String::as_str).unwrap_or_default();
+        if header("expect").eq_ignore_ascii_case("100-continue") {
+            reader
+                .get_mut()
+                .write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+        }
+        let body = read_git_http_body(
+            &mut reader,
+            header("content-length"),
+            header("transfer-encoding").eq_ignore_ascii_case("chunked"),
+        )?;
+
+        let mut command = Command::new("git");
+        hide_command_window(&mut command);
+        let mut child = command
+            .arg("http-backend")
+            .env("GIT_PROJECT_ROOT", root)
+            .env("GIT_HTTP_EXPORT_ALL", "1")
+            .env("PATH_INFO", path)
+            .env("QUERY_STRING", query)
+            .env("REQUEST_METHOD", method)
+            .env("CONTENT_TYPE", header("content-type"))
+            .env("CONTENT_LENGTH", body.len().to_string())
+            .env("HTTP_GIT_PROTOCOL", header("git-protocol"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let write_result = child.stdin.take().unwrap().write_all(&body);
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(std::io::Error::other(
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ));
+        }
+        write_result?;
+        write_git_http_response(&mut reader.into_inner(), &output.stdout)
+    }
+
+    fn write_git_http_response(
+        mut connection: impl std::io::Write,
+        cgi: &[u8],
+    ) -> std::io::Result<()> {
+        let (header_end, body_start) = cgi
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .map(|index| (index, index + 4))
+            .or_else(|| {
+                cgi.windows(2)
+                    .position(|window| window == b"\n\n")
+                    .map(|index| (index, index + 2))
+            })
+            .ok_or_else(|| std::io::Error::other("Git http-backend did not return CGI headers"))?;
+        let headers = std::str::from_utf8(&cgi[..header_end]).map_err(std::io::Error::other)?;
+        let mut status = "200 OK";
+        let mut response_headers = Vec::new();
+        for line in headers.lines() {
+            if let Some((name, value)) = line.split_once(": ") {
+                if name.eq_ignore_ascii_case("Status") {
+                    status = value;
+                } else if !name.eq_ignore_ascii_case("Content-Length") {
+                    response_headers.push(line);
+                }
+            }
+        }
+        let bytes = &cgi[body_start..];
+        write!(
+            connection,
+            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n",
+            bytes.len()
+        )?;
+        for header in response_headers {
+            write!(connection, "{header}\r\n")?;
+        }
+        connection.write_all(b"\r\n")?;
+        connection.write_all(bytes)
+    }
+
+    fn read_git_http_body(
+        reader: &mut impl std::io::BufRead,
+        content_length: &str,
+        chunked: bool,
+    ) -> std::io::Result<Vec<u8>> {
+        const MAX_TEST_REQUEST_BYTES: usize = 8 * 1024 * 1024;
+        let mut body = Vec::new();
+        if !chunked {
+            let size = if content_length.is_empty() {
+                0
+            } else {
+                content_length
+                    .parse::<usize>()
+                    .map_err(std::io::Error::other)?
+            };
+            if size > MAX_TEST_REQUEST_BYTES {
+                return Err(std::io::Error::other(
+                    "Git fixture request exceeded its size limit",
+                ));
+            }
+            body.resize(size, 0);
+            reader.read_exact(&mut body)?;
+            return Ok(body);
+        }
+
+        let mut line = String::new();
+        loop {
+            line.clear();
+            reader.read_line(&mut line)?;
+            let size = usize::from_str_radix(line.split(';').next().unwrap_or_default().trim(), 16)
+                .map_err(std::io::Error::other)?;
+            if size == 0 {
+                return Ok(body);
+            }
+            let start = body.len();
+            let total = start
+                .checked_add(size)
+                .filter(|&bytes| bytes <= MAX_TEST_REQUEST_BYTES)
+                .ok_or_else(|| {
+                    std::io::Error::other("Git fixture request exceeded its size limit")
+                })?;
+            body.resize(total, 0);
+            reader.read_exact(&mut body[start..])?;
+            reader.read_exact(&mut [0; 2])?;
         }
     }
 
@@ -2375,7 +2492,7 @@ mod tests {
             let checked = fixture.commit("checked by the client");
             fixture.clone_mirror(installed);
             let daemon =
-                (backend == GitBackend::Git2).then(|| LocalGitDaemon::start(fixture._dir.path()));
+                (backend == GitBackend::Git2).then(|| LocalGitServer::start(fixture._dir.path()));
             let stale_url = daemon.as_ref().map_or_else(
                 || LocalDelivery::url(&fixture.mirror),
                 |daemon| daemon.url.clone(),
@@ -2417,7 +2534,7 @@ mod tests {
             let installed = fixture.commit("installed");
             fixture.clone_target();
             fixture.clone_mirror(old);
-            let daemon = git2.then(|| LocalGitDaemon::start(fixture._dir.path()));
+            let daemon = git2.then(|| LocalGitServer::start(fixture._dir.path()));
             let url = daemon.as_ref().map_or_else(
                 || LocalDelivery::url(&fixture.mirror),
                 |daemon| daemon.url.clone(),
@@ -2514,7 +2631,7 @@ mod tests {
             fixture.commit("intermediate");
             let newest = fixture.commit("newest");
             fixture.clone_mirror(newest);
-            let daemon = git2.then(|| LocalGitDaemon::start(fixture._dir.path()));
+            let daemon = git2.then(|| LocalGitServer::start(fixture._dir.path()));
             let url = daemon.as_ref().map_or_else(
                 || LocalDelivery::url(&fixture.mirror),
                 |daemon| daemon.url.clone(),
@@ -3275,10 +3392,8 @@ or the lock file may be stale";
         );
 
         // The git2 backend classifies the same locked-file failure locally.
-        // The source is served by a local Git daemon: libgit2 rejects shallow
-        // fetches over the plain local transport, while the smart git://
-        // transport supports them (the CLI phase tolerates local paths because
-        // Git CLI ignores --depth for local clones).
+        // Serve the source over smart HTTP: libgit2 rejects shallow fetches
+        // over its plain local transport. Git CLI ignores --depth for local clones.
         let source2_dir = dir.path().join("source-git2");
         let source2 = Repository::init_opts(&source2_dir, &init).unwrap();
         fs::write(source2_dir.join("payload.exe"), b"MZ\0\0g1").unwrap();
@@ -3289,7 +3404,7 @@ or the lock file may be stale";
         source2
             .commit(Some("HEAD"), &signature, &signature, "g1", &tree, &[])
             .unwrap();
-        let daemon = LocalGitDaemon::start(dir.path());
+        let daemon = LocalGitServer::start(dir.path());
         let url2 = format!("{}/source-git2", daemon.url.trim_end_matches("/mirror"));
         let target2 = dir.path().join("checkout-git2");
         RealGitExecutor
