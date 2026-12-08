@@ -6,6 +6,7 @@ const origin = process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8318";
 const url = `${origin}/tests/browser/workspace.html?pluginPreview=1&activity=1&section=general&saveDelay=550`;
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
+page.setDefaultTimeout(15000);
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
@@ -39,6 +40,7 @@ try {
   assert(pluginsRect.y >= profileRect.y + profileRect.height);
   assert.equal(await page.locator("[data-plugin-workspace] [data-plugin-list-scroll]").count(), 0);
   assert.equal(await button("保存配置", stage).count(), 0);
+  assert.equal(await button("重新加载设置", stage).count(), 0);
   assert(await stage.getByText("第 10 章", { exact: true }).first().isVisible());
   assert.equal(
     (await commands()).filter(({ command }) => command === "update_plugin_settings").length,
@@ -97,7 +99,8 @@ try {
   await button("导入配置档的推图设置", stage).click();
   assert.equal(await episodes.inputValue(), "3,1");
   await stage.getByText("设置已保存。", { exact: true }).waitFor();
-  await button("重新加载设置", stage).click();
+  await selectPlugin("主页编辑");
+  await selectPlugin("自动推图");
   await episodes.waitFor();
   assert.equal(await episodes.inputValue(), "3,1");
   await episodes.fill("4,3");
@@ -106,6 +109,113 @@ try {
   await episodes.waitFor();
   assert.equal(await episodes.inputValue(), "4,3");
   console.log("PASS saved plugin values take precedence and edits flush when switching plugins");
+
+  const chooseTeam = async (name) => {
+    await stage.getByRole("combobox", { name: "编队来源" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const slots = stage.getByRole("combobox", { name: /号位/ });
+  assert.equal(await slots.count(), 0);
+  await chooseTeam("预设编队");
+  assert.equal(await slots.count(), 20);
+  const slot = stage.getByRole("combobox", { name: "第 2 组 · 5 号位", exact: true });
+  await slot.click();
+  await page.getByRole("option", { name: "爆发", exact: true }).click();
+  await stage.getByText("设置已保存。", { exact: true }).waitFor();
+  await chooseTeam("使用配置中的编队");
+  assert.equal(await slots.count(), 0);
+  await stage.getByText("设置已保存。", { exact: true }).waitFor();
+  const savedTeam = (await commands())
+    .filter(({ command }) => command === "update_plugin_settings")
+    .at(-1).payload.values;
+  assert.equal(savedTeam.team_method, "profile");
+  assert.deepEqual(savedTeam.team_plan, [
+    ["burst", "pierce"],
+    ["mystic", "shock", "unused", "unused", "burst"],
+  ]);
+  await chooseTeam("按攻击属性编队");
+  assert.equal(await slots.count(), 4);
+  await button("仅保留侧栏位置", stage).click();
+  await stage.getByText("设置已保存。", { exact: true }).waitFor();
+  assert.deepEqual(
+    (await commands()).filter(({ command }) => command === "update_plugin_settings").at(-1).payload
+      .values.team_plan,
+    [["burst", "pierce"]]
+  );
+  console.log(
+    "PASS compact team controls preserve saved attributes and enforce the side slots on request"
+  );
+
+  await selectPlugin("装备刷图规划");
+  const equipment = page.locator('[data-plugin-detail="baas.equipment-planner"]');
+  const entry = equipment.getByRole("group", { name: "第 1 项", exact: true });
+  await entry.waitFor();
+  const equipmentSlot = await entry.getByRole("combobox").boundingBox();
+  const equipmentTier = await entry.getByRole("spinbutton", { name: /等级/ }).boundingBox();
+  assert.equal(equipmentSlot.y, equipmentTier.y);
+  await button("添加装备", equipment).click();
+  const secondTarget = equipment.getByRole("group", { name: "第 2 项", exact: true });
+  await secondTarget.getByRole("spinbutton", { name: /数量/ }).fill("7");
+  await equipment.getByRole("button", { name: "删除第 2 项", exact: true }).click();
+  assert.equal(await secondTarget.count(), 0);
+
+  await selectPlugin("库存管理计算器");
+  const inventory = page.locator('[data-plugin-detail="baas.inventory-calculator"]');
+  const itemB = inventory.getByRole("group", { name: "B", exact: true });
+  await itemB.waitFor();
+  assert.equal(
+    await inventory
+      .locator(".plugin-records")
+      .getByRole("button", { name: /^(删除第|添加一项)/ })
+      .count(),
+    0
+  );
+  const boardCell = inventory
+    .getByRole("group", { name: /9.*5|5.*9/ })
+    .getByRole("button")
+    .first();
+  await boardCell.click();
+  assert.equal(await boardCell.getAttribute("aria-pressed"), "true");
+  await itemB.getByRole("spinbutton", { name: "B · 宽" }).fill("3");
+  assert.equal(await boardCell.getAttribute("aria-pressed"), "false");
+  console.log("PASS equipment and inventory use compact records with working inputs");
+
+  await selectPlugin("主页编辑");
+  const home = page.locator('[data-plugin-detail="baas.home-editor"]');
+  const source = home.locator('[data-home-layout-section="shortcuts"]');
+  const grip = source.locator("[data-home-layout-handle]");
+  const target = home.locator('[data-home-layout-section="assets"]');
+  await grip.scrollIntoViewIfNeeded();
+  const gripBox = await grip.boundingBox();
+  const sourceBox = await source.boundingBox();
+  const targetBox = await target.boundingBox();
+  await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    gripBox.x + gripBox.width / 2,
+    gripBox.y + gripBox.height / 2 + targetBox.y - sourceBox.y,
+    {
+      steps: 16,
+    }
+  );
+  assert.equal(await page.getByText("松开以导入配置压缩包").count(), 0);
+  await page.mouse.up();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("[data-home-layout-section]")
+        ?.getAttribute("data-home-layout-section") === "assets"
+  );
+  assert.equal(await page.getByText("松开以导入配置压缩包").count(), 0);
+  assert(!(await commands()).some(({ command }) => command === "import_config"));
+  await button("保存配置", home).click();
+  await home.getByText("设置已保存。", { exact: true }).waitFor();
+  assert.deepEqual(
+    (await commands()).filter(({ command }) => command === "update_plugin_settings").at(-1).payload
+      .values.section_order,
+    ["assets", "shortcuts", "tasks", "logs"]
+  );
+  console.log("PASS pointer drag reorders home sections without starting archive import");
 
   await selectPlugin("反和谐");
   await artwork.getByText("恢复国服原始立绘", { exact: true }).waitFor();
@@ -136,6 +246,28 @@ try {
   console.log("PASS removed configuration entries, flush disclosure alignment, 32px reload button");
 
   await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(url);
+  const pluginPicker = page.getByRole("combobox", { name: "已安装插件" });
+  await pluginPicker.click();
+  await page.getByRole("option", { name: "装备刷图规划" }).click();
+  const narrowFields = equipment.locator(".plugin-records");
+  const narrowTier = narrowFields.getByRole("spinbutton", { name: /等级/ });
+  await narrowFields
+    .locator(".plugin-record-label")
+    .filter({ hasText: /^等级$/ })
+    .waitFor();
+  const fieldBox = await narrowTier.boundingBox();
+  const editorBox = await narrowFields.boundingBox();
+  assert(fieldBox.width > 40);
+  assert(fieldBox.x + fieldBox.width <= editorBox.x + editorBox.width);
+  await pluginPicker.click();
+  await page.getByRole("option", { name: "库存管理计算器" }).click();
+  const narrowWidth = inventory.getByRole("spinbutton", { name: "C · 宽" });
+  await narrowWidth.waitFor();
+  assert((await narrowWidth.boundingBox()).width > 40);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log("PASS narrow equipment and inventory have visible labels and usable columns");
+
   await page.goto(url + "&legacyPlugins=1");
   await stage.getByRole("switch", { name: "手动首领战" }).waitFor();
   assert(await normal.isEnabled());

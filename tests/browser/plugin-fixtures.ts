@@ -40,6 +40,8 @@ export const pluginFixtures: PluginDescriptor[] = [
           maxItems: 4,
           items: {
             type: "array",
+            minItems: 1,
+            maxItems: 5,
             items: { type: "string", enum: ["burst", "pierce", "mystic", "shock", "unused"] },
           },
         },
@@ -161,9 +163,16 @@ export const pluginFixtures: PluginDescriptor[] = [
             items: {
               type: "array",
               title: { zh: "备品规格", en: "Items" },
-              default: [{ width: 2, height: 2, count: 1 }],
+              minItems: 3,
+              maxItems: 3,
+              default: [
+                { width: 2, height: 2, count: 1 },
+                { width: 1, height: 2, count: 2 },
+                { width: 1, height: 1, count: 0 },
+              ],
               items: {
                 type: "object",
+                required: ["width", "height", "count"],
                 properties: {
                   width: { type: "integer", title: { zh: "宽", en: "Width" }, minimum: 1 },
                   height: { type: "integer", title: { zh: "高", en: "Height" }, minimum: 1 },
@@ -212,5 +221,8 @@ export const savedAutoPushValues: Record<string, JsonValue> = {
   simple_mode: true,
   manual_boss: false,
   team_method: "profile",
-  team_plan: [],
+  team_plan: [
+    ["burst", "pierce"],
+    ["mystic", "shock"],
+  ],
 };

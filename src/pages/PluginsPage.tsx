@@ -576,28 +576,38 @@ function PluginDetail({
         ? t("plugins.permissionDevice")
         : permission
   );
-  const settingsActions = (
+  const savingAutomatically = autoPush && autoSaveStatus.state === "saving";
+  const showSaveStatus =
+    saved || savingAutomatically || (autoPush && autoSaveStatus.state === "saved");
+  const revisionConflict =
+    autoPush &&
+    autoSaveStatus.state === "error" &&
+    autoSaveStatus.error instanceof PluginRequestError &&
+    autoSaveStatus.error.code.toLowerCase() === "revision_conflict";
+  const settingsActions = (!autoPush || useProfileStage || showSaveStatus) && (
     <div className="flex flex-wrap items-center gap-2" data-plugin-settings-actions>
       {!autoPush && (
-        <Button
-          size="sm"
-          className="text-xs"
-          disabled={busy || invalid || settingsIssues.length > 0 || !settingsDirty}
-          onClick={() => void save()}
-        >
-          {t("plugins.saveSettings")}
-        </Button>
+        <>
+          <Button
+            size="sm"
+            className="text-xs"
+            disabled={busy || invalid || settingsIssues.length > 0 || !settingsDirty}
+            onClick={() => void save()}
+          >
+            {t("plugins.saveSettings")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            disabled={busy}
+            onClick={() => setReload((value) => value + 1)}
+          >
+            <RefreshCw />
+            {t("plugins.reloadSettings")}
+          </Button>
+        </>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-xs"
-        disabled={busy || (autoPush && autoSaveStatus.state === "saving")}
-        onClick={() => setReload((value) => value + 1)}
-      >
-        <RefreshCw />
-        {t("plugins.reloadSettings")}
-      </Button>
       {useProfileStage && (
         <Button
           variant="ghost"
@@ -609,10 +619,9 @@ function PluginDetail({
           {t("plugins.autoPush.importProfile")}
         </Button>
       )}
-      {(saved ||
-        (autoPush && (autoSaveStatus.state === "saving" || autoSaveStatus.state === "saved"))) && (
+      {showSaveStatus && (
         <span role="status" className="text-xs text-muted-foreground">
-          {autoSaveStatus.state === "saving" ? t("plugins.saving") : t("plugins.saved")}
+          {savingAutomatically ? t("plugins.saving") : t("plugins.saved")}
         </span>
       )}
     </div>
@@ -659,7 +668,16 @@ function PluginDetail({
         </p>
       )}
       {error ? <ErrorNotice error={error} /> : null}
-      {autoPush && autoSaveStatus.state === "error" && <ErrorNotice error={autoSaveStatus.error} />}
+      {autoPush && autoSaveStatus.state === "error" && (
+        <div className="space-y-2">
+          <ErrorNotice error={autoSaveStatus.error} />
+          {revisionConflict && (
+            <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
+              {t("plugins.autoPush.useServerSettings")}
+            </Button>
+          )}
+        </div>
+      )}
       {plugin.actions.length > 0 &&
         plugin.state === "available" &&
         configId &&
@@ -714,7 +732,7 @@ function PluginDetail({
           </div>
         ) : (
           <Button size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
-            {t("plugins.reloadSettings")}
+            {autoPush ? t("plugins.refresh") : t("plugins.reloadSettings")}
           </Button>
         ))}
       {selectedAction && plugin.state === "available" && (

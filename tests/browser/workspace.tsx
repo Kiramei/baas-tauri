@@ -496,14 +496,16 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
       const plugin = pluginFixtures.find(({ id }) => id === pluginId);
       if (!plugin) throw new Error("Missing fixture plugin");
       const key = `${configId}:${pluginId}`;
+      const teamPreview = query.get("teamPreview") === "1";
       const saved =
-        pluginId === "baas.auto-push" && (configId === "beta" || query.get("savedPlugin") === "1");
+        pluginId === "baas.auto-push" &&
+        (configId === "beta" || query.get("savedPlugin") === "1" || teamPreview);
       const initial = previewPluginSettings.get(key) ?? {
         config_id: configId,
         plugin_id: pluginId,
         revision: saved ? 3 : 0,
         values: saved
-          ? savedAutoPushValues
+          ? { ...savedAutoPushValues, team_method: teamPreview ? "preset" : "profile" }
           : (pluginDefaults(plugin.settings_schema) as PluginSettings["values"]),
       };
       if (

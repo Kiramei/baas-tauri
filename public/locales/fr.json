@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}} entrées",
     "autoPush": {
       "currentPage": "Reprendre la page actuelle",
-      "importProfile": "Importer les réglages de progression du profil"
+      "importProfile": "Importer les réglages de progression du profil",
+      "keepSideSlots": "Garder les emplacements latéraux",
+      "sideLimit": "Les équipes latérales utilisent un groupe de quatre emplacements au maximum.",
+      "teamAttributes": "Attributs des équipes",
+      "teamGroup": "Groupe {{group}}",
+      "teamSlot": "Groupe {{group}} · emplacement {{slot}}",
+      "useServerSettings": "Utiliser les réglages du serveur"
     },
     "builtin": "Intégrée",
     "catalog": "Extensions installées",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "Choisir une action",
     "equipment": {
+      "addTarget": "Ajouter un équipement",
       "blueprint": "Plan",
       "covered": "Objectif déjà atteint",
       "gear": "Équipement",

@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}} 項目",
     "autoPush": {
       "currentPage": "現在の画面を引き継ぐ",
-      "importProfile": "プロファイルの攻略設定を読み込む"
+      "importProfile": "プロファイルの攻略設定を読み込む",
+      "keepSideSlots": "サイド編成の枠のみ保持",
+      "sideLimit": "サイド編成は1グループ、最大4枠です。",
+      "teamAttributes": "編成の攻撃タイプ",
+      "teamGroup": "グループ {{group}}",
+      "teamSlot": "グループ {{group}}・スロット {{slot}}",
+      "useServerSettings": "サーバーの設定を使用"
     },
     "builtin": "内蔵",
     "catalog": "インストール済み",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "操作を選択",
     "equipment": {
+      "addTarget": "装備を追加",
       "blueprint": "設計図",
       "covered": "目標達成済み",
       "gear": "装備",

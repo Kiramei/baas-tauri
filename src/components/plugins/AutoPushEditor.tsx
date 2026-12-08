@@ -1,4 +1,5 @@
 import BuiltinToolForm from "./BuiltinToolForm";
+import AutoPushTeamEditor from "./AutoPushTeamEditor";
 import { ConfigurationGroup } from "@/components/configuration/ConfigurationControls";
 import { StageActionButton, StageEditor } from "@/features/StageConfig";
 import {
@@ -60,11 +61,21 @@ export default function AutoPushEditor({
     Object.entries(plugin.settings_schema.properties ?? {}).filter(([key]) => !stageFields.has(key))
   );
   const fields = jsonRecord(value);
+  const { team_method, team_plan, ...otherFields } = additionalFields;
+  const inlineTeams =
+    team_method?.type === "string" &&
+    team_method.enum?.includes("profile") &&
+    team_method.enum.every((mode) => mode === "profile" || mode === "side" || mode === "preset") &&
+    team_plan?.type === "array" &&
+    team_plan.items?.type === "array" &&
+    team_plan.items.items?.type === "string" &&
+    team_plan.items.items.enum?.includes("unused");
+  const schemaFields = inlineTeams ? otherFields : additionalFields;
   const additionalValues = Object.fromEntries(
-    Object.entries(fields).filter(([key]) => !stageFields.has(key))
+    Object.entries(fields).filter(([key]) => Object.hasOwn(schemaFields, key))
   );
-  const stageValues = Object.fromEntries(
-    Object.entries(fields).filter(([key]) => stageFields.has(key))
+  const untouchedValues = Object.fromEntries(
+    Object.entries(fields).filter(([key]) => !Object.hasOwn(schemaFields, key))
   );
   const currentPageActions = actions.filter(
     ({ id }) => id === "current_stage" || id === "current_story"
@@ -121,18 +132,29 @@ export default function AutoPushEditor({
         )}
         {Object.keys(additionalFields).length > 0 && (
           <ConfigurationGroup title={t("team")}>
-            <BuiltinToolForm
-              plugin={plugin}
-              schema={{
-                ...plugin.settings_schema,
-                properties: additionalFields,
-                description: undefined,
-              }}
-              value={additionalValues}
-              disabled={disabled}
-              onInvalid={onInvalid}
-              onChange={(next) => onChange({ ...jsonRecord(next), ...stageValues })}
-            />
+            {inlineTeams && (
+              <AutoPushTeamEditor
+                methodSchema={team_method}
+                planSchema={team_plan}
+                values={fields}
+                disabled={disabled}
+                onChange={(patch) => onChange({ ...fields, ...patch })}
+              />
+            )}
+            {Object.keys(schemaFields).length > 0 && (
+              <BuiltinToolForm
+                plugin={plugin}
+                schema={{
+                  ...plugin.settings_schema,
+                  properties: schemaFields,
+                  description: undefined,
+                }}
+                value={additionalValues}
+                disabled={disabled}
+                onInvalid={onInvalid}
+                onChange={(next) => onChange({ ...untouchedValues, ...jsonRecord(next) })}
+              />
+            )}
           </ConfigurationGroup>
         )}
       </StageEditor>

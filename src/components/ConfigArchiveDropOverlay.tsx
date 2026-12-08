@@ -187,13 +187,11 @@ const ConfigArchiveDropOverlay: React.FC = () => {
       if (disposed) return;
       unlisten = await getCurrentWebview().onDragDropEvent((event) => {
         const payload = event.payload;
+        // Start the overlay from a native event that identifies actual files.
         if (payload.type === "enter") {
           const paths = payload.paths ?? [];
+          if (!paths.length) return;
           setDropState(paths.some(isZipName) ? "zip" : "invalid");
-          return;
-        }
-        if (payload.type === "over") {
-          setDropState((current) => current ?? "zip");
           return;
         }
         if (payload.type === "leave") {
@@ -202,7 +200,9 @@ const ConfigArchiveDropOverlay: React.FC = () => {
         }
         if (payload.type === "drop") {
           resetDrag();
-          const zipPaths = (payload.paths ?? []).filter(isZipName);
+          const paths = payload.paths ?? [];
+          if (!paths.length) return;
+          const zipPaths = paths.filter(isZipName);
           void importArchives(
             zipPaths.map((path) => ({
               name: archiveNameFromPath(path),

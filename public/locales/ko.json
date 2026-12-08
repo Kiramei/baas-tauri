@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}}개 항목",
     "autoPush": {
       "currentPage": "현재 화면 이어서 진행",
-      "importProfile": "프로필의 스테이지 설정 가져오기"
+      "importProfile": "프로필의 스테이지 설정 가져오기",
+      "keepSideSlots": "사이드 슬롯만 유지",
+      "sideLimit": "사이드 편성은 한 그룹에 최대 네 자리까지 사용할 수 있습니다.",
+      "teamAttributes": "편성 속성",
+      "teamGroup": "{{group}}그룹",
+      "teamSlot": "{{group}}그룹 · {{slot}}번 슬롯",
+      "useServerSettings": "서버 설정 사용"
     },
     "builtin": "기본 제공",
     "catalog": "설치된 플러그인",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "작업 선택",
     "equipment": {
+      "addTarget": "장비 추가",
       "blueprint": "설계도",
       "covered": "목표 달성 완료",
       "gear": "장비",

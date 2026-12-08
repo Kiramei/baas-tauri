@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}} 项",
     "autoPush": {
       "currentPage": "当前页面接管",
-      "importProfile": "导入配置档的推图设置"
+      "importProfile": "导入配置档的推图设置",
+      "keepSideSlots": "仅保留侧栏位置",
+      "sideLimit": "侧栏编队最多使用一组四个位置。",
+      "teamAttributes": "编队属性",
+      "teamGroup": "第 {{group}} 组",
+      "teamSlot": "第 {{group}} 组 · {{slot}} 号位",
+      "useServerSettings": "采用服务器上的设置"
     },
     "builtin": "内置",
     "catalog": "已安装插件",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "选择操作",
     "equipment": {
+      "addTarget": "添加装备",
       "blueprint": "设计图",
       "covered": "目标已满足",
       "gear": "装备",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ConfigurationInput,
@@ -7,7 +8,7 @@ import {
   ConfigurationSelect,
   ConfigurationToggle,
 } from "@/components/configuration/ConfigurationControls";
-import { dateTimeInput, dateTimeIso } from "@/shared/PluginTools";
+import { dateTimeInput, dateTimeIso, jsonRecord } from "@/shared/PluginTools";
 import {
   pluginDefaults,
   pluginJsonEqual,
@@ -15,6 +16,11 @@ import {
   type JsonValue,
   type PluginSchema,
 } from "@/shared/Plugins";
+
+interface RecordRows {
+  addLabel?: string;
+  rowLabels?: readonly string[];
+}
 
 interface FieldProps {
   schema: PluginSchema;
@@ -24,6 +30,8 @@ interface FieldProps {
   label: string;
   required?: boolean;
   disabled?: boolean;
+  inputLabel?: string;
+  records?: Record<string, RecordRows>;
   formatEnum?: (value: JsonValue) => string | undefined;
   onInvalid: (path: string, invalid: boolean) => void;
 }
@@ -52,6 +60,7 @@ function ArrayField({
   disabled,
   onInvalid,
   formatEnum,
+  records,
 }: FieldProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -73,6 +82,137 @@ function ArrayField({
   useEffect(() => clearInvalid, [clearInvalid]);
   const minimum = schema.minItems ?? 0;
   const maximum = schema.maxItems ?? 256;
+  const presentation = records?.[path];
+  const columns = Object.entries(itemSchema.properties ?? {});
+  const compact =
+    presentation &&
+    itemSchema.type === "object" &&
+    !itemSchema.description &&
+    columns.length > 0 &&
+    columns.length <= 4 &&
+    columns.every(
+      ([, field]) =>
+        (field.type === "string" || field.type === "number" || field.type === "integer") &&
+        !field.description &&
+        !field.format
+    );
+  const add = () => onChange([...values, pluginArrayEntryDefault(itemSchema)]);
+  if (compact) {
+    const showRowName = Boolean(presentation.rowLabels);
+    const showRemove = minimum < maximum || values.length > minimum;
+    const gridStyle = {
+      gridTemplateColumns: [
+        showRowName && "1.25rem",
+        columns
+          .map(([, field]) => (field.type === "string" ? "minmax(0, 2fr)" : "minmax(0, 1fr)"))
+          .join(" "),
+        showRemove && "2rem",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+    const someOptional = columns.some(([key]) => !itemSchema.required?.includes(key));
+    const columnLabel = (key: string, field: PluginSchema) =>
+      `${pluginText(field.title, i18n.language) || key}${someOptional && itemSchema.required?.includes(key) ? " *" : ""}`;
+    return (
+      <fieldset
+        disabled={disabled}
+        aria-describedby={schema.description ? `${id}-hint` : undefined}
+        className="plugin-fieldset plugin-records"
+      >
+        <legend className="settings-label">{label}</legend>
+        <div className="min-w-0">
+          {schema.description && (
+            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+              {pluginText(schema.description, i18n.language)}
+            </p>
+          )}
+          {values.length > 0 && (
+            <div
+              className="plugin-record-row plugin-record-heading"
+              style={gridStyle}
+              aria-hidden="true"
+            >
+              {showRowName && <span />}
+              {columns.map(([key, field]) => (
+                <span key={key}>{columnLabel(key, field)}</span>
+              ))}
+            </div>
+          )}
+          {values.map((entry, index) => {
+            const rowName =
+              presentation.rowLabels?.[index] ?? t("plugins.entryLabel", { index: index + 1 });
+            const row = jsonRecord(entry);
+            return (
+              <div
+                className="plugin-record-row"
+                style={gridStyle}
+                key={index}
+                role="group"
+                aria-label={rowName}
+              >
+                {showRowName && <span className="settings-label self-center">{rowName}</span>}
+                {columns.map(([key, field]) => {
+                  const name = columnLabel(key, field);
+                  return (
+                    <div className="plugin-record-cell" key={key}>
+                      <span className="plugin-record-label" aria-hidden="true">
+                        {name}
+                      </span>
+                      <SchemaField
+                        schema={field}
+                        value={row[key]}
+                        path={`${path}[${index}].${key}`}
+                        label={key}
+                        inputLabel={`${rowName} · ${name}`}
+                        required={itemSchema.required?.includes(key)}
+                        disabled={disabled}
+                        formatEnum={formatEnum}
+                        onInvalid={trackInvalid}
+                        onChange={(next) => {
+                          const updated = { ...row };
+                          if (next === undefined) delete updated[key];
+                          else updated[key] = next;
+                          onChange(values.map((item, i) => (i === index ? updated : item)));
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+                {showRemove && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label={t("plugins.removeEntry", { index: index + 1 })}
+                    disabled={disabled || values.length <= minimum}
+                    onClick={() => {
+                      clearInvalid();
+                      onChange(values.filter((_, i) => i !== index));
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+          {values.length < maximum && (
+            <button
+              type="button"
+              className="configuration-action mt-2"
+              onClick={add}
+              disabled={disabled}
+            >
+              <Plus size={14} aria-hidden="true" />
+              {presentation.addLabel ?? t("plugins.addEntry")}
+            </button>
+          )}
+        </div>
+      </fieldset>
+    );
+  }
   return (
     <fieldset
       disabled={disabled}
@@ -131,7 +271,7 @@ function ArrayField({
           variant="outline"
           size="sm"
           disabled={disabled || values.length >= maximum}
-          onClick={() => onChange([...values, pluginArrayEntryDefault(itemSchema)])}
+          onClick={add}
         >
           {t("plugins.addEntry")}
         </Button>
@@ -144,7 +284,19 @@ function ArrayField({
 }
 
 function SchemaField(props: FieldProps) {
-  const { schema, value, onChange, path, label, required, disabled, onInvalid, formatEnum } = props;
+  const {
+    schema,
+    value,
+    onChange,
+    path,
+    label,
+    required,
+    disabled,
+    onInvalid,
+    formatEnum,
+    inputLabel,
+    records,
+  } = props;
   const { t, i18n } = useTranslation();
   const fieldLabel = `${pluginText(schema.title, i18n.language) || label}${required ? " *" : ""}`;
   const description = pluginText(schema.description, i18n.language) || undefined;
@@ -161,6 +313,7 @@ function SchemaField(props: FieldProps) {
         required={schema.required?.includes(key)}
         disabled={disabled}
         formatEnum={formatEnum}
+        records={records}
         onInvalid={onInvalid}
         onChange={(next) => {
           const object = { ...values };
@@ -196,7 +349,8 @@ function SchemaField(props: FieldProps) {
     if (!required) options.unshift({ value: "unset", label: t("common.choose") });
     return (
       <ConfigurationSelect
-        label={fieldLabel}
+        label={inputLabel ? undefined : fieldLabel}
+        ariaLabel={inputLabel}
         description={description}
         value={index < 0 ? "" : String(index)}
         placeholder={t("common.choose")}
@@ -228,7 +382,9 @@ function SchemaField(props: FieldProps) {
   const numeric = schema.type === "number" || schema.type === "integer";
   return (
     <ConfigurationInput
-      label={fieldLabel}
+      label={inputLabel ? undefined : fieldLabel}
+      aria-label={inputLabel}
+      childClassName={inputLabel ? "h-8 text-xs md:text-xs" : undefined}
       description={
         dateTime ? [description, t("plugins.dateTimeHint")].filter(Boolean).join(" ") : description
       }
@@ -267,12 +423,14 @@ export default function PluginSchemaForm({
   disabled,
   onInvalid,
   formatEnum,
+  records,
 }: {
   schema: PluginSchema;
   value: JsonValue;
   onChange: (value: JsonValue) => void;
   disabled?: boolean;
   formatEnum?: (value: JsonValue) => string | undefined;
+  records?: Record<string, RecordRows>;
   onInvalid: (path: string, invalid: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -287,6 +445,7 @@ export default function PluginSchemaForm({
       disabled={disabled}
       onChange={(next) => onChange(next ?? pluginDefaults(schema))}
       formatEnum={formatEnum}
+      records={records}
       onInvalid={onInvalid}
     />
   );

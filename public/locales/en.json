@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}} entries",
     "autoPush": {
       "currentPage": "Current page takeover",
-      "importProfile": "Import progression settings from profile"
+      "importProfile": "Import progression settings from profile",
+      "keepSideSlots": "Keep side slots only",
+      "sideLimit": "Side teams use one group of four slots at most.",
+      "teamAttributes": "Team attributes",
+      "teamGroup": "Group {{group}}",
+      "teamSlot": "Group {{group}} · Slot {{slot}}",
+      "useServerSettings": "Use server settings"
     },
     "builtin": "Built in",
     "catalog": "Installed plugins",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "Choose an action",
     "equipment": {
+      "addTarget": "Add equipment",
       "blueprint": "Blueprint",
       "covered": "Target already met",
       "gear": "Equipment",

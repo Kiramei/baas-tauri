@@ -1213,7 +1213,13 @@
     "arrayLimit": "{{count}} / {{maximum}} Einträge",
     "autoPush": {
       "currentPage": "Aktuelle Seite übernehmen",
-      "importProfile": "Fortschrittseinstellungen aus dem Profil importieren"
+      "importProfile": "Fortschrittseinstellungen aus dem Profil importieren",
+      "keepSideSlots": "Nur Seitenplätze behalten",
+      "sideLimit": "Seitenteams verwenden höchstens vier Plätze in einer Gruppe.",
+      "teamAttributes": "Teamattribute",
+      "teamGroup": "Gruppe {{group}}",
+      "teamSlot": "Gruppe {{group}} · Platz {{slot}}",
+      "useServerSettings": "Servereinstellungen übernehmen"
     },
     "builtin": "Integriert",
     "catalog": "Installierte Plugins",
@@ -1410,6 +1416,7 @@
   "pluginTools": {
     "chooseAction": "Aktion auswählen",
     "equipment": {
+      "addTarget": "Ausrüstung hinzufügen",
       "blueprint": "Bauplan",
       "covered": "Ziel bereits erreicht",
       "gear": "Ausrüstung",

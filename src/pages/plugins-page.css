@@ -43,6 +43,45 @@
   padding-inline-start: 12px;
 }
 
+.plugin-record-row {
+  display: grid;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 5px;
+}
+
+.plugin-record-cell {
+  min-width: 0;
+}
+
+.plugin-record-heading,
+.plugin-record-label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-record-label {
+  display: none;
+}
+
+.plugin-record-cell [data-slot="select-trigger"] {
+  height: 32px;
+  font-size: 12px;
+}
+
+@media (max-width: 639px) {
+  .plugin-record-heading {
+    display: none;
+  }
+
+  .plugin-record-label {
+    display: block;
+    margin-bottom: 4px;
+  }
+}
+
 @media (min-width: 1280px) {
   .app-page-scroll[data-page="plugins"] > .plugin-workspace {
     height: 100%;
