@@ -1545,12 +1545,13 @@
     }
   },
   "desktopUpdateRecoverySupplement": {
-    "checkedAt": "2026-12-08T17:54:28Z",
+    "checkedAt": "2026-12-08T18:09:15Z",
     "verificationKind": "code inspection and pinned Git-content comparison",
     "runtimeUpdateExecuted": false,
     "scope": [
       "Desktop Git applies non-interactive resets and reports local failures without demoting the selected mirror",
-      "Recheck the dev release workflow referenced by the updater guide"
+      "Recheck the dev release workflow referenced by the updater guide",
+      "Retest shallow Git updates and the locked-file regression against a local smart HTTP fixture"
     ],
     "sources": [
       {
@@ -1573,8 +1574,8 @@
       },
       {
         "file": "crates/baas-updater/src/repo.rs",
-        "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
-        "sha256": "c36b25805f0ae80853d08d91a43e609fe0dadf0963936d0d00db37a79b5dc14d",
+        "revision": "c9fac6ddbc899d959a89e18fd28748fc9db573ab",
+        "sha256": "7fdaddbda6f3072c7dc23e1a17ca764572172f82dc6ba0709e6ce9c844364658",
         "gitContentVerified": true
       },
       {
