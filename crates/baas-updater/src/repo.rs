@@ -833,6 +833,20 @@ impl RealGitExecutor {
         }
         let verified = guard.require_target(target)?;
         let object = repo.find_object(verified, Some(git2::ObjectType::Commit))?;
+        let index_lock = repo.path().join("index.lock");
+        match fs::symlink_metadata(&index_lock) {
+            Ok(_) => {
+                return Err(local_workspace_error(
+                    target,
+                    format!(
+                        "Git index is locked at {}. Check for an active Git operation before removing a stale lock",
+                        index_lock.display()
+                    ),
+                ));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(local_workspace_error(target, error)),
+        }
         remove_git_index(target)?;
         // A failed hard reset is a local condition (locked file, permission,
         // stale lock), not a source failure: mirror failover cannot fix it.
@@ -870,8 +884,6 @@ impl<E: GitExecutor> RepoManager<E> {
         let branch = repository_branch(options.kind)?;
         let mut last_error: Option<UpdaterError> = None;
         let mut can_keep_installed = options.expected_sha.is_some();
-        let mut local_retries: u8 = 0;
-        let mut retry_source: Option<String> = None;
         let probe_urls = expected_urls
             .iter()
             .map(|url| (url.clone(), url.clone()))
@@ -880,59 +892,32 @@ impl<E: GitExecutor> RepoManager<E> {
 
         loop {
             self.executor.check_cancelled()?;
-            let source_url = match retry_source.take() {
-                // A local condition is not a source failure: retry the same
-                // source instead of racing the ranking again.
-                Some(url) => url,
-                None => match selector.next_source(
-                    &probe_urls,
-                    probe,
-                    output,
-                    &format!("{} repository", options.kind.as_str()),
-                ) {
-                    Ok(url) => url,
-                    Err(error) => {
-                        let detail = last_error
-                            .map(|last| format!("; last error: {}", last.message()))
-                            .unwrap_or_default();
-                        let message = format!("{}{detail}", error.message());
-                        return Err(if can_keep_installed {
-                            UpdaterError::VersionUnavailable(message)
-                        } else {
-                            UpdaterError::Git(message)
-                        });
-                    }
-                },
+            let source_url = match selector.next_source(
+                &probe_urls,
+                probe,
+                output,
+                &format!("{} repository", options.kind.as_str()),
+            ) {
+                Ok(url) => url,
+                Err(error) => {
+                    let detail = last_error
+                        .map(|last| format!("; last error: {}", last.message()))
+                        .unwrap_or_default();
+                    let message = format!("{}{detail}", error.message());
+                    return Err(if can_keep_installed {
+                        UpdaterError::VersionUnavailable(message)
+                    } else {
+                        UpdaterError::Git(message)
+                    });
+                }
             };
             match self.sync_source(options, &source_url, &branch, output) {
                 Ok(result) => {
                     selector.mark_succeeded(&source_url)?;
                     return Ok(result);
                 }
-                Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
-                Err(error @ (UpdaterError::Local(_) | UpdaterError::Io(_))) => {
-                    // A local filesystem condition (locked file, permission,
-                    // stale lock) is not a repository source failure. Demoting
-                    // mirrors would punish healthy sources for it, so retry
-                    // the same source a bounded number of times and then stop
-                    // with the original error instead of cycling sources.
-                    self.executor.check_cancelled()?;
-                    local_retries = local_retries.saturating_add(1);
-                    if local_retries > MAX_LOCAL_UPDATE_RETRIES {
-                        output.line(OutputStyle::Error, &format!("{error}"));
-                        return Err(UpdaterError::Local(format!(
-                            "{error}; close any process using {} and retry",
-                            options.target_dir.display()
-                        )));
-                    }
-                    output.line(
-                        OutputStyle::Warning,
-                        &format!(
-                            "{error}; retrying the same source ({local_retries}/{MAX_LOCAL_UPDATE_RETRIES})"
-                        ),
-                    );
-                    thread::sleep(Duration::from_millis(500 * u64::from(local_retries)));
-                    retry_source = Some(source_url);
+                Err(error @ (UpdaterError::Cancelled | UpdaterError::Local(_))) => {
+                    return Err(error);
                 }
                 Err(error) => {
                     self.executor.check_cancelled()?;
@@ -958,6 +943,39 @@ impl<E: GitExecutor> RepoManager<E> {
     }
 
     fn sync_source(
+        &self,
+        options: &RepoSyncOptions,
+        url: &str,
+        branch: &str,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<RepoSyncResult> {
+        let mut retries = 0;
+        loop {
+            match self.sync_source_once(options, url, branch, output) {
+                Err(error @ (UpdaterError::Local(_) | UpdaterError::Io(_))) => {
+                    self.executor.check_cancelled()?;
+                    if retries == MAX_LOCAL_UPDATE_RETRIES {
+                        output.line(OutputStyle::Error, &format!("{error}"));
+                        return Err(UpdaterError::Local(format!(
+                            "{error}; close any process using {} and retry",
+                            options.target_dir.display()
+                        )));
+                    }
+                    retries += 1;
+                    output.line(
+                        OutputStyle::Warning,
+                        &format!(
+                            "{error}; retrying the same source ({retries}/{MAX_LOCAL_UPDATE_RETRIES})"
+                        ),
+                    );
+                    thread::sleep(Duration::from_millis(500 * u64::from(retries)));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn sync_source_once(
         &self,
         options: &RepoSyncOptions,
         url: &str,
@@ -1686,7 +1704,7 @@ fn remove_git_index(target: &Path) -> UpdaterResult<()> {
 /// Marks a failure that happened while applying an already-fetched update to
 /// the local working tree. Retrying another mirror cannot repair these, so
 /// the error keeps its original detail and names the affected path.
-fn local_workspace_error(target: &Path, error: impl std::fmt::Display) -> UpdaterError {
+pub(crate) fn local_workspace_error(target: &Path, error: impl std::fmt::Display) -> UpdaterError {
     UpdaterError::Local(format!("{error}; local path {}", target.display()))
 }
 
@@ -2176,10 +2194,17 @@ mod tests {
         target: PathBuf,
     }
 
+    // Concurrent Git for Windows daemons can reset otherwise healthy
+    // loopback connections on CI. Keep the native transport fixtures serial.
+    #[cfg(windows)]
+    static LOCAL_GIT_DAEMON: Mutex<()> = Mutex::new(());
+
     struct LocalGitDaemon {
         child: std::process::Child,
         url: String,
         log: PathBuf,
+        #[cfg(windows)]
+        _exclusive: std::sync::MutexGuard<'static, ()>,
     }
 
     impl Drop for LocalGitDaemon {
@@ -2207,6 +2232,10 @@ mod tests {
 
     impl LocalGitDaemon {
         fn start(root: &Path) -> Self {
+            #[cfg(windows)]
+            let exclusive = LOCAL_GIT_DAEMON
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
             let port = listener.local_addr().unwrap().port();
             drop(listener);
@@ -2228,16 +2257,23 @@ mod tests {
                 .stderr(fs::File::create(&log).unwrap())
                 .spawn()
                 .unwrap();
-            let daemon = Self {
+            let mut daemon = Self {
                 child,
                 url: format!("git://127.0.0.1:{port}/mirror"),
                 log,
+                #[cfg(windows)]
+                _exclusive: exclusive,
             };
             let started = Instant::now();
-            while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            loop {
+                let log = fs::read_to_string(&daemon.log).unwrap_or_default();
+                if log.contains("Ready to rumble") {
+                    break;
+                }
                 assert!(
-                    started.elapsed() < Duration::from_secs(5),
-                    "local Git daemon did not start"
+                    daemon.child.try_wait().unwrap().is_none()
+                        && started.elapsed() < Duration::from_secs(10),
+                    "local Git daemon did not start: {log}"
                 );
                 thread::sleep(Duration::from_millis(10));
             }
