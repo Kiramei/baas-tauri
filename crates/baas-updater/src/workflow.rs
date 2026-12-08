@@ -19,12 +19,12 @@ use crate::{
     mirrorc::{MirrorCClient, MirrorUpdateRequest, ReqwestMirrorHttp},
     repo::{
         GitExecutor, GitHttpSourceProbe, GitSourceProbe, GitUpdateGuard, RealGitExecutor,
-        RepoManager, RepoSyncOptions,
+        RepoManager, RepoSyncOptions, local_workspace_error,
     },
 };
 use baas_term::{
     common::{session_is_current, wait_for_completions},
-    processor::{ScriptCommand, run_process_and_wait, run_process_commands},
+    processor::{ScriptCommand, run_piped_command, run_process_and_wait, run_process_commands},
     threader::{
         ThreadOutput, ThreadTaskOutcome, spawn_thread_task, spawn_thread_task_with_outcome,
     },
@@ -1110,7 +1110,20 @@ impl GitExecutor for TerminalGitExecutor<'_> {
             self.run(&git_fetch_command(url, branch, target, "64"))?;
         }
         let verified = guard.require_target(target)?;
-        self.run(&git_reset_command(target, &verified.to_string()))?;
+        self.check_cancelled()?;
+        // Git for Windows can wait on an unlink retry prompt when stderr and
+        // stdin are attached to a PTY, even with GIT_TERMINAL_PROMPT=0.
+        let reset = direct_script(&git_reset_command(target, &verified.to_string()));
+        let result = run_piped_command(
+            &self.args.inner,
+            &self.args.session_id,
+            &self.output.task_id,
+            &self.output.region_id,
+            reset,
+            &self.args.renderer_tx,
+        );
+        self.check_cancelled()?;
+        result.map_err(|error| local_workspace_error(target, error))?;
         guard.record_success(target)
     }
     fn local_sha_cli(&self, target: &Path) -> UpdaterResult<String> {
@@ -2803,6 +2816,58 @@ mod tests {
         let launch = plan.node("launch-backend").unwrap();
         assert!(cleanup.stage < migration.stage);
         assert!(migration.stage < launch.stage);
+    }
+
+    #[test]
+    fn terminal_git_reset_reports_the_real_index_lock() {
+        if !RealGitExecutor.has_cli() {
+            return;
+        }
+        let fixture = tempfile::tempdir().unwrap();
+        let source = fixture.path().join("source");
+        let target = fixture.path().join("installed");
+        fs::create_dir(&source).unwrap();
+        let git = |path: &Path, args: &[&str]| {
+            let result = std::process::Command::new("git")
+                .args(["-c", "user.name=Updater test", "-c", "user.email=test@example.invalid"])
+                .args(args)
+                .current_dir(path)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{args:?}: {}", String::from_utf8_lossy(&result.stderr));
+        };
+        git(&source, &["init", "-b", "master"]);
+        fs::write(source.join("revision"), "v1").unwrap();
+        git(&source, &["add", "revision"]);
+        git(&source, &["commit", "-m", "v1"]);
+        let url = source.to_string_lossy().replace('\\', "/");
+        RealGitExecutor.clone_cli(&url, "master", &target).unwrap();
+        fs::write(source.join("revision"), "v2").unwrap();
+        git(&source, &["add", "revision"]);
+        git(&source, &["commit", "-m", "v2"]);
+
+        let index_lock = target.join(".git/index.lock");
+        fs::write(&index_lock, "existing operation").unwrap();
+        let (context, output, cancelled, _rx) = terminal_process_fixture();
+        let args = TerminalRepoArgs {
+            kind: RepositoryKind::Main,
+            state: Arc::new(Mutex::new(TerminalWorkflowState::default())),
+            git_backend_override: None,
+            inner: context.inner,
+            session_id: context.session_id,
+            renderer_tx: context.renderer_tx,
+            workflow_plan: context.workflow_plan,
+        };
+        let git = TerminalGitExecutor { args: &args, output: &output, cancelled: &cancelled };
+        let error = git.update_cli(&url, "master", &target, None).unwrap_err();
+        assert_eq!(error.code(), "local", "{error}");
+        assert!(error.message().contains("index.lock"), "{error}");
+        assert_eq!(fs::read_to_string(&index_lock).unwrap(), "existing operation");
+        assert_eq!(fs::read_to_string(target.join("revision")).unwrap(), "v1");
+
+        fs::remove_file(index_lock).unwrap();
+        git.update_cli(&url, "master", &target, None).unwrap();
+        assert_eq!(fs::read_to_string(target.join("revision")).unwrap(), "v2");
     }
 
     #[test]

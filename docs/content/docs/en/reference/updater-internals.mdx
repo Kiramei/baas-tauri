@@ -34,6 +34,8 @@ Desktop stops recorded backends at startup, before updating, during transport st
 
 `SourceSelector` first reuses a persisted successful URL. Otherwise it races enabled probes and takes the first successful response. Only a successful real operation promotes a source; failures disable sources, and exhaustion re-enables them for up to three complete failed cycles. Records live under `.baas-updater/source-ranking/`: desktop repositories use `main.json` / `cpp.json`, Android uses `android-main.json` / `android-cpp.json`. UV, CPython, PyPI and client packages have separate source records.
 
+A desktop Git reset that fails locally (for example, a running OCR executable or a stale index lock) retries the same source up to three times. The error retains the local path and Git diagnostic. A local failure does not demote the source or trigger Auto mode to switch Git backends. Close the process holding the file or check whether the Git lock is stale before retrying.
+
 Preferences SHA connectivity tests produce lookup results without selecting the actual download source. A fast response, equal SHA or preferred-URL record establishes neither archive integrity, installation consistency nor loaded service code. Android's fetch-skip predicate also accepts equality between the recorded and remote SHA; it does not validate local files individually.
 
 ## Workflow Stages

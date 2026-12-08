@@ -55,6 +55,10 @@ pub enum UpdaterError {
     Environment(String),
     /// Workflow orchestration failed.
     Workflow(String),
+    /// A local condition (locked file, permission, stale lock) prevented
+    /// applying an update that had already been fetched. Mirror failover
+    /// cannot repair these, so they must not demote repository sources.
+    Local(String),
     /// The caller cancelled the operation.
     Cancelled,
 }
@@ -71,6 +75,7 @@ impl UpdaterError {
             Self::VersionUnavailable(_) => "version_unavailable",
             Self::Environment(_) => "environment",
             Self::Workflow(_) => "workflow",
+            Self::Local(_) => "local",
             Self::Cancelled => "cancelled",
         }
     }
@@ -86,6 +91,7 @@ impl UpdaterError {
             | Self::VersionUnavailable(message)
             | Self::Environment(message)
             | Self::Workflow(message)
+            | Self::Local(message)
             | Self::MirrorCCredential { message, .. } => message.clone(),
             Self::Cancelled => "operation cancelled".to_string(),
         }
