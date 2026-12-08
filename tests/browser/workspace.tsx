@@ -440,6 +440,16 @@ const fixtureTasks = schedulerPreview
 const commands: string[] = [];
 const previewCommands: { command: string; configId: string | undefined; payload: unknown }[] = [];
 const previewPluginSettings = new Map<string, PluginSettings>();
+const previewPluginStatus = new Map<string, PluginDescriptor>();
+const previewRemovedPlugins = new Set<string>();
+const previewPlugins =
+  query.get("untrustedPlugin") === "1"
+    ? pluginFixtures.map((plugin) =>
+        plugin.id === "baas.home-editor"
+          ? { ...plugin, source: "external" as const, enabled: false, trusted: false }
+          : plugin
+      )
+    : pluginFixtures;
 if (pluginPreview) {
   window.addEventListener("fixture:plugin-commands", (event) => {
     const reply = (event as CustomEvent).detail;
@@ -488,8 +498,41 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
       }
       callback?.({
         status: "ok",
-        data: { api_version: 1, plugins: pluginFixtures, capabilities: ["install"], errors: [] },
+        data: {
+          api_version: 1,
+          plugins: previewPlugins
+            .filter(({ id }) => !previewRemovedPlugins.has(id))
+            .map((plugin) => previewPluginStatus.get(`${configId}:${plugin.id}`) ?? plugin),
+          capabilities: ["install", "uninstall"],
+          errors: [],
+        },
       });
+      return;
+    }
+    if (payload.command === "set_plugin_enabled") {
+      const key = `${configId}:${pluginId}`;
+      const plugin =
+        previewPluginStatus.get(key) ?? previewPlugins.find(({ id }) => id === pluginId);
+      if (!plugin) throw new Error("Missing fixture plugin");
+      const enabled = payload.payload?.enabled === true;
+      const trusted = plugin.trusted || payload.payload?.trust_code === true;
+      if (plugin.source === "external" && enabled && !trusted) {
+        callback?.({ status: "error", code: "trust_required", error: "Plugin trust is required" });
+        return;
+      }
+      const next = { ...plugin, enabled, trusted };
+      const respond = () => {
+        previewPluginStatus.set(key, next);
+        callback?.({ status: "ok", data: next });
+      };
+      const delay = Number(query.get("toggleDelay"));
+      if (delay > 0) setTimeout(respond, delay);
+      else respond();
+      return;
+    }
+    if (payload.command === "uninstall_plugin") {
+      previewRemovedPlugins.add(pluginId);
+      callback?.({ status: "ok", data: {} });
       return;
     }
     if (payload.command === "get_plugin_settings" || payload.command === "update_plugin_settings") {

@@ -1,10 +1,17 @@
-import { Image, Map, Puzzle } from "lucide-react";
+import { Image, Map, Power, Puzzle } from "lucide-react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
 import { FormSelect } from "@/components/ui/FormSelect";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { IconTooltip } from "@/components/ui/Tooltip";
 import { WorkspaceNavigationItem } from "./WorkspaceNavigationItem";
 import { AUTO_PUSH_PLUGIN_ID } from "@/features/autoPushSettings";
 import { RESTORE_ARTWORK_PLUGIN_ID } from "@/components/plugins/RestoreArtworkPlugin";
+
+interface PluginNavigationEntry {
+  id: string;
+  name: string;
+  enablement?: { checked: boolean; disabled: boolean };
+}
 
 export function PluginNavigation({
   plugins,
@@ -12,17 +19,52 @@ export function PluginNavigation({
   query,
   onQueryChange,
   onSelect,
+  onToggle,
   compact = false,
 }: {
-  plugins: readonly { id: string; name: string }[];
+  plugins: readonly PluginNavigationEntry[];
   selected: string;
   query: string;
   onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
+  onToggle: (id: string) => void;
   compact?: boolean;
 }) {
   const { t } = useAppTranslation();
   const catalogLabel = t("plugins.catalog");
+  const enableSwitch = (entry?: PluginNavigationEntry) => {
+    if (!entry?.enablement) return null;
+    const { checked, disabled } = entry.enablement;
+    return (
+      <IconTooltip
+        content={checked ? t("plugins.disable") : t("plugins.enable")}
+        side={compact ? "top" : "right"}
+      >
+        <button
+          type="button"
+          role="switch"
+          aria-label={entry.name}
+          aria-checked={checked}
+          aria-disabled={disabled || undefined}
+          className="group/plugin-toggle grid h-8 w-9 shrink-0 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+          onClick={() => {
+            if (!disabled) onToggle(entry.id);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className={`grid size-6 place-items-center rounded-md transition-colors ${
+              checked
+                ? "bg-[var(--control-checked)]/12 text-blue-700 group-hover/plugin-toggle:bg-[var(--control-checked)]/20 dark:text-blue-300"
+                : "text-muted-foreground group-hover/plugin-toggle:bg-foreground/7 group-hover/plugin-toggle:text-foreground"
+            }`}
+          >
+            <Power size={15} strokeWidth={1.8} />
+          </span>
+        </button>
+      </IconTooltip>
+    );
+  };
 
   return (
     <div
@@ -51,29 +93,37 @@ export function PluginNavigation({
           {query ? t("plugins.noResults") : t("plugins.empty")}
         </p>
       ) : compact ? (
-        <FormSelect
-          value={selected}
-          onChange={onSelect}
-          options={plugins.map(({ id, name }) => ({ value: id, label: name }))}
-          ariaLabel={catalogLabel}
-        />
+        <div className="flex min-w-0 items-center gap-1">
+          <FormSelect
+            className="min-w-0 flex-1"
+            value={selected}
+            onChange={onSelect}
+            options={plugins.map(({ id, name }) => ({ value: id, label: name }))}
+            ariaLabel={catalogLabel}
+          />
+          {enableSwitch(plugins.find(({ id }) => id === selected))}
+        </div>
       ) : (
         <nav
           className="min-h-0 min-w-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto overscroll-contain"
           aria-label={catalogLabel}
           data-plugin-list-scroll
         >
-          {plugins.map(({ id, name }) => (
-            <WorkspaceNavigationItem
-              key={id}
-              icon={
-                id === AUTO_PUSH_PLUGIN_ID ? Map : id === RESTORE_ARTWORK_PLUGIN_ID ? Image : Puzzle
-              }
-              active={selected === id}
-              label={name}
-              onClick={() => onSelect(id)}
-            />
-          ))}
+          {plugins.map((entry) => {
+            const { id, name } = entry;
+            return (
+              <WorkspaceNavigationItem
+                key={id}
+                icon={
+                  id === AUTO_PUSH_PLUGIN_ID ? Map : id === RESTORE_ARTWORK_PLUGIN_ID ? Image : Puzzle
+                }
+                active={selected === id}
+                label={name}
+                action={enableSwitch(entry)}
+                onClick={() => onSelect(id)}
+              />
+            );
+          })}
         </nav>
       )}
     </div>

@@ -72,6 +72,7 @@ import "./configuration-page.css";
 import "./plugins-page.css";
 
 type PluginRequester = typeof pluginRequest;
+type PluginConfirmation = { pluginId: string; kind: "trust" | "uninstall" };
 const isJobActive = (job: PluginJob | null) => job?.state === "queued" || job?.state === "running";
 
 function ErrorNotice({ error }: { error: unknown }) {
@@ -368,8 +369,9 @@ function PluginDetail({
   setActivePage,
   request,
   autosave,
-  onRefresh,
-  canUninstall,
+  busy,
+  beginOperation,
+  onUninstall,
   job,
   onJob,
   mailboxSnapshot,
@@ -380,8 +382,9 @@ function PluginDetail({
   setActivePage?: ProfileProps["setActivePage"];
   request: PluginRequester;
   autosave: PluginSettingsAutosave;
-  onRefresh: () => void;
-  canUninstall: boolean;
+  busy: boolean;
+  beginOperation: (pluginId: string) => (() => void) | null;
+  onUninstall?: () => void;
   job: PluginJob | null;
   onJob: (job: PluginJob) => void;
   mailboxSnapshot: HoardMailSnapshot | null;
@@ -408,12 +411,9 @@ function PluginDetail({
   const [invalidPaths, setInvalidPaths] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(Boolean(configId));
-  const [pending, setPending] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const actionRequest = useRef<{ key: string; id: string } | null>(null);
-  const actionInFlight = useRef(false);
   const [saved, setSaved] = useState(false);
-  const [confirmation, setConfirmation] = useState<"trust" | "uninstall" | null>(null);
   const [reload, setReload] = useState(0);
   const [selectedActionId, setSelectedActionId] = useState(plugin.actions[0]?.id ?? "");
   useEffect(() => {
@@ -466,7 +466,6 @@ function PluginDetail({
     ? parseMainStoryRegions(readAutoPushDraft(draft).main_story_regions, episodes)
     : null;
   const invalid = Boolean(storySelection?.error) || Object.values(invalidPaths).some(Boolean);
-  const busy = pending || pendingAction !== null || isJobActive(job);
   const hasSettings = Object.keys(plugin.settings_schema.properties ?? {}).length > 0;
   const settingsIssues = validatePluginValue(plugin.settings_schema, draft);
   const settingsDirty =
@@ -487,8 +486,9 @@ function PluginDetail({
     (autoPush && settingsIssues.length > 0) ||
     (hasSettings && !settings);
   const runAction = async (action: PluginAction, input: JsonValue) => {
-    if (actionsBlocked || actionInFlight.current) return;
-    actionInFlight.current = true;
+    if (actionsBlocked) return;
+    const finish = beginOperation(plugin.id);
+    if (!finish) return;
     setPendingAction(action.id);
     setError(null);
     const key = JSON.stringify([action.id, input]);
@@ -512,26 +512,14 @@ function PluginDetail({
     } catch (failure) {
       setError(failure);
     } finally {
-      actionInFlight.current = false;
+      finish();
       setPendingAction(null);
     }
   };
-  const mutate = async (command: string, payload: Record<string, unknown>, global = false) => {
-    setPending(true);
-    setError(null);
-    try {
-      await request(command, global ? undefined : configId, { plugin_id: plugin.id, ...payload });
-      setConfirmation(null);
-      onRefresh();
-    } catch (failure) {
-      setError(failure);
-    } finally {
-      setPending(false);
-    }
-  };
   const save = async () => {
-    if (!settings || !configId || invalid || settingsIssues.length) return;
-    setPending(true);
+    if (!settings || !configId || invalid || settingsIssues.length || busy) return;
+    const finish = beginOperation(plugin.id);
+    if (!finish) return;
     setSaved(false);
     setError(null);
     try {
@@ -547,7 +535,7 @@ function PluginDetail({
     } catch (failure) {
       setError(failure);
     } finally {
-      setPending(false);
+      finish();
     }
   };
   const changeDraft = (value: JsonValue) => {
@@ -632,29 +620,13 @@ function PluginDetail({
       data-plugin-detail={plugin.id}
     >
       <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="min-w-0 wrap-anywhere text-2xl font-semibold tracking-tight">{name}</h2>
-            {profileName && (
-              <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
-                {profileName}
-              </span>
-            )}
-          </div>
-          <Button
-            size="sm"
-            className="text-xs"
-            variant={plugin.enabled ? "outline" : "default"}
-            disabled={!configId || busy || plugin.state !== "available"}
-            onClick={() =>
-              plugin.source === "external" && !plugin.enabled && !plugin.trusted
-                ? setConfirmation("trust")
-                : void mutate("set_plugin_enabled", { enabled: !plugin.enabled })
-            }
-          >
-            {pending ? <Loader2 className="animate-spin" /> : null}
-            {plugin.enabled ? t("plugins.disable") : t("plugins.enable")}
-          </Button>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="min-w-0 wrap-anywhere text-2xl font-semibold tracking-tight">{name}</h2>
+          {profileName && (
+            <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
+              {profileName}
+            </span>
+          )}
         </div>
         {description && (
           <p className="wrap-anywhere text-sm text-muted-foreground">{description}</p>
@@ -792,14 +764,14 @@ function PluginDetail({
             </span>
           </SettingsRow>
         )}
-        {plugin.source === "external" && canUninstall && (
+        {plugin.source === "external" && onUninstall && (
           <SettingsRow label={t("plugins.uninstall")}>
             <Button
               variant="ghost"
               size="sm"
               className="text-xs text-destructive"
               disabled={busy}
-              onClick={() => setConfirmation("uninstall")}
+              onClick={onUninstall}
             >
               <Trash2 />
               {t("plugins.uninstall")}
@@ -807,40 +779,6 @@ function PluginDetail({
           </SettingsRow>
         )}
       </SettingsGroup>
-      <Modal
-        isOpen={confirmation !== null}
-        onClose={() => {
-          if (!pending) setConfirmation(null);
-        }}
-        title={confirmation === "uninstall" ? t("plugins.uninstall") : t("plugins.trustTitle")}
-        width={30}
-      >
-        <div className="space-y-4">
-          {error ? <ErrorNotice error={error} /> : null}
-          <p className="text-sm leading-relaxed">
-            {confirmation === "uninstall"
-              ? t("plugins.uninstallConfirm", { name: pluginText(plugin.name, i18n.language) })
-              : t("plugins.trustWarning", { name: pluginText(plugin.name, i18n.language) })}
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" disabled={pending} onClick={() => setConfirmation(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant={confirmation === "uninstall" ? "destructive" : "default"}
-              disabled={pending}
-              onClick={() =>
-                void (confirmation === "uninstall"
-                  ? mutate("uninstall_plugin", {}, true)
-                  : mutate("set_plugin_enabled", { enabled: true, trust_code: true }))
-              }
-            >
-              {pending ? <Loader2 className="animate-spin" /> : null}
-              {confirmation === "uninstall" ? t("plugins.uninstall") : t("plugins.trustEnable")}
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </article>
   );
 }
@@ -888,12 +826,26 @@ function PluginsWorkspaceContent({
   }, [autosave]);
   const [catalog, setCatalog] = useState<PluginCatalog | null>(null);
   const [jobs, setJobs] = useState<Record<string, PluginJob>>({});
+  const pendingOperations = useRef(new Set<string>());
+  const [busyPlugins, setBusyPlugins] = useState<ReadonlySet<string>>(() => new Set());
+  const beginOperation = useCallback((pluginId: string) => {
+    const pending = pendingOperations.current;
+    if (pending.has(pluginId)) return null;
+    pending.add(pluginId);
+    setBusyPlugins(new Set(pending));
+    return () => {
+      pending.delete(pluginId);
+      setBusyPlugins(new Set(pending));
+    };
+  }, []);
   const [mailboxSnapshot, setMailboxSnapshot] = useState<HoardMailSnapshot | null>(null);
   const onJob = useCallback((job: PluginJob) => {
     setJobs((previous) => ({ ...previous, [job.plugin_id]: job }));
     setMailboxSnapshot((previous) => nextHoardMailSnapshot(previous, job));
   }, []);
   const [error, setError] = useState<unknown>(null);
+  const [mutationError, setMutationError] = useState<unknown>(null);
+  const [confirmation, setConfirmation] = useState<PluginConfirmation | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -910,6 +862,7 @@ function PluginsWorkspaceContent({
     return () => window.removeEventListener(PLUGIN_OPEN_EVENT, openRequested);
   }, []);
   const [revision, setRevision] = useState(0);
+  const catalogRevision = useRef(0);
   const [installing, setInstalling] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const live = useRef(true);
@@ -921,6 +874,7 @@ function PluginsWorkspaceContent({
   }, []);
   useEffect(() => {
     let disposed = false;
+    const isCurrent = () => !disposed && revision === catalogRevision.current;
     setLoading(true);
     setError(null);
     void request<PluginCatalog>("get_plugin_catalog", configId)
@@ -931,19 +885,19 @@ function PluginsWorkspaceContent({
           !Array.isArray(value.capabilities)
         )
           throw new PluginRequestError("unsupported", "Unsupported plugin API version");
-        if (!disposed) setCatalog(value);
+        if (isCurrent()) setCatalog(value);
       })
       .catch((failure) => {
-        if (!disposed) setError(failure);
+        if (isCurrent()) setError(failure);
       })
       .finally(() => {
-        if (!disposed) setLoading(false);
+        if (isCurrent()) setLoading(false);
       });
     return () => {
       disposed = true;
     };
   }, [configId, request, revision]);
-  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  const refresh = useCallback(() => setRevision(++catalogRevision.current), []);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const entries: {
     id: string;
@@ -978,6 +932,61 @@ function PluginsWorkspaceContent({
       .includes(normalizedQuery)
   );
   const selected = plugins.find((plugin) => plugin.id === selectedId) ?? plugins[0];
+  const confirmationPlugin = catalog?.plugins.find(({ id }) => id === confirmation?.pluginId);
+  const confirmationName = pluginText(confirmationPlugin?.name, i18n.language);
+  const confirmationPending = Boolean(confirmationPlugin && busyPlugins.has(confirmationPlugin.id));
+  const uninstall = confirmation?.kind === "uninstall";
+  const selectedJob = selected ? (jobs[selected.id] ?? null) : null;
+  const isPluginBusy = (id: string) =>
+    busyPlugins.has(id) || (id === selected?.id && isJobActive(selectedJob));
+  const toggleDisabled = (plugin: PluginDescriptor) =>
+    !configId || plugin.state !== "available" || isPluginBusy(plugin.id);
+  const openConfirmation = (pluginId: string, kind: PluginConfirmation["kind"]) => {
+    setMutationError(null);
+    setConfirmation({ pluginId, kind });
+  };
+  const closeConfirmation = () => {
+    if (confirmationPending) return;
+    setConfirmation(null);
+    setMutationError(null);
+  };
+  const mutatePlugin = async (
+    plugin: PluginDescriptor,
+    operation: "toggle" | PluginConfirmation["kind"]
+  ) => {
+    if (operation === "uninstall" ? isPluginBusy(plugin.id) : toggleDisabled(plugin)) return;
+    const finish = beginOperation(plugin.id);
+    if (!finish) return;
+    setMutationError(null);
+    try {
+      if (operation === "uninstall") {
+        await request("uninstall_plugin", undefined, { plugin_id: plugin.id });
+      } else {
+        const trustCode = operation === "trust";
+        const next = await request<PluginDescriptor>("set_plugin_enabled", configId, {
+          plugin_id: plugin.id,
+          enabled: trustCode || !plugin.enabled,
+          ...(trustCode ? { trust_code: true } : {}),
+        });
+        if (live.current && next?.id === plugin.id) {
+          setCatalog((previous) =>
+            previous && {
+              ...previous,
+              plugins: previous.plugins.map((item) => (item.id === plugin.id ? next : item)),
+            }
+          );
+        }
+      }
+      if (live.current) {
+        if (operation !== "toggle") setConfirmation(null);
+        refresh();
+      }
+    } catch (failure) {
+      if (live.current) setMutationError(failure);
+    } finally {
+      finish();
+    }
+  };
   const detailScroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const detail = detailScroll.current;
@@ -1003,11 +1012,24 @@ function PluginsWorkspaceContent({
     }
   };
   const navigation = {
-    plugins,
+    plugins: plugins.map(({ id, name, plugin }) => ({
+      id,
+      name,
+      enablement: plugin ? { checked: plugin.enabled, disabled: toggleDisabled(plugin) } : undefined,
+    })),
     selected: selected?.id ?? "",
     query,
     onQueryChange: setQuery,
     onSelect: setSelectedId,
+    onToggle: (id: string) => {
+      const plugin = catalog?.plugins.find((item) => item.id === id);
+      if (!plugin || toggleDisabled(plugin)) return;
+      if (plugin.source === "external" && !plugin.enabled && !plugin.trusted) {
+        openConfirmation(id, "trust");
+      } else {
+        void mutatePlugin(plugin, "toggle");
+      }
+    },
   };
   return (
     <div className="plugin-workspace" data-plugin-workspace>
@@ -1051,6 +1073,7 @@ function PluginsWorkspaceContent({
         </div>
       </header>
       {error ? <ErrorNotice error={error} /> : null}
+      {mutationError && !confirmationPlugin ? <ErrorNotice error={mutationError} /> : null}
       {catalog?.errors?.length ? (
         <div
           className="space-y-2 rounded-lg border border-border p-3 xl:max-h-28 xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain"
@@ -1087,9 +1110,14 @@ function PluginsWorkspaceContent({
                   setActivePage={setActivePage}
                   request={request}
                   autosave={autosave}
-                  onRefresh={refresh}
-                  canUninstall={Boolean(catalog?.capabilities.includes("uninstall"))}
-                  job={jobs[selected.id] ?? null}
+                  busy={isPluginBusy(selected.id)}
+                  beginOperation={beginOperation}
+                  onUninstall={
+                    catalog?.capabilities.includes("uninstall")
+                      ? () => openConfirmation(selected.id, "uninstall")
+                      : undefined
+                  }
+                  job={selectedJob}
                   onJob={onJob}
                   mailboxSnapshot={mailboxSnapshot}
                 />
@@ -1117,6 +1145,38 @@ function PluginsWorkspaceContent({
             </div>
           )}
         </>
+      )}
+      {confirmation && confirmationPlugin && (
+        <Modal
+          isOpen
+          onClose={closeConfirmation}
+          title={uninstall ? t("plugins.uninstall") : t("plugins.trustTitle")}
+          width={30}
+        >
+          <div className="space-y-4">
+            {mutationError ? <ErrorNotice error={mutationError} /> : null}
+            <p className="text-sm leading-relaxed">
+              {uninstall
+                ? t("plugins.uninstallConfirm", { name: confirmationName })
+                : t("plugins.trustWarning", { name: confirmationName })}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" disabled={confirmationPending} onClick={closeConfirmation}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant={uninstall ? "destructive" : "default"}
+                disabled={
+                  uninstall ? isPluginBusy(confirmationPlugin.id) : toggleDisabled(confirmationPlugin)
+                }
+                onClick={() => void mutatePlugin(confirmationPlugin, confirmation.kind)}
+              >
+                {confirmationPending ? <Loader2 className="animate-spin" /> : null}
+                {uninstall ? t("plugins.uninstall") : t("plugins.trustEnable")}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

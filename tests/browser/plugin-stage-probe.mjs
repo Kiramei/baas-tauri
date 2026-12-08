@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const origin = process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8318";
-const url = `${origin}/tests/browser/workspace.html?pluginPreview=1&activity=1&section=general&saveDelay=550`;
+const url = `${origin}/tests/browser/workspace.html?pluginPreview=1&activity=1&section=general&saveDelay=550&toggleDelay=550`;
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
 page.setDefaultTimeout(15000);
@@ -15,6 +15,8 @@ const artwork = page.locator('[data-plugin-detail="baas.restore-artwork"]');
 const normal = button("执行: 普通关卡", stage);
 const episodes = stage.getByRole("textbox", { name: "主线章节编号列表" });
 const selectPlugin = (name) => button(name, page.locator("[data-plugin-list-scroll]")).click();
+const waitForChecked = (locator, checked) =>
+  locator.and(page.locator(`[aria-checked="${checked}"]`)).waitFor();
 const commands = () =>
   page.evaluate(() => {
     let commands;
@@ -39,6 +41,44 @@ try {
   const pluginsRect = await pluginSidebar.boundingBox();
   assert(pluginsRect.y >= profileRect.y + profileRect.height);
   assert.equal(await page.locator("[data-plugin-workspace] [data-plugin-list-scroll]").count(), 0);
+  const homeEntry = button("主页编辑", pluginSidebar);
+  const homeSwitch = pluginSidebar.getByRole("switch", { name: "主页编辑", exact: true });
+  const homeEntryRect = await homeEntry.boundingBox();
+  const homeSwitchRect = await homeSwitch.boundingBox();
+  assert(homeSwitchRect.x >= homeEntryRect.x + homeEntryRect.width - 1);
+  assert.equal(homeSwitchRect.y, homeEntryRect.y);
+  assert.equal(await page.getByRole("switch", { name: "主页编辑", exact: true }).count(), 1);
+  assert.equal(
+    await stage.locator("header").first().getByRole("button", { name: /^(启用|禁用)$/ }).count(),
+    0
+  );
+  await homeSwitch.click();
+  await homeSwitch.and(page.locator('[aria-disabled="true"]')).waitFor();
+  assert.equal(await homeSwitch.getAttribute("aria-checked"), "true");
+  await homeSwitch.press("Space");
+  await waitForChecked(homeSwitch, false);
+  assert(await episodes.isVisible());
+  assert.equal(await homeEntry.getAttribute("aria-current"), null);
+  assert.deepEqual(
+    (await commands()).filter(({ command }) => command === "set_plugin_enabled"),
+    [
+      {
+        command: "set_plugin_enabled",
+        configId: "alpha",
+        payload: { plugin_id: "baas.home-editor", enabled: false },
+      },
+    ]
+  );
+  await homeSwitch.press("Space");
+  await waitForChecked(homeSwitch, true);
+  const stageSwitch = pluginSidebar.getByRole("switch", { name: "自动推图", exact: true });
+  await stageSwitch.click();
+  await waitForChecked(stageSwitch, false);
+  assert(await normal.isDisabled());
+  await stageSwitch.click();
+  await waitForChecked(stageSwitch, true);
+  console.log("PASS right-aligned sidebar switches work independently of plugin selection");
+
   assert.equal(await button("保存配置", stage).count(), 0);
   assert.equal(await button("重新加载设置", stage).count(), 0);
   assert(await stage.getByText("第 10 章", { exact: true }).first().isVisible());
@@ -245,9 +285,43 @@ try {
   assert.equal((await reload.boundingBox()).height, 32);
   console.log("PASS removed configuration entries, flush disclosure alignment, 32px reload button");
 
+  await page.goto(url + "&untrustedPlugin=1");
+  await waitForChecked(homeSwitch, false);
+  const trust = page.getByRole("dialog", { name: "信任此插件？", exact: true });
+  await homeSwitch.click();
+  await trust.waitFor();
+  await button("取消", trust).click();
+  await trust.waitFor({ state: "hidden" });
+  assert.equal((await commands()).filter(({ command }) => command === "set_plugin_enabled").length, 0);
+  await homeSwitch.click();
+  await button("信任并启用", trust).click();
+  await trust.waitFor({ state: "hidden" });
+  await waitForChecked(homeSwitch, true);
+  assert(await episodes.isVisible());
+  assert.deepEqual(
+    (await commands()).find(({ command }) => command === "set_plugin_enabled").payload,
+    { plugin_id: "baas.home-editor", enabled: true, trust_code: true }
+  );
+  await selectPlugin("主页编辑");
+  await button("卸载", home).click();
+  const uninstall = page.getByRole("dialog", { name: "卸载", exact: true });
+  await button("卸载", uninstall).click();
+  await homeSwitch.waitFor({ state: "hidden" });
+  assert.deepEqual(
+    (await commands()).find(({ command }) => command === "uninstall_plugin").payload,
+    { plugin_id: "baas.home-editor" }
+  );
+  console.log("PASS external switches require trust and the uninstall confirmation still works");
+
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto(url);
   const pluginPicker = page.getByRole("combobox", { name: "已安装插件" });
+  const compactSwitch = page.getByRole("switch", { name: "自动推图", exact: true });
+  await compactSwitch.waitFor();
+  assert((await compactSwitch.boundingBox()).x > (await pluginPicker.boundingBox()).x);
+  await compactSwitch.click();
+  await waitForChecked(compactSwitch, false);
+  assert(await normal.isDisabled());
   await pluginPicker.click();
   await page.getByRole("option", { name: "装备刷图规划" }).click();
   const narrowFields = equipment.locator(".plugin-records");
@@ -270,6 +344,7 @@ try {
 
   await page.goto(url + "&legacyPlugins=1");
   await stage.getByRole("switch", { name: "手动首领战" }).waitFor();
+  assert.equal(await compactSwitch.count(), 0);
   assert(await normal.isEnabled());
   const picker = page.getByRole("combobox", { name: "已安装插件" });
   await picker.click();
