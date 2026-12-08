@@ -14,7 +14,7 @@ use baas_updater::{
     backend_source::{git_sources, installed_version, BackendSource},
     config::{BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
-        backend_pid_path, launch_backend_command, launch_backend_pipe_command,
+        backend_pid_path, backend_service_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
@@ -30,7 +30,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{mpsc::Sender, Arc, Mutex},
+    sync::{mpsc::Sender, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -536,58 +536,70 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
 /// owns their lifetime.
 #[derive(Default)]
 pub struct BackendProcessManager {
-    pid_files: Arc<Mutex<Vec<PathBuf>>>,
+    instances: Mutex<Vec<BackendInstance>>,
 }
 
-impl BackendProcessManager {
-    /// Handles the remember config workflow.
-    pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
-        self.remember_pid_file(backend_pid_path(config))
+#[derive(Clone, PartialEq, Eq)]
+struct BackendInstance {
+    pid_file: PathBuf,
+    service_path: PathBuf,
+}
+
+impl BackendInstance {
+    fn from_config(config: &UpdaterConfig) -> Result<Self, String> {
+        Ok(Self {
+            pid_file: std::path::absolute(backend_pid_path(config))
+                .map_err(|error| error.to_string())?,
+            service_path: backend_service_path(config).map_err(|error| error.to_string())?,
+        })
     }
 
-    /// Performs the stop for config operation.
-    pub fn stop_for_config(&self, config: &UpdaterConfig) -> Result<(), String> {
-        let pid_file = backend_pid_path(config);
+    fn stop(&self) -> Result<(), String> {
         system_log(
             "DEBUG",
             "backend_process",
-            format!("Stopping backend for pid_file={}", pid_file.display()),
+            format!("Stopping backend for pid_file={}", self.pid_file.display()),
         );
-        self.remember_pid_file(pid_file.clone())?;
-        // The install root narrows the ownership guard: a recycled pid owned
-        // by another BAAS installation is never terminated.
-        let instance_hint = config.baas_root().to_string_lossy().into_owned();
-        stop_backend_pid_file(&pid_file, Some(&instance_hint))
+        stop_backend_pid_file(&self.pid_file, Some(&self.service_path))
+    }
+}
+
+impl BackendProcessManager {
+    /// Remembers the ownership information needed during application shutdown.
+    pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
+        self.remember_instance(&BackendInstance::from_config(config)?)
     }
 
-    /// Performs the stop all operation.
+    /// Stops the backend without terminating a PID reused by another install.
+    pub fn stop_for_config(&self, config: &UpdaterConfig) -> Result<(), String> {
+        let instance = BackendInstance::from_config(config)?;
+        self.remember_instance(&instance)?;
+        instance.stop()
+    }
+
+    /// Attempts cleanup for every instance, using the same ownership check.
     pub fn stop_all(&self) -> Result<(), String> {
-        let pid_files = self
-            .pid_files
+        let instances = self
+            .instances
             .lock()
             .map_err(|_| "backend pid-file lock poisoned")?
             .clone();
-        for pid_file in pid_files {
-            system_log(
-                "DEBUG",
-                "backend_process",
-                format!("Stopping managed backend pid_file={}", pid_file.display()),
-            );
-            // Drop-time cleanup is best-effort; without a config there is no
-            // install-root hint, so the command-line guard applies alone.
-            stop_backend_pid_file(&pid_file, None)?;
+        let mut failure = None;
+        for instance in instances {
+            if let Err(error) = instance.stop() {
+                failure.get_or_insert(error);
+            }
         }
-        Ok(())
+        failure.map_or(Ok(()), Err)
     }
 
-    /// Handles the remember pid file workflow.
-    fn remember_pid_file(&self, pid_file: PathBuf) -> Result<(), String> {
-        let mut pid_files = self
-            .pid_files
+    fn remember_instance(&self, instance: &BackendInstance) -> Result<(), String> {
+        let mut instances = self
+            .instances
             .lock()
             .map_err(|_| "backend pid-file lock poisoned")?;
-        if !pid_files.iter().any(|known| known == &pid_file) {
-            pid_files.push(pid_file);
+        if !instances.contains(instance) {
+            instances.push(instance.clone());
         }
         Ok(())
     }
@@ -2210,12 +2222,12 @@ fn backend_auth_endpoint_ready(port: u16) -> bool {
 /// Performs the stop backend pid file operation.
 fn stop_backend_pid_file(
     pid_file: &Path,
-    instance_hint: Option<&str>,
+    service_path: Option<&Path>,
 ) -> Result<(), String> {
     let Some(pid) = read_backend_pid(pid_file)? else {
         return Ok(());
     };
-    kill_backend_pid(pid, instance_hint)?;
+    kill_backend_pid(pid, service_path)?;
     let _ = fs::remove_file(pid_file);
     Ok(())
 }
@@ -2241,7 +2253,7 @@ fn read_backend_pid(pid_file: &Path) -> Result<Option<u32>, String> {
 
 /// Handles the kill backend pid workflow.
 #[cfg(target_os = "windows")]
-fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String> {
+fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
     // The pid file can reference a backend that already exited, or a recycled
@@ -2254,7 +2266,7 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
     // query error, a truncated enumeration, or a tree beyond the snapshot cap
     // aborts with exit code 2 instead of reporting a verified stop, so
     // callers stop before replacing installation files.
-    let script = windows_backend_kill_script(pid, instance_hint);
+    let script = windows_backend_kill_script(pid, service_path);
     let output = Command::new("powershell.exe")
         .args([
             "-NoLogo",
@@ -2278,6 +2290,11 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
             output.status.code()
         ),
     );
+    if output.status.code() == Some(3) {
+        return Err(format!(
+            "backend process {pid} ownership could not be verified. Close the old backend and retry the update"
+        ));
+    }
     if output.status.code() == Some(2) {
         return Err(format!(
             "backend process {pid} could not be verified (process query failed); \
@@ -2295,15 +2312,21 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
 /// be regression-tested against a fake `Get-CimInstance` without touching the
 /// real process table.
 #[cfg(target_os = "windows")]
-fn windows_backend_kill_script(pid: u32, instance_hint: Option<&str>) -> String {
-    let hint_clause = match instance_hint {
-        Some(hint) => {
-            let escaped = hint.replace('\'', "''");
-            format!(
-                "if (-not $cmdline.ToLower().Contains('{escaped}'.ToLower())) {{ exit 0 }}; "
-            )
-        }
-        None => String::new(),
+fn windows_backend_kill_script(pid: u32, service_path: Option<&Path>) -> String {
+    let ownership = if let Some(path) = service_path {
+        let expected = path.to_string_lossy().replace('\'', "''");
+        format!(
+            r#"if ([string]::IsNullOrWhiteSpace($cmdline)) {{ Write-Output 'backend-stop: command line unavailable'; exit 3 }};
+               $parsed = [regex]::Match($cmdline, '^(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))\s+--host(?:\s|$)');
+               if (-not $parsed.Success) {{ exit 0 }};
+               $entry = $parsed.Groups['entry'].Value;
+               if ([IO.Path]::GetFileName($entry) -ine 'main.service.py') {{ exit 0 }};
+               if ($entry -notmatch '^(?:[a-z]:[\\/]|[\\/]{{2}})') {{ Write-Output 'backend-stop: backend entry has a relative path'; exit 3 }};
+               try {{ $actual = [IO.Path]::GetFullPath($entry) }} catch {{ Write-Output $_.Exception.Message; exit 3 }};
+               if (-not [string]::Equals($actual, [IO.Path]::GetFullPath('{expected}'), [StringComparison]::OrdinalIgnoreCase)) {{ exit 0 }};"#
+        )
+    } else {
+        "if ($cmdline -notlike '*main.service.py*') { exit 0 };".into()
     };
     format!(
         "$targetPid = {pid}; \
@@ -2316,8 +2339,7 @@ fn windows_backend_kill_script(pid: u32, instance_hint: Option<&str>) -> String 
          }}; \
          if ($null -eq $process) {{ exit 0 }}; \
          $cmdline = [string]$process.CommandLine; \
-         if ($cmdline -notlike '*main.service.py*') {{ exit 0 }}; \
-         {hint_clause} \
+         {ownership} \
          $snapshot = @($process); \
          $enumIncomplete = $false; \
          try {{ \
@@ -2370,22 +2392,22 @@ fn windows_backend_kill_script(pid: u32, instance_hint: Option<&str>) -> String 
 
 /// Handles the kill backend pid workflow.
 #[cfg(not(target_os = "windows"))]
-fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String> {
-    // Graceful TERM first, then a bounded wait, then KILL. A zombie counts as
-    // gone (the process already exited; only its exit status is unreaped), so
-    // a finished backend cannot stall the verification. The optional install
-    // root hint keeps a recycled pid owned by another installation away from
-    // the kill. The script exits non-zero when the process refuses to die so
-    // callers can stop before replacing installation files. Note: a failing
-    // ps lookup is indistinguishable from a gone process here, which keeps
-    // the stop best-effort in that narrow case.
-    let hint_grep = match instance_hint {
-        Some(hint) => format!(" | grep -F '{}'", hint.replace('\'', "'\\''")),
-        None => String::new(),
+fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String> {
+    // A zombie has exited, even if its parent has not reaped it. A
+    // portable backend launched by a previous version can have an ambiguous
+    // relative path. Do not update while that recorded process is still live.
+    let ownership = if service_path.is_some() {
+        r#"case "$cmdline" in
+             *" $1 --host "*) ;;
+             *" ./main.service.py --host "*|*" main.service.py --host "*) exit 3 ;;
+             *) exit 0 ;;
+           esac;"#
+    } else {
+        r#"case "$cmdline" in *main.service.py*) ;; *) exit 0 ;; esac;"#
     };
     let script = format!(
-        "matched=$(ps -p {pid} -o command= 2>/dev/null | grep -F 'main.service.py'{hint_grep}); \
-         [ -n \"$matched\" ] || exit 0; \
+        "cmdline=$(ps -p {pid} -o command= 2>/dev/null); \
+         {ownership} \
          backend_alive() {{ \
              stat=$(ps -p {pid} -o stat= 2>/dev/null); \
              [ -z \"$stat\" ] && return 1; \
@@ -2402,7 +2424,8 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
          exit 0"
     );
     let output = Command::new("sh")
-        .args(["-lc", &script])
+        .args(["-c", &script, "baas-backend-stop"])
+        .arg(service_path.unwrap_or_else(|| Path::new("")))
         .output()
         .map_err(|error| error.to_string())?;
     if output.status.success() {
@@ -2417,6 +2440,11 @@ fn kill_backend_pid(pid: u32, instance_hint: Option<&str>) -> Result<(), String>
             output.status.code()
         ),
     );
+    if output.status.code() == Some(3) {
+        return Err(format!(
+            "backend process {pid} ownership could not be verified. Close the old backend and retry the update"
+        ));
+    }
     Err(format!(
         "backend process {pid} is still running; close it and retry the update"
     ))
@@ -2717,6 +2745,35 @@ mod tests {
             output.status.code().unwrap_or(-1),
             String::from_utf8_lossy(&output.stdout).trim().to_string(),
         )
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_matches_the_full_service_entry() {
+        let service_path = Path::new(r"C:\BAAS's Install\main.service.py");
+        let script = windows_backend_kill_script(424242, Some(service_path));
+        for (cmdline, expected_code, tracked) in [
+            (r#""C:\Program Files\Python\python.exe" "c:/BAAS's Install/main.service.py" --host 127.0.0.1"#, 0, true),
+            (r#"python "C:\BAAS's Install backup\main.service.py" --host 127.0.0.1"#, 0, false),
+            (r#"python .\main.service.py --host 127.0.0.1"#, 3, false),
+            (r#"python C:\Other\worker.py --host 127.0.0.1 --arg "C:\BAAS's Install\main.service.py""#, 0, false),
+        ] {
+            let fake = format!(
+                "$script:queries = 0; \
+                 function global:Get-CimInstance {{ \
+                   param($ClassName, $Filter, $ErrorAction) \
+                   $script:queries += 1; \
+                   if ($script:queries -eq 1) {{ \
+                     return [PSCustomObject]@{{ ProcessId = 424242; CommandLine = '{}'; CreationDate = Get-Date; ExecutablePath = 'C:/py.exe' }} \
+                   }}; \
+                 }}; \
+                 function global:taskkill.exe {{}}; ",
+                cmdline.replace('\'', "''"),
+            );
+            let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+            assert_eq!(code, expected_code, "{cmdline}: {output}");
+            assert_eq!(output.contains("tracked pid="), tracked, "{cmdline}: {output}");
+        }
     }
 
     /// Fail-closed regression: a child-enumeration query failure must abort
