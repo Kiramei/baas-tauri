@@ -14,7 +14,7 @@ use baas_updater::{
     backend_source::{git_sources, installed_version, BackendSource},
     config::{BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
-        backend_pid_path, launch_backend_command, launch_backend_pipe_command,
+        backend_pid_path, backend_service_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
@@ -30,7 +30,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{mpsc::Sender, Arc, Mutex},
+    sync::{mpsc::Sender, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -536,53 +536,70 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
 /// owns their lifetime.
 #[derive(Default)]
 pub struct BackendProcessManager {
-    pid_files: Arc<Mutex<Vec<PathBuf>>>,
+    instances: Mutex<Vec<BackendInstance>>,
 }
 
-impl BackendProcessManager {
-    /// Handles the remember config workflow.
-    pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
-        self.remember_pid_file(backend_pid_path(config))
+#[derive(Clone, PartialEq, Eq)]
+struct BackendInstance {
+    pid_file: PathBuf,
+    service_path: PathBuf,
+}
+
+impl BackendInstance {
+    fn from_config(config: &UpdaterConfig) -> Result<Self, String> {
+        Ok(Self {
+            pid_file: std::path::absolute(backend_pid_path(config))
+                .map_err(|error| error.to_string())?,
+            service_path: backend_service_path(config).map_err(|error| error.to_string())?,
+        })
     }
 
-    /// Performs the stop for config operation.
-    pub fn stop_for_config(&self, config: &UpdaterConfig) -> Result<(), String> {
-        let pid_file = backend_pid_path(config);
+    fn stop(&self) -> Result<(), String> {
         system_log(
             "DEBUG",
             "backend_process",
-            format!("Stopping backend for pid_file={}", pid_file.display()),
+            format!("Stopping backend for pid_file={}", self.pid_file.display()),
         );
-        self.remember_pid_file(pid_file.clone())?;
-        stop_backend_pid_file(&pid_file)
+        stop_backend_pid_file(&self.pid_file, Some(&self.service_path))
+    }
+}
+
+impl BackendProcessManager {
+    /// Remembers the ownership information needed during application shutdown.
+    pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
+        self.remember_instance(&BackendInstance::from_config(config)?)
     }
 
-    /// Performs the stop all operation.
+    /// Stops the backend without terminating a PID reused by another install.
+    pub fn stop_for_config(&self, config: &UpdaterConfig) -> Result<(), String> {
+        let instance = BackendInstance::from_config(config)?;
+        self.remember_instance(&instance)?;
+        instance.stop()
+    }
+
+    /// Attempts cleanup for every instance, using the same ownership check.
     pub fn stop_all(&self) -> Result<(), String> {
-        let pid_files = self
-            .pid_files
+        let instances = self
+            .instances
             .lock()
             .map_err(|_| "backend pid-file lock poisoned")?
             .clone();
-        for pid_file in pid_files {
-            system_log(
-                "DEBUG",
-                "backend_process",
-                format!("Stopping managed backend pid_file={}", pid_file.display()),
-            );
-            stop_backend_pid_file(&pid_file)?;
+        let mut failure = None;
+        for instance in instances {
+            if let Err(error) = instance.stop() {
+                failure.get_or_insert(error);
+            }
         }
-        Ok(())
+        failure.map_or(Ok(()), Err)
     }
 
-    /// Handles the remember pid file workflow.
-    fn remember_pid_file(&self, pid_file: PathBuf) -> Result<(), String> {
-        let mut pid_files = self
-            .pid_files
+    fn remember_instance(&self, instance: &BackendInstance) -> Result<(), String> {
+        let mut instances = self
+            .instances
             .lock()
             .map_err(|_| "backend pid-file lock poisoned")?;
-        if !pid_files.iter().any(|known| known == &pid_file) {
-            pid_files.push(pid_file);
+        if !instances.contains(instance) {
+            instances.push(instance.clone());
         }
         Ok(())
     }
@@ -2203,11 +2220,14 @@ fn backend_auth_endpoint_ready(port: u16) -> bool {
 }
 
 /// Performs the stop backend pid file operation.
-fn stop_backend_pid_file(pid_file: &Path) -> Result<(), String> {
+fn stop_backend_pid_file(
+    pid_file: &Path,
+    service_path: Option<&Path>,
+) -> Result<(), String> {
     let Some(pid) = read_backend_pid(pid_file)? else {
         return Ok(());
     };
-    kill_backend_pid(pid)?;
+    kill_backend_pid(pid, service_path)?;
     let _ = fs::remove_file(pid_file);
     Ok(())
 }
@@ -2233,17 +2253,21 @@ fn read_backend_pid(pid_file: &Path) -> Result<Option<u32>, String> {
 
 /// Handles the kill backend pid workflow.
 #[cfg(target_os = "windows")]
-fn kill_backend_pid(pid: u32) -> Result<(), String> {
+fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
-    let script = format!(
-        "$targetPid = {pid}; \
-         $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\" -ErrorAction SilentlyContinue; \
-         if ($null -ne $process -and $process.CommandLine -like '*main.service.py*') {{ \
-             taskkill.exe /PID $targetPid /T /F | Out-Null \
-         }}; exit 0"
-    );
-    Command::new("powershell.exe")
+    // The pid file can reference a backend that already exited, or a recycled
+    // pid owned by an unrelated process or another BAAS installation. Only a
+    // process whose command line still identifies this installation's backend
+    // is terminated. Before killing, the whole process tree is snapshotted
+    // (pid, creation time, executable); afterwards every snapshotted process
+    // must be verifiably gone — a same-pid process created later counts as
+    // pid reuse, not survival. Every process-table query is fail-closed: a
+    // query error, a truncated enumeration, or a tree beyond the snapshot cap
+    // aborts with exit code 2 instead of reporting a verified stop, so
+    // callers stop before replacing installation files.
+    let script = windows_backend_kill_script(pid, service_path);
+    let output = Command::new("powershell.exe")
         .args([
             "-NoLogo",
             "-NoProfile",
@@ -2252,26 +2276,178 @@ fn kill_backend_pid(pid: u32) -> Result<(), String> {
             &script,
         ])
         .creation_flags(0x08000000)
-        .status()
+        .output()
         .map_err(|error| error.to_string())?;
-    Ok(())
+    if output.status.success() {
+        return Ok(());
+    }
+    let diagnostics = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    system_log(
+        "WARNING",
+        "backend_process",
+        format!(
+            "backend process pid={pid} stop verification failed (exit code {:?}): {diagnostics}",
+            output.status.code()
+        ),
+    );
+    if output.status.code() == Some(3) {
+        return Err(format!(
+            "backend process {pid} ownership could not be verified. Close the old backend and retry the update"
+        ));
+    }
+    if output.status.code() == Some(2) {
+        return Err(format!(
+            "backend process {pid} could not be verified (process query failed); \
+             check permissions and retry"
+        ));
+    }
+    Err(format!(
+        "backend process {pid} is still running; close it and retry the update"
+    ))
+}
+
+/// Builds the PowerShell verification script used by `kill_backend_pid`.
+///
+/// A pure function so the fail-closed paths (query errors, snapshot cap) can
+/// be regression-tested against a fake `Get-CimInstance` without touching the
+/// real process table.
+#[cfg(target_os = "windows")]
+fn windows_backend_kill_script(pid: u32, service_path: Option<&Path>) -> String {
+    let ownership = if let Some(path) = service_path {
+        let expected = path.to_string_lossy().replace('\'', "''");
+        format!(
+            r#"if ([string]::IsNullOrWhiteSpace($cmdline)) {{ Write-Output 'backend-stop: command line unavailable'; exit 3 }};
+               $parsed = [regex]::Match($cmdline, '^(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))\s+--host(?:\s|$)');
+               if (-not $parsed.Success) {{ exit 0 }};
+               $entry = $parsed.Groups['entry'].Value;
+               if ([IO.Path]::GetFileName($entry) -ine 'main.service.py') {{ exit 0 }};
+               if ($entry -notmatch '^(?:[a-z]:[\\/]|[\\/]{{2}})') {{ Write-Output 'backend-stop: backend entry has a relative path'; exit 3 }};
+               try {{ $actual = [IO.Path]::GetFullPath($entry) }} catch {{ Write-Output $_.Exception.Message; exit 3 }};
+               if (-not [string]::Equals($actual, [IO.Path]::GetFullPath('{expected}'), [StringComparison]::OrdinalIgnoreCase)) {{ exit 0 }};"#
+        )
+    } else {
+        "if ($cmdline -notlike '*main.service.py*') { exit 0 };".into()
+    };
+    format!(
+        "$targetPid = {pid}; \
+         $ErrorActionPreference = 'Stop'; \
+         try {{ \
+             $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\"; \
+         }} catch {{ \
+             Write-Output (\"backend-stop: process query failed: \" + $_.Exception.Message); \
+             exit 2; \
+         }}; \
+         if ($null -eq $process) {{ exit 0 }}; \
+         $cmdline = [string]$process.CommandLine; \
+         {ownership} \
+         $snapshot = @($process); \
+         $enumIncomplete = $false; \
+         try {{ \
+             $pending = New-Object System.Collections.Queue; \
+             $pending.Enqueue($targetPid); \
+             while ($pending.Count -gt 0) {{ \
+                 if ($snapshot.Count -ge 256) {{ \
+                     $enumIncomplete = $true; \
+                     break; \
+                 }}; \
+                 $parent = $pending.Dequeue(); \
+                 foreach ($child in (Get-CimInstance Win32_Process -Filter \"ParentProcessId = $parent\" -ErrorAction Stop)) {{ \
+                     $snapshot += $child; \
+                     $pending.Enqueue($child.ProcessId); \
+                 }}; \
+             }}; \
+         }} catch {{ \
+             Write-Output (\"backend-stop: tree enumeration failed: \" + $_.Exception.Message); \
+             exit 2; \
+         }}; \
+         if ($enumIncomplete) {{ \
+             Write-Output (\"backend-stop: process tree exceeded the 256-entry snapshot cap; full verification is not possible\"); \
+             exit 2; \
+         }}; \
+         foreach ($entry in $snapshot) {{ \
+             Write-Output (\"backend-stop: tracked pid=\" + $entry.ProcessId + \" exe=\" + $entry.ExecutablePath); \
+         }}; \
+         taskkill.exe /PID $targetPid /T /F | Out-Null; \
+         $deadline = (Get-Date).AddSeconds(10); \
+         while ($true) {{ \
+             $allGone = $true; \
+             try {{ \
+                 foreach ($entry in $snapshot) {{ \
+                     $live = Get-CimInstance Win32_Process -Filter (\"ProcessId = \" + $entry.ProcessId) -ErrorAction Stop; \
+                     if ($null -ne $live -and [datetime]$live.CreationDate -eq [datetime]$entry.CreationDate) {{ \
+                         $allGone = $false; \
+                         Write-Output (\"backend-stop: still alive pid=\" + $entry.ProcessId); \
+                     }}; \
+                 }}; \
+             }} catch {{ \
+                 Write-Output (\"backend-stop: liveness query failed: \" + $_.Exception.Message); \
+                 exit 2; \
+             }}; \
+             if ($allGone) {{ exit 0 }}; \
+             if ((Get-Date) -ge $deadline) {{ exit 1 }}; \
+             Start-Sleep -Milliseconds 250; \
+         }}"
+    )
 }
 
 /// Handles the kill backend pid workflow.
 #[cfg(not(target_os = "windows"))]
-fn kill_backend_pid(pid: u32) -> Result<(), String> {
+fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String> {
+    // A zombie has exited, even if its parent has not reaped it. A
+    // portable backend launched by a previous version can have an ambiguous
+    // relative path. Do not update while that recorded process is still live.
+    let ownership = if service_path.is_some() {
+        r#"case "$cmdline" in
+             *" $1 --host "*) ;;
+             *" ./main.service.py --host "*|*" main.service.py --host "*) exit 3 ;;
+             *) exit 0 ;;
+           esac;"#
+    } else {
+        r#"case "$cmdline" in *main.service.py*) ;; *) exit 0 ;; esac;"#
+    };
     let script = format!(
-        "if ps -p {pid} -o command= | grep -F 'main.service.py' >/dev/null 2>&1; then \
-             kill -TERM {pid} >/dev/null 2>&1 || true; \
-             sleep 1; \
+        "cmdline=$(ps -p {pid} -o command= 2>/dev/null); \
+         {ownership} \
+         backend_alive() {{ \
+             stat=$(ps -p {pid} -o stat= 2>/dev/null); \
+             [ -z \"$stat\" ] && return 1; \
+             case \"$stat\" in Z*) return 1 ;; esac; \
+             return 0; \
+         }}; \
+         kill -TERM {pid} >/dev/null 2>&1 || true; \
+         n=0; while [ $n -lt 3 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
+         if backend_alive; then \
              kill -KILL {pid} >/dev/null 2>&1 || true; \
-         fi"
+             n=0; while [ $n -lt 2 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
+         fi; \
+         if backend_alive; then exit 1; fi; \
+         exit 0"
     );
-    Command::new("sh")
-        .args(["-lc", &script])
-        .status()
+    let output = Command::new("sh")
+        .args(["-c", &script, "baas-backend-stop"])
+        .arg(service_path.unwrap_or_else(|| Path::new("")))
+        .output()
         .map_err(|error| error.to_string())?;
-    Ok(())
+    if output.status.success() {
+        return Ok(());
+    }
+    let diagnostics = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    system_log(
+        "WARNING",
+        "backend_process",
+        format!(
+            "backend process pid={pid} stop verification failed (exit code {:?}): {diagnostics}",
+            output.status.code()
+        ),
+    );
+    if output.status.code() == Some(3) {
+        return Err(format!(
+            "backend process {pid} ownership could not be verified. Close the old backend and retry the update"
+        ));
+    }
+    Err(format!(
+        "backend process {pid} is still running; close it and retry the update"
+    ))
 }
 
 #[cfg(test)]
@@ -2332,5 +2508,326 @@ mod tests {
             macos_app_adjacent_install_path_from_exe(Path::new("/tmp/baas")),
             None
         );
+    }
+
+    /// A missing or malformed backend pid file must not fail the stop
+    /// operation: the managed backend is simply not running (or was already
+    /// reaped), and the stale file is cleaned up.
+    #[test]
+    fn stop_backend_pid_file_tolerates_missing_and_malformed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        stop_backend_pid_file(&pid_file, None).unwrap();
+        assert!(!pid_file.exists());
+
+        fs::write(&pid_file, "not-a-pid").unwrap();
+        stop_backend_pid_file(&pid_file, None).unwrap();
+        assert!(!pid_file.exists());
+
+        fs::write(&pid_file, "   ").unwrap();
+        stop_backend_pid_file(&pid_file, None).unwrap();
+        assert!(!pid_file.exists());
+    }
+
+    /// Counts live child processes of `parent` through the Windows process
+    /// table, polling briefly so a freshly spawned tree is not missed.
+    #[cfg(target_os = "windows")]
+    fn wait_tree_children(parent: u32, at_least: Option<usize>) -> usize {
+        use std::os::windows::process::CommandExt;
+        let script = format!(
+            "@(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
+        );
+        let mut last = 0;
+        for _ in 0..40 {
+            let output = std::process::Command::new("powershell.exe")
+                .args([
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    &script,
+                ])
+                .creation_flags(0x08000000)
+                .output();
+            if let Ok(output) = output {
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if let Ok(count) = text.parse::<usize>() {
+                    last = count;
+                    match at_least {
+                        Some(want) if count >= want => return count,
+                        None if count == 0 => return 0,
+                        _ => {}
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        last
+    }
+
+    /// Single-shot child count for `parent`; a failed process-table query
+    /// fails the assertion instead of masking a survivor.
+    #[cfg(target_os = "windows")]
+    fn tree_children_count(parent: u32) -> usize {
+        use std::os::windows::process::CommandExt;
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!(
+                    "@(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
+                ),
+            ])
+            .creation_flags(0x08000000)
+            .output();
+        match output {
+            Ok(output) => String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(usize::MAX),
+            Err(_) => usize::MAX,
+        }
+    }
+
+    /// The managed backend tree must actually disappear before callers
+    /// replace installation files. The dummy batch mimics the backend command
+    /// line so the ownership guard accepts it, and spawns a child process
+    /// that taskkill /T has to reach.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_pid_terminates_the_managed_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("main.service.py.cmd");
+        fs::write(
+            &script,
+            "@echo off\r\nstart \"\" /b cmd.exe /c \"ping -n 30 127.0.0.1 >nul\"\r\nping -n 30 127.0.0.1 >nul\r\n",
+        )
+        .unwrap();
+        let mut command = std::process::Command::new("cmd.exe");
+        command.args(["/c", script.to_str().unwrap()]);
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        assert!(
+            wait_tree_children(pid, Some(1)) >= 1,
+            "dummy backend did not spawn a child process"
+        );
+
+        let result = kill_backend_pid(pid, None);
+        // Record the actual tree state BEFORE any fallback cleanup so the
+        // cleanup cannot mask a failed kill.
+        let survivors = tree_children_count(pid);
+        let _ = std::process::Command::new("taskkill.exe")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x08000000)
+            .status();
+        let _ = child.wait();
+
+        result.unwrap();
+        assert_eq!(survivors, 0, "the backend tree survived the kill");
+    }
+
+    /// A backend that already exited must not fail the stop: the ownership
+    /// guard cannot match a gone process, and the caller still removes the
+    /// stale pid file.
+    #[test]
+    fn kill_backend_pid_accepts_an_already_exited_process() {
+        #[cfg(target_os = "windows")]
+        let mut command = {
+            let mut c = std::process::Command::new("cmd.exe");
+            c.args(["/c", "exit 0 # main.service.py"]);
+            c
+        };
+        #[cfg(not(target_os = "windows"))]
+        let mut command = {
+            let mut c = std::process::Command::new("sh");
+            c.args(["-c", "exit 0 # main.service.py"]);
+            c
+        };
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        let _ = child.wait();
+        // The process is gone by now; the stop must still succeed.
+        kill_backend_pid(pid, None).unwrap();
+    }
+
+    /// A responsive backend is terminated promptly and the stop succeeds.
+    /// The dummy keeps the ownership marker in its command line while alive;
+    /// its forked sleep exits on its own within seconds.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn kill_backend_pid_terminates_responsive_process() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "sleep 5; exit 0 # main.service.py"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let result = kill_backend_pid(pid, None);
+        let _ = std::process::Command::new("sh")
+            .args(["-c", &format!("kill -KILL {pid} >/dev/null 2>&1 || true")])
+            .status();
+        let _ = child.wait();
+        result.unwrap();
+    }
+
+    /// A backend that ignores TERM must still be force-terminated within the
+    /// bounded budget instead of leaving the stop unreported.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn kill_backend_pid_force_terminates_unresponsive_process() {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "trap '' TERM; while true; do sleep 1; done # main.service.py"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let result = kill_backend_pid(pid, None);
+        let _ = std::process::Command::new("sh")
+            .args(["-c", &format!("kill -KILL {pid} >/dev/null 2>&1 || true")])
+            .status();
+        let _ = child.wait();
+        result.unwrap();
+    }
+
+    /// Encodes `text` as UTF-16LE base64 for PowerShell `-EncodedCommand`.
+    #[cfg(target_os = "windows")]
+    fn base64_encode_utf16(text: &str) -> String {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut bytes = Vec::with_capacity(text.len() * 2);
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+        for chunk in bytes.chunks(3) {
+            let b0 = u32::from(chunk[0]);
+            let b1 = u32::from(chunk.get(1).copied().unwrap_or(0));
+            let b2 = u32::from(chunk.get(2).copied().unwrap_or(0));
+            let triple = (b0 << 16) | (b1 << 8) | b2;
+            out.push(ALPHABET[((triple >> 18) & 63) as usize] as char);
+            out.push(ALPHABET[((triple >> 12) & 63) as usize] as char);
+            if chunk.len() > 1 {
+                out.push(ALPHABET[((triple >> 6) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+            if chunk.len() > 2 {
+                out.push(ALPHABET[(triple & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+        out
+    }
+
+    /// Runs `composed` (fake cmdlet prelude + generated kill script) inside a
+    /// child PowerShell via `-EncodedCommand`, returning its exit code and
+    /// stdout. The fake prelude replaces `Get-CimInstance` and shadows
+    /// `taskkill.exe`, so the fail-closed paths are exercised without
+    /// touching the real process table.
+    #[cfg(target_os = "windows")]
+    fn run_kill_script_with_fake_cim(composed: &str) -> (i32, String) {
+        use std::os::windows::process::CommandExt;
+        let encoded = base64_encode_utf16(composed);
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-EncodedCommand",
+                &encoded,
+            ])
+            .creation_flags(0x08000000)
+            .output()
+            .unwrap();
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        )
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_matches_the_full_service_entry() {
+        let service_path = Path::new(r"C:\BAAS's Install\main.service.py");
+        let script = windows_backend_kill_script(424242, Some(service_path));
+        for (cmdline, expected_code, tracked) in [
+            (r#""C:\Program Files\Python\python.exe" "c:/BAAS's Install/main.service.py" --host 127.0.0.1"#, 0, true),
+            (r#"python "C:\BAAS's Install backup\main.service.py" --host 127.0.0.1"#, 0, false),
+            (r#"python .\main.service.py --host 127.0.0.1"#, 3, false),
+            (r#"python C:\Other\worker.py --host 127.0.0.1 --arg "C:\BAAS's Install\main.service.py""#, 0, false),
+        ] {
+            let fake = format!(
+                "$script:queries = 0; \
+                 function global:Get-CimInstance {{ \
+                   param($ClassName, $Filter, $ErrorAction) \
+                   $script:queries += 1; \
+                   if ($script:queries -eq 1) {{ \
+                     return [PSCustomObject]@{{ ProcessId = 424242; CommandLine = '{}'; CreationDate = Get-Date; ExecutablePath = 'C:/py.exe' }} \
+                   }}; \
+                 }}; \
+                 function global:taskkill.exe {{}}; ",
+                cmdline.replace('\'', "''"),
+            );
+            let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+            assert_eq!(code, expected_code, "{cmdline}: {output}");
+            assert_eq!(output.contains("tracked pid="), tracked, "{cmdline}: {output}");
+        }
+    }
+
+    /// Fail-closed regression: a child-enumeration query failure must abort
+    /// with exit code 2 instead of reading the empty result as "no children"
+    /// and reporting a verified stop.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_exits_two_when_tree_enumeration_fails() {
+        let pid = 424242_u32;
+        let script = windows_backend_kill_script(pid, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; throw 'simulated enumeration failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
+            .replace("__PID__", &pid.to_string());
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "enumeration failure must not report success: {output}"
+        );
+        assert!(output.contains("tree enumeration failed"), "{output}");
+        // The script must abort before killing or tracking anything.
+        assert!(!output.contains("tracked pid="), "{output}");
+    }
+
+    /// Fail-closed regression: a liveness-verification query failure must
+    /// abort with exit code 2 instead of reading the empty result as "gone".
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_exits_two_when_liveness_query_fails() {
+        let pid = 424242_u32;
+        let script = windows_backend_kill_script(pid, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = __PID__*') { return [PSCustomObject]@{ ProcessId = 434343; CommandLine = 'child'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/child.exe' }; }; if ($Filter -like '*ParentProcessId*') { return $null; }; throw 'simulated liveness query failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
+            .replace("__PID__", &pid.to_string());
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "liveness query failure must not report success: {output}"
+        );
+        assert!(output.contains("liveness query failed"), "{output}");
+        // Enumeration succeeded (the tree was tracked) before the failure.
+        assert!(output.contains("tracked pid="), "{output}");
+    }
+
+    /// The 256-entry snapshot cap must not silently truncate verification:
+    /// reaching the cap with nodes still pending reports exit code 2.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn kill_backend_script_reports_incomplete_snapshot_at_cap() {
+        let script = windows_backend_kill_script(424242, None);
+        let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = 424242; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = 424242*') { return 500000..500299 | ForEach-Object { [PSCustomObject]@{ ProcessId = $_; CommandLine = 'c'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/c.exe' } }; }; return $null; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; ";
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(
+            code, 2,
+            "an incomplete snapshot must not report success: {output}"
+        );
+        assert!(output.contains("snapshot cap"), "{output}");
+        assert!(!output.contains("tracked pid="), "{output}");
     }
 }

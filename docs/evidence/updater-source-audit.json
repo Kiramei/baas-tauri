@@ -1545,13 +1545,14 @@
     }
   },
   "desktopUpdateRecoverySupplement": {
-    "checkedAt": "2026-12-08T18:09:15Z",
+    "checkedAt": "2026-12-08T18:30:02Z",
     "verificationKind": "code inspection and pinned Git-content comparison",
     "runtimeUpdateExecuted": false,
     "scope": [
       "Desktop Git applies non-interactive resets and reports local failures without demoting the selected mirror",
       "Recheck the dev release workflow referenced by the updater guide",
-      "Retest shallow Git updates and the locked-file regression against a local smart HTTP fixture"
+      "Retest shallow Git updates and the locked-file regression against a local smart HTTP fixture",
+      "Windows process-tree verification and exact per-installation service ownership, including portable layouts"
     ],
     "sources": [
       {
@@ -1589,11 +1590,23 @@
         "revision": "a4418ecfdee17f18f2cd42192fbc3ccb25d849b6",
         "sha256": "f089f2e7834a1a4226b4ff16b4776e62f9ed4f74642504c26bf632423f058788",
         "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/environ.rs",
+        "revision": "c43c70ef08498850c72da1d6d8b69501bcb99059",
+        "sha256": "66f979a2de4e79c25196ea1c1e2289b2ec42ec8f8fd105e7a9e9e222d8c04748",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "c43c70ef08498850c72da1d6d8b69501bcb99059",
+        "sha256": "df837a2fa0067cf562b8f719b7226ab0288604bbe0df641db0cbb7dfb1080996",
+        "gitContentVerified": true
       }
     ],
     "testedPages": {
-      "docs/content/docs/en/reference/updater-internals.mdx": "44a37bc4415ffaeaba5383f61cf2c1d5a518d17a1ea8c1024d7973dc088fa5f3",
-      "docs/content/docs/zh/reference/updater-internals.mdx": "13958e5573ccdc1d34636bb65bf45d933f0c17ba00d230725740a6b81bd56532"
+      "docs/content/docs/en/reference/updater-internals.mdx": "39a75aa403bf8fe9bcfa4a483591810069535cfb478ac56b5e5a0aa6f68c3df6",
+      "docs/content/docs/zh/reference/updater-internals.mdx": "37dcb9f563679d92d7fa69c4a998fc3970e370eaac29e1480fd662221678ca3a"
     }
   }
 }

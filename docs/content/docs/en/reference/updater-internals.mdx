@@ -20,7 +20,7 @@ Desktop and WebUI manual sidebar entry sends `stop_all_tasks` through `stopAllTa
 
 Desktop `IdleBackendUpdater.tsx` / `IdleUpdateState.ts` coordinate idle updates. After authentication, snapshots and a newer commit are available, three seconds of stable idle precede saving scheduler state and awaiting `stop_all_tasks`. Desktop failures back off for five minutes. Android uses `AndroidStartupUpdateCoordinator`: after verified OCR/script resources and authenticated snapshots, it checks the saved channel, waits for idle/manual-control release and performs the update while the startup page remains visible. Both preserve running/stopped states; scheduler restoration is separate from code rollback.
 
-Desktop attempts recorded-backend cleanup at app startup, before updating, during transport startup/authentication reset and on exit. The PID file is shared by installation root; termination checks use a PID and `main.service.py` in the command line, without a process-creation identity token or cross-instance exclusive lock. This provides no exclusive OS process ownership or discovery of every unrecorded service. Workflow-task cancellation and detached-backend cleanup are separate operations.
+Desktop stops recorded backends at startup, before updating, during transport startup or authentication reset, and on exit. It uses the absolute `main.service.py` path to identify the installation. A legacy backend with only a relative entry path must be closed before updating. Windows verifies that the recorded process tree has exited before repository updates start. Workflow cancellation and detached backend cleanup remain separate.
 
 ## Source Selection and Version Probing
 
