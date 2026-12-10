@@ -1608,5 +1608,25 @@
       "docs/content/docs/en/reference/updater-internals.mdx": "39a75aa403bf8fe9bcfa4a483591810069535cfb478ac56b5e5a0aa6f68c3df6",
       "docs/content/docs/zh/reference/updater-internals.mdx": "37dcb9f563679d92d7fa69c4a998fc3970e370eaac29e1480fd662221678ca3a"
     }
+  },
+  "baasxRegistrySupplement": {
+    "checkedAt": "2026-12-10T07:55:17Z",
+    "verificationKind": "code inspection and local registry package installation tests",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Public npm package name and installed command in the English and Chinese repository READMEs"
+    ],
+    "sources": [
+      {
+        "file": "baasx/registry/package-names.json",
+        "revision": "382b15ec1159549a0b06a18904e16dba72c724d4",
+        "sha256": "d0a36e01009601d59540311064c264175b61aad8c1bbfcc73d0211a1f05e8ec4",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "README.md": "b51e09447677e5796e24939841d0abf65f1b0ba83d429329a101e986cbc013f9",
+      "README_zh.md": "76e6d9044f17916011c8ea65e47d887fb4265b9a0b98cee6188c5dc59e9a6973"
+    }
   }
 }

@@ -35,7 +35,7 @@ class Routing(unittest.TestCase):
             "src/shared/SweepCounts.ts": {"ui:webui", "ui:tauri", "ui:android", "baasx-source"},
             "baasx/src/runtime.ts": {"baasx-source", "baasx-js:windows", "baasx-js:linux", "baasx-js:macos"},
             "baasx/src/workspace.ts": {"baasx-source"},
-            "baasx/registry/alias.mjs": {"registry"},
+            "baasx/registry/baasx.mjs": {"registry"},
             "baasx/src/platform/posix/process-tree.ts": {"baasx-js:linux", "baasx-js:macos"},
             "baasx/src/platform/windows/process-tree.ts": {"baasx-js:windows"},
             "src-tauri/src/platform/android.rs": {"android:arm64", "android-tests"},

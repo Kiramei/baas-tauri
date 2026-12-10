@@ -4,7 +4,7 @@
 
 baasx is BAAS's standalone terminal workbench for managing Blue Archive Auto Script profiles, tasks, schedules, devices, and runtime logs. The CLI runs independently of the Tauri desktop app and shares its headless service client and backend protocol.
 
-The installed command is `baasx`, and the npm package is `@kiramei/baasx`. Source code lives in `baasx/`. Repository scripts use `bun run baasx`, `baasx:build`, and related names.
+The installed command is `baasx`, and the npm package is `baasx-cli`. Source code lives in `baasx/`. Repository scripts use `bun run baasx`, `baasx:build`, and related names.
 
 ## Install
 
@@ -12,37 +12,39 @@ Install Node.js 20.3 or newer when using npm, Bun, pnpm, Yarn, or cnpm. Deno can
 
 ```sh
 # npm
-npm install -g @kiramei/baasx
+npm install -g baasx-cli
 
 # Bun
-bun add -g @kiramei/baasx
+bun add -g baasx-cli
 
 # pnpm
-pnpm add -g @kiramei/baasx
+pnpm add -g baasx-cli
 
 # Yarn 1 (Classic)
-yarn global add @kiramei/baasx
+yarn global add baasx-cli
 
 # cnpm
-cnpm install -g @kiramei/baasx
+cnpm install -g baasx-cli
 
 # Deno
-deno install -g -A npm:@kiramei/baasx
+deno install -g -A --name baasx npm:baasx-cli
 ```
+
+If you installed the old npm package globally, run `npm uninstall -g @kiramei/baasx` and then `npm install -g baasx-cli`. Both packages provide the `baasx` command.
 
 Run `baasx --help` or `baasx --demo --lang en` after installation. Ensure the chosen package manager's global executable directory is on PATH. If pnpm reports a missing global directory, run `pnpm setup` and reopen the terminal. Yarn 1 reports its executable directory with `yarn global bin`. Bun defaults to `~/.bun/bin`, which can be changed in its configuration.
 
 Yarn 2 and newer do not have `yarn global`. To run temporarily:
 
 ```sh
-yarn dlx --package @kiramei/baasx baasx --help
+yarn dlx --package baasx-cli baasx --help
 ```
 
 cnpm uses an npm mirror by default. A new version may take time to appear there. If the package is unavailable, use the npm command above.
 
 Deno's `-A` grants all permissions to the launcher. Ensure Deno and its global executable directory (by default `~/.deno/bin`) are on PATH. Deno 2.9 and newer wait 24 hours after publication by default. To install immediately, add `--min-dep-age=0` to the command on Deno 2.9 or newer.
 
-The scoped package installs the JavaScript CLI. The package manager selects an exact-version optional runtime for your OS and CPU. Linux, macOS and Windows each have x64 and ARM64 CLI builds; Linux also supports ARMv7 hard-float from v0.1.5. `armv7l` and Debian `armhf` select the same `@kiramei/baasx-linux-arm` package, using npm's `arm` CPU value. GitHub Packages publishes the scoped names. The unscoped `baasx` package remains on hold.
+`baasx-cli` installs the JavaScript CLI. The package manager selects an exact-version optional runtime for your OS and CPU. Linux, macOS and Windows each have x64 and ARM64 CLI builds; Linux also supports ARMv7 hard-float from v0.1.5. `armv7l` and Debian `armhf` select the same `@kiramei/baasx-linux-arm` package, using npm's `arm` CPU value. The CLI is available on GitHub Packages as `@kiramei/baasx`.
 
 For Linux ARM32, use npm with an ARM32 Node.js 20.3+ installation, or extract `baasx-<version>-Linux-ARMV7L.tar.gz`. The standalone archive bundles Node.js 22.23.5, the Node-compatible CLI, and the ARMv7 Rust helper; it needs no installed Node.js, Bun, or Rust. Preserve `baasx`, `dist/baasx-node.mjs`, and `runtime/` together, including `runtime/node` and `runtime/NODE_LICENSE`. Bun does not support ARM32. The `-Linux-ARMV7L-node.tgz` attachment uses your installed Node.js instead.
 
@@ -116,7 +118,7 @@ Saving a schedule checks the field values read earlier and rejects overwriting c
 
 ## Updating the local environment
 
-Upgrade the terminal itself with `npm update -g @kiramei/baasx`, or replace the complete extracted standalone archive, including `runtime/` and ARM32's `dist/`. `/update` updates a supported CLI-managed backend/OCR environment; it does not upgrade BAASX. Downloads use `SHA256SUMS` for integrity and contain no `.sig` attachments.
+Upgrade the terminal itself with `npm update -g baasx-cli`, or replace the complete extracted standalone archive, including `runtime/` and ARM32's `dist/`. `/update` updates a supported CLI-managed backend/OCR environment; it does not upgrade BAASX. Downloads use `SHA256SUMS` for integrity and contain no `.sig` attachments.
 
 Use `/update` in the workbench to check and update the environment. For scripts, `check-update` reads local backend and OCR repository versions, and `update` applies available updates:
 
