@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useMemo, useRef } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { LogItem } from "@/types/app";
 import { formatIsoToReadableTime } from "@/shared/GlobalUtilities.ts";
 import { List } from "react-window";
@@ -63,10 +63,13 @@ const Logger: React.FC<LoggerProps> = ({ logs = [], scrollToEnd = false }) => {
   const { t } = useTranslation();
   const listRef = useRef<ListImperativeAPI | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const followedScrollTop = useRef<number | null>(null);
   const rowHeight = useDynamicRowHeight({ defaultRowHeight: LOG_ROW_LINE_HEIGHT });
 
-  useLayoutEffect(() => {
-    if (!scrollToEnd || logs.length === 0) return;
+  // The list can render before a cached profile is shown; onResize retries once it is visible.
+  const scrollToBottom = useCallback(() => {
+    const list = listRef.current?.element;
+    if (!scrollToEnd || !list?.clientHeight) return;
     if (__WITH_ANDROID__) {
       const selection = document.getSelection();
       if (
@@ -78,8 +81,18 @@ const Logger: React.FC<LoggerProps> = ({ logs = [], scrollToEnd = false }) => {
         return;
     }
 
-    listRef.current?.scrollToRow({ index: logs.length - 1, align: "end" });
-  }, [scrollToEnd, logs.length, rowHeight]);
+    list.scrollTop = list.scrollHeight;
+    followedScrollTop.current = list.scrollTop;
+  }, [scrollToEnd]);
+
+  const keepFollowing = useCallback(() => {
+    // Virtualizing another range can refine the total height after a scroll.
+    if (listRef.current?.element?.scrollTop === followedScrollTop.current) scrollToBottom();
+  }, [scrollToBottom]);
+
+  useLayoutEffect(() => {
+    scrollToBottom();
+  }, [logs, rowHeight, scrollToBottom]);
 
   return (
     <div
@@ -94,6 +107,8 @@ const Logger: React.FC<LoggerProps> = ({ logs = [], scrollToEnd = false }) => {
         <List
           style={{ overflowX: "auto" }}
           listRef={listRef}
+          onResize={scrollToBottom}
+          onRowsRendered={keepFollowing}
           rowComponent={Row}
           rowCount={logs.length}
           rowHeight={rowHeight}
