@@ -50,7 +50,7 @@ const base = {
     url: "git+https://github.com/Kiramei/baas-tauri.git",
     directory: "baasx",
   },
-  homepage: "https://github.com/Kiramei/baas-tauri/tree/dev/baasx#readme",
+  homepage: "https://baas.wiki/docs/en/baasx/",
   bugs: { url: "https://github.com/Kiramei/baas-tauri/issues" },
 };
 const temp = mkdtempSync(path.join(tmpdir(), "baasx-registry-"));
@@ -140,8 +140,8 @@ try {
       bin(stage, "baasx.mjs");
       mkdirSync(path.join(stage, "dist"));
       copyFileSync(path.resolve(values.bundle), path.join(stage, "dist/baasx-node.mjs"));
-      for (const file of ["README.md", "README_zh.md"])
-        copyFileSync(path.join(project, file), path.join(stage, file));
+      copyFileSync(path.join(project, "registry/README.md"), path.join(stage, "README.md"));
+      copyFileSync(path.join(project, "README_zh.md"), path.join(stage, "README_zh.md"));
     }
   );
   console.log(JSON.stringify(packages));

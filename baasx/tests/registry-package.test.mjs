@@ -202,6 +202,8 @@ describe("registry package", () => {
         const entries = (p) =>
           execFileSync("tar", ["-tzf", p.archive], { encoding: "utf8" }).trim().split("\n");
         expect(packages.find((p) => p.name === "baasx")).toBeUndefined();
+        expect(execFileSync(tar, ["-xOzf", cli.archive, "package/README.md"], { encoding: "utf8" }))
+          .toBe(readFileSync(path.join(project, "registry/README.md"), "utf8"));
         expect(inspect(cli).optionalDependencies).toEqual(
           Object.fromEntries(platforms.map((p) => [p.name, manifest.version]))
         );

@@ -1,7 +1,7 @@
 {
   "name": "@baas/baasx",
   "version": "0.1.8",
-  "description": "Independent BAAS automation terminal",
+  "description": "Terminal workbench for Blue Archive Auto Script profiles, tasks, schedules, and logs",
   "license": "GPL-3.0-only",
   "type": "module",
   "packageManager": "bun@1.4.4-canary.20261105.1",
