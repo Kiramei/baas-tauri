@@ -1,52 +1,52 @@
 # BAASX
 
-Blue Archive Auto Script 的终端工作台。在同一个界面里切换配置档、安排日常任务、查看实时日志，也可以通过命令行读取 JSON 状态。
+A terminal workbench for Blue Archive Auto Script. Switch profiles, schedule daily tasks, and follow live logs from your terminal. Scripts can use the same CLI to read status as JSON.
 
-[中文指南与在线演示](https://baas.wiki/docs/zh/baasx/) · [English guide & demo](https://baas.wiki/docs/en/baasx/) · [独立版下载](https://github.com/Kiramei/baas-tauri/releases?q=baasx-)
+[Guide and interactive demo](https://baas.wiki/docs/en/baasx/) · [CLI reference](https://baas.wiki/docs/en/baasx/cli/) · [Standalone downloads](https://github.com/Kiramei/baas-tauri/releases?q=baasx-) · [中文指南](https://baas.wiki/docs/zh/baasx/)
 
-## 安装与试用
+## Install and try the demo
 
-使用 Node.js 20.3 或更新版本。npm 包名是 `baasx-cli`，安装后的命令是 `baasx`。
+Use Node.js 20.3 or later. Install the npm package `baasx-cli`, then start the `baasx` command.
 
 ```sh
 npm install -g baasx-cli
-baasx --demo --lang zh
+baasx --demo --lang en
 ```
 
-演示模式使用内存中的示例配置档，可以直接体验任务列表和调度编辑。也可以用 `npx baasx-cli --demo --lang zh` 临时启动。
+Demo mode opens an in-memory workspace with sample profiles and tasks. To try it before installing globally, run `npx baasx-cli --demo --lang en`.
 
-[![BAASX 中文演示工作台，任务页展示了收取奖励、咖啡厅和邮件的调度时间](https://raw.githubusercontent.com/Kiramei/baas-tauri/main/baasx/docs/npm-workbench.png)](https://baas.wiki/docs/zh/baasx/)
+[![BAASX demo workbench showing three daily tasks and their scheduled times](https://raw.githubusercontent.com/Kiramei/baas-tauri/main/baasx/docs/npm-workbench.png)](https://baas.wiki/docs/en/baasx/)
 
-## 从旧 npm 包迁移
+## Migrate from the old npm package
 
-如果之前全局安装了 `@kiramei/baasx`，请依次运行下面两条命令，让新包接管 `baasx` 入口。
+If you installed `@kiramei/baasx` globally, run these commands in order so the new package takes ownership of the `baasx` command.
 
 ```sh
 npm uninstall -g @kiramei/baasx
 npm install -g baasx-cli
 ```
 
-之后可运行 `baasx self update` 检查并安装终端更新。
+For future releases, run `baasx self update` to check for and install a CLI update.
 
-## 连接自己的 BAAS 服务
+## Connect to your BAAS service
 
-已有后端时，将地址替换为自己的服务地址，按终端提示输入登录 Key。
+Replace the address below with your backend’s WebSocket URL. The workbench prompts for the login key.
 
 ```sh
-baasx --server ws://127.0.0.1:8190 --lang zh
+baasx --server ws://127.0.0.1:8190 --lang en
 ```
 
-| 在工作台中输入 | 可以做什么 |
+| In the workbench | What you can do |
 | --- | --- |
-| `/profiles` | 选择要操作的配置档 |
-| `/tasks` | 查看日常任务或打开一次性任务列表 |
-| `/scheduler` | 调整任务顺序、启用状态和执行时间 |
-| `/logs` | 查看当前配置档的运行日志 |
+| `/profiles` | Select the profile you want to manage. |
+| `/tasks` | Browse daily tasks and open the one-off task list. |
+| `/scheduler` | Set task priorities, enable tasks, and edit execution times. |
+| `/logs` | Follow runtime logs for the selected profile. |
 
-脚本可以直接读取结构化结果。先用 `baasx --demo --json status` 查看示例输出。[命令行参考](https://baas.wiki/docs/zh/baasx/cli/) · [本地安装与连接指南](https://baas.wiki/docs/zh/baasx/installation/)
+For a script-friendly example, run `baasx --demo --json status` to print sample profile states. [Installation and connection guide](https://baas.wiki/docs/en/baasx/installation/)
 
-## English quick start
+## 中文快速开始
 
-BAASX is a terminal workbench for Blue Archive Auto Script. Install with `npm install -g baasx-cli`, then run `baasx --demo --lang en` to explore a sample workspace. If you previously installed `@kiramei/baasx` globally, uninstall it before installing `baasx-cli`.
+使用 `npm install -g baasx-cli` 安装，然后运行 `baasx --demo --lang zh` 体验中文工作台。若已全局安装旧包，请先运行 `npm uninstall -g @kiramei/baasx`。安装后仍通过 `baasx` 启动。
 
-[Installation and connection](https://baas.wiki/docs/en/baasx/installation/) · [CLI reference](https://baas.wiki/docs/en/baasx/cli/)
+[中文安装与连接指南](https://baas.wiki/docs/zh/baasx/installation/) · [中文命令参考](https://baas.wiki/docs/zh/baasx/cli/)
