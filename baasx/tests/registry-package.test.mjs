@@ -62,8 +62,6 @@ function pack({ assets, output, bundle }, options = [], env = process.env) {
       bundle,
       "--output",
       output,
-      "--scope",
-      "kiramei",
       ...options,
     ],
     { encoding: "utf8", env }
@@ -194,9 +192,9 @@ describe("registry package", () => {
         const packages = pack(files);
         expect(packages.map((pkg) => pkg.name)).toEqual([
           ...platforms.map((p) => p.name),
-          "@kiramei/baasx",
+          "baasx-cli",
         ]);
-        const cli = packages.find((p) => p.name === "@kiramei/baasx");
+        const cli = packages.find((p) => p.name === "baasx-cli");
         const inspect = (p) =>
           JSON.parse(
             execFileSync("tar", ["-xOzf", p.archive, "package/package.json"], { encoding: "utf8" })
@@ -260,6 +258,20 @@ describe("registry package", () => {
     },
     90_000
   );
+
+  registryTest("GitHub Packages installs the scoped CLI with the same platform helper", async () => {
+    const host = platformFixtures.find((p) => p.os === process.platform && p.cpu === process.arch);
+    const files = fixture([host]);
+    try {
+      const packages = pack(files, ["--host-only", "--registry", "https://npm.pkg.github.com/"]);
+      expect(packages.map(({ name }) => name)).toEqual([host.name, "@kiramei/baasx"]);
+      const info = path.join(files.root, "github-packages.json");
+      writeFileSync(info, JSON.stringify(packages));
+      await promisify(execFile)("node", [path.join(project, "scripts/registry-smoke.mjs"), info]);
+    } finally {
+      rmSync(files.root, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   registryTest(
     "fails when a platform helper is missing",

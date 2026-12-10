@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { npmCommand } from "./host-npm.mjs";
+import { registryCliName } from "./registry-check.mjs";
 import { platforms } from "./distribution-platforms.mjs";
 
 // Git Bash's GNU tar interprets "D:" as a remote host. Windows bsdtar
@@ -26,15 +27,16 @@ const { values } = parseArgs({
     assets: { type: "string" },
     bundle: { type: "string" },
     output: { type: "string" },
-    scope: { type: "string" },
+    registry: { type: "string", default: "https://registry.npmjs.org/" },
     "host-only": { type: "boolean", default: false },
   },
 });
-if (!values.assets || !values.bundle || !values.output || values.scope !== "kiramei") {
+if (!values.assets || !values.bundle || !values.output) {
   throw new Error(
-    "Provide --assets <release directory> --bundle <Node bundle> --output <directory> --scope kiramei"
+    "Provide --assets <release directory> --bundle <Node bundle> --output <directory>"
   );
 }
+const cliName = registryCliName(values.registry);
 const assets = path.resolve(values.assets);
 const output = path.resolve(values.output);
 const { version, license, description } = JSON.parse(
@@ -127,7 +129,7 @@ try {
   const binManifest = { bin: { baasx: "bin/baasx.mjs" }, engines: { node: ">=20.3.0" } };
   pack(
     {
-      name: "@kiramei/baasx",
+      name: cliName,
       description,
       ...binManifest,
       exports: { "./cli": "./bin/baasx.mjs" },

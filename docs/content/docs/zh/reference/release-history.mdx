@@ -14,7 +14,7 @@ description: BAAS Tauri 各版本更新内容、影响范围、升级建议和�
 - Android 修复虚拟显示焦点恢复，界面交互后预览帧可继续推进，并清理临时焦点图层。等待画面、黑屏、停帧和错误仅显示在右上角状态标签，不再遮挡游戏画面；点击标签可打开原生操作菜单。
 - 桌面和 Android 将验证成功的 MirrorChyan CDK 保存在设备私有目录，稳定版后端包应用前会核对 SHA-256。参见[更新设置](../features/update)。
 - CI 根据改动所属模块、前后端层和适用平台执行检查，文档与 README 使用独立检查。
-- BAASX 支持六种操作系统与架构组合及 npm 可选运行时包，原生 helper 为 `baasx-runtime`，兼容旧名称查找。registry 安装入口为 `@kiramei/baasx`，无作用域名称继续暂停，见 [BAASX 安装](../baasx/installation)。
+- BAASX 支持六种操作系统与架构组合及 npm 可选运行时包，原生 helper 为 `baasx-runtime`，兼容旧名称查找。当时的 npm 安装入口为 `@kiramei/baasx`。从 BAASX 0.1.8 起请安装 `baasx-cli`，见 [BAASX 安装](../baasx/installation)。
 - 配置支持 ZIP 和文件夹导入，重名自动编号，`default_config` 导入为普通配置。macOS 使用系统菜单栏，宽屏插件左右面板独立滚动。
 - Windows 便携客户端更新保留便携模式；受管依赖安装成功后清理本机 UV 缓存。配置可持续显示明确的运行失败，桌面运行通知合并显示，外观增加 BACursors 开关。
 - Android 首页操作反馈写入配置日志，移除隐藏配置操作所占的空白；任务队列保持预览显示，保留原生文字选择与复制。Android 全页面禁用应用右键和长按菜单，首页以外仍可使用显式操作菜单。

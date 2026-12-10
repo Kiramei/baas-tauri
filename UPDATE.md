@@ -69,7 +69,7 @@
 2. Moved Android backend update checking, OCR/model verification and shared-resource preparation into startup, with explicit retry or verified-local continuation before any update has begun.
 3. Improved Android game package detection, virtual-display ownership and restart handling, including Global Teen and ONE store variants. Home retains the upper-right preview state while hiding the separate device-launch action.
 4. Separated frontend, native backend, platform adapters, BAASX and documentation CI. README-only changes use lightweight documentation checks.
-5. Prepared six-target BAASX distributions and optional platform npm runtime packages. The scoped `@kiramei/baasx` entry remains available; unscoped `baasx` publication is on hold. The native helper is now `baasx-runtime`, with legacy-name compatibility.
+5. Prepared six-target BAASX distributions and optional platform npm runtime packages. This release used the scoped npm entry `@kiramei/baasx`. The native helper is now `baasx-runtime`, with legacy-name compatibility.
 6. Gave the wide-screen plugin list and settings pane independent scrolling.
 7. Grouped desktop run notifications and improved failure reporting, replacement and expiry. Android Home action messages use the selected profile's log; its compact profile strip omits add/ellipsis controls and their unused space while retaining queue inspection and native log copying.
 8. Renamed global client Settings to **Preferences** across desktop, Android and WebUI, including navigation, search and menu shortcuts.
@@ -97,7 +97,7 @@
 - Android APK installation requires system confirmation and may require permission to install packages. Background game capture and execution still depend on device support; a live preview alone does not establish successful task execution.
 - Scoped physical-device checks used Android 12 ARM64 debug candidates and covered startup, local OCR, the existing `restart` task, preview focus/frame progress and interface return/cleanup. They do not establish full daily-task completion, every gesture, other devices or long-running reliability.
 - Enter a personal MirrorChyan CDK on each device. Do not include credentials in screenshots or exported configuration.
-- Use `@kiramei/baasx` for npm installations while the unscoped name is pending appeal.
+- For current npm installations, use `baasx-cli` (BAASX 0.1.8 and later).
 - Linux ARM64, Intel macOS and Windows ARM64 BAASX support remote connections and demo mode. Local OCR prebuilds currently cover Linux x64, Apple Silicon macOS and Windows x64.
 - Winget publication remains disabled for 0.x releases.
 

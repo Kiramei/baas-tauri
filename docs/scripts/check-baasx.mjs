@@ -45,12 +45,12 @@ try {
         const install = tabs.locator("../..");
         const copy = install.getByRole("button", { name: text("复制命令", "Copy command"), exact: true });
         for (const [name, command] of [
-          ["npm", "npm install -g @kiramei/baasx"],
-          ["pnpm", "pnpm add -g @kiramei/baasx"],
-          ["yarn", "yarn global add @kiramei/baasx"],
-          ["bun", "bun add -g @kiramei/baasx"],
-          ["cnpm", "cnpm install -g @kiramei/baasx"],
-          ["deno", "deno install -g -A npm:@kiramei/baasx"],
+          ["npm", "npm install -g baasx-cli"],
+          ["pnpm", "pnpm add -g baasx-cli"],
+          ["yarn", "yarn global add baasx-cli"],
+          ["bun", "bun add -g baasx-cli"],
+          ["cnpm", "cnpm install -g baasx-cli"],
+          ["deno", "deno install -g -A --name baasx npm:baasx-cli"],
         ]) {
           const tab = tabs.getByRole("tab", { name, exact: true });
           await tab.click();

@@ -423,7 +423,7 @@ describe("startup navigation", () => {
       selfUpdate: {
         current: "0.1.4",
         latest: "0.2.0",
-        command: "bun add -g @kiramei/baasx@0.2.0",
+        command: "bun add -g baasx-cli@0.2.0",
         available: true,
         notes: "https://example.org/release",
         install: { kind: "package", manager: "bun", archive: false },
