@@ -113,7 +113,7 @@
       "idleAutoUpdate": "Skripte automatisch aktualisieren, wenn alle Profile inaktiv sind.",
       "language": "Die Anzeigesprache der Anwendung auswählen.",
       "lowPerformanceMode": "Animationen und visuelle Effekte reduzieren, um die Oberfläche zu entlasten.",
-      "minimizeToTray": "Das minimierte Fenster im Infobereich ausblenden und im Hintergrund weiterlaufen lassen.",
+      "minimizeToTray": "Das Fenster beim Minimieren oder Schließen im Infobereich ausblenden und die App im Hintergrund weiter ausführen.",
       "safeStream": "Über WebSocket gesendete Daten der Fernvorschau verschlüsseln.",
       "systemNotifications": "Systembenachrichtigungen bei geändertem Aufgabenstatus oder unterbrochener Dienstverbindung anzeigen."
     },

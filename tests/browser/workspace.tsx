@@ -680,6 +680,24 @@ if (query.get("runStatus") === "1") {
   });
 }
 
+if (query.get("logFollow") === "1") {
+  window.addEventListener("fixture:profile-log", (event) => {
+    const { configId, message } = (
+      event as CustomEvent<{ configId: string; message: string }>
+    ).detail;
+    const channel = `config:${configId}`;
+    useWebSocketStore.setState((state) => ({
+      logStore: {
+        ...state.logStore,
+        [channel]: [
+          ...(state.logStore[channel] ?? []),
+          { time: new Date().toISOString(), level: "INFO", message },
+        ],
+      },
+    }));
+  });
+}
+
 /** Navigate through the real Sidebar button; Main retains its actual cache and no-profile guard. */
 function navigate(page: PageKey) {
   const label = i18n.t(`nav.${page}`);
