@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { ensureRegistryPackage } from "../scripts/registry-check.mjs";
 
-const info = { name: "@kiramei/baasx", version: "0.1.2", integrity: "sha512-expected" };
+const info = { name: "baasx-cli", version: "0.1.2", integrity: "sha512-expected" };
 
 test("Windows publication invokes npm through Node with the archive as one argument", () => {
   const root = mkdtempSync(path.join(tmpdir(), "baasx publish "));
@@ -79,6 +79,14 @@ test("unscoped package is skipped for both registries even with an older package
         )
       ).toBe("");
     }
+    for (const [registry, wrongName] of [
+      ["https://registry.npmjs.org/", "@kiramei/baasx"],
+      ["https://npm.pkg.github.com/", "baasx-cli"],
+    ]) {
+      writeFileSync(packages, JSON.stringify([{ ...info, name: "@kiramei/baasx-linux-x64" }, { ...info, name: wrongName }]));
+      expect(() => execFileSync("node", ["--require", guard, script, "--info", packages, "--registry", registry], { stdio: "pipe" }))
+        .toThrow(`Unexpected package ${wrongName} for ${registry}`);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -89,15 +97,19 @@ function response(status, metadata) {
 }
 
 describe("registry publication", () => {
-  for (const registry of ["https://registry.npmjs.org/", "https://npm.pkg.github.com/"]) {
+  for (const [registry, name] of [
+    ["https://registry.npmjs.org/", "baasx-cli"],
+    ["https://npm.pkg.github.com/", "@kiramei/baasx"],
+  ]) {
+    const packageInfo = { ...info, name };
     test(`${registry} uses package metadata and keeps matching versions`, async () => {
       let publications = 0;
       const status = await ensureRegistryPackage({
         registry,
-        info,
+        info: packageInfo,
         token: "test-token",
         request: async (url, options) => {
-          expect(url.href).toBe(`${registry}%40kiramei%2Fbaasx`);
+          expect(url.href).toBe(`${registry}${encodeURIComponent(name)}`);
           expect(options.headers.authorization).toBe("Bearer test-token");
           return response(200, { versions: { "0.1.2": { dist: { integrity: info.integrity } } } });
         },
@@ -112,7 +124,7 @@ describe("registry publication", () => {
         let publications = 0;
         const status = await ensureRegistryPackage({
           registry,
-          info,
+          info: packageInfo,
           request: async () => reply,
           publish: () => { publications++; },
         });

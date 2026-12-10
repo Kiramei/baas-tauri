@@ -21,15 +21,17 @@ Install Node.js 20.3 or newer when using npm, Bun, pnpm, Yarn, or cnpm. Deno can
 
 <PackageManagerInstall locale="en" />
 
+If you installed the old npm package globally, run `npm uninstall -g @kiramei/baasx` and then `npm install -g baasx-cli`. Both packages provide the `baasx` command.
+
 After a global installation, run `baasx --help` or `baasx --demo --lang en`. Ensure the chosen package manager's global executable directory is on PATH. If pnpm reports a missing global directory, run `pnpm setup` and reopen the terminal. Yarn 1 reports its executable directory with `yarn global bin`. Bun defaults to `~/.bun/bin`, which can be changed in its configuration.
 
-The Yarn global installation command in the tab applies to Yarn 1. Yarn 2 and newer can run BAASX temporarily with `yarn dlx --package @kiramei/baasx baasx --help`.
+The Yarn global installation command in the tab applies to Yarn 1. Yarn 2 and newer can run BAASX temporarily with `yarn dlx --package baasx-cli baasx --help`.
 
 cnpm uses an npm mirror by default. A new version may take time to appear there. If the package is unavailable, use the npm command above.
 
 Deno's `-A` grants all permissions to the launcher. Ensure Deno and its global executable directory (by default `~/.deno/bin`) are on PATH. Deno 2.9 and newer wait 24 hours after publication by default. To install immediately, add `--min-dep-age=0` to the command on Deno 2.9 or newer.
 
-The scoped package installs the JavaScript CLI. The package manager selects an exact-version optional runtime for your OS and CPU. Linux, macOS and Windows each have x64 and ARM64 CLI builds; Linux also supports ARMv7 hard-float from v0.1.5. `armv7l` and Debian `armhf` use the same `@kiramei/baasx-linux-arm` package and npm's `arm` CPU value, so only one matching helper is downloaded. GitHub Packages publishes the scoped names. The unscoped `baasx` package remains on hold.
+`baasx-cli` installs the JavaScript CLI. The package manager selects an exact-version optional runtime for your OS and CPU. Linux, macOS and Windows each have x64 and ARM64 CLI builds; Linux also supports ARMv7 hard-float from v0.1.5. `armv7l` and Debian `armhf` use the same `@kiramei/baasx-linux-arm` package and npm's `arm` CPU value, so only one matching helper is downloaded. The CLI is available on GitHub Packages as `@kiramei/baasx`.
 
 On Linux ARM32, use npm, pnpm, Yarn, or cnpm with an ARM32 Node.js installation, or choose the standalone archive below. Bun does not support ARM32. ARM32 supports the terminal workbench, demo mode, remote configuration, task and scheduler control, logs, and existing services reached with `--server` or `--pipe`. Managed local installation and local recognition are unavailable: upstream has no ARM32 OCR prebuild, and the backend's Python/dependency/OCR stack has not been validated for ARM32. Local OCR currently supports Linux x64, macOS ARM64 and Windows x64.
 
@@ -211,6 +213,6 @@ On Windows, use the named-pipe path actually created by the backend. Do not reus
 
 Before applying an update, every profile in the CLI-owned backend must be free of running tasks, active scheduling, and queued work. Other CLI instances holding runtime leases also prevent replacement. External services connected with `--server` or `--pipe` are not updated here.
 
-Upgrade the terminal program with `npm update -g @kiramei/baasx` after a registry installation. For a downloaded archive, replace the entire extracted directory, including `runtime/` and ARM32's `dist/`. The local backend `/update` command and workbench `/reload` do not install a new BAASX release.
+Upgrade the terminal program with `npm update -g baasx-cli` after a registry installation. For a downloaded archive, replace the entire extracted directory, including `runtime/` and ARM32's `dist/`. The local backend `/update` command and workbench `/reload` do not install a new BAASX release.
 
 Use `/detach` to leave the workbench and local tasks running, then run `baasx` to resume. Use `/quit` to end the session and close the local backend it started. External services and their accepted tasks continue running. For a persistent backend, start the service separately and connect with `--server` or `--pipe`; closing the terminal is not a way to stop remote work.

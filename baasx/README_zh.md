@@ -4,7 +4,7 @@
 
 baasx 是 BAAS 的独立终端工作台，直接管理 Blue Archive Auto Script 的配置档、任务、调度、设备和运行日志。CLI 与 Tauri 桌面端独立运行，共享无界面服务客户端和后端协议。
 
-安装后的命令名为 `baasx`，npm 包为 `@kiramei/baasx`。源码位于 `baasx/`，仓库开发脚本使用 `bun run baasx`、`baasx:build` 等名称。
+安装后的命令名为 `baasx`，npm 包为 `baasx-cli`。源码位于 `baasx/`，仓库开发脚本使用 `bun run baasx`、`baasx:build` 等名称。
 
 ## 安装
 
@@ -12,37 +12,39 @@ baasx 是 BAAS 的独立终端工作台，直接管理 Blue Archive Auto Script 
 
 ```sh
 # npm
-npm install -g @kiramei/baasx
+npm install -g baasx-cli
 
 # Bun
-bun add -g @kiramei/baasx
+bun add -g baasx-cli
 
 # pnpm
-pnpm add -g @kiramei/baasx
+pnpm add -g baasx-cli
 
 # Yarn 1（Classic）
-yarn global add @kiramei/baasx
+yarn global add baasx-cli
 
 # cnpm
-cnpm install -g @kiramei/baasx
+cnpm install -g baasx-cli
 
 # Deno
-deno install -g -A npm:@kiramei/baasx
+deno install -g -A --name baasx npm:baasx-cli
 ```
+
+如果曾通过 npm 全局安装旧包，先运行 `npm uninstall -g @kiramei/baasx`，再运行 `npm install -g baasx-cli`。两个包提供的命令名都是 `baasx`。
 
 安装完成后运行 `baasx --help` 或 `baasx --demo --lang zh`。请确保所用包管理器的全局可执行文件目录已加入 PATH。pnpm 提示找不到全局目录时可运行 `pnpm setup` 并重新打开终端。Yarn 1 可用 `yarn global bin` 查看目录。Bun 默认使用 `~/.bun/bin`，也可能由配置指定其他目录。
 
 Yarn 2 及更新版本没有 `yarn global`，可临时运行：
 
 ```sh
-yarn dlx --package @kiramei/baasx baasx --help
+yarn dlx --package baasx-cli baasx --help
 ```
 
 cnpm 默认使用 npm 镜像，新版本可能需要等待镜像同步。若暂时找不到包，可直接使用上面的 npm 命令。
 
 Deno 的 `-A` 为启动器授予全部权限。安装后需将 Deno 和其全局可执行目录（默认 `~/.deno/bin`）加入 PATH。Deno 2.9 起默认等待版本发布满 24 小时；如需立即安装，可在 Deno 2.9 或更新版本的命令中加入 `--min-dep-age=0`。
 
-带作用域的包安装 JavaScript CLI。包管理器根据系统和 CPU 自动选择同版本的运行时。Linux、macOS 和 Windows 各提供 x64、ARM64 CLI；从 v0.1.5 起另支持 Linux ARMv7 硬浮点。`armv7l` 与 Debian `armhf` 使用同一个 `@kiramei/baasx-linux-arm` 包，对应 npm 的 `arm` CPU 值。GitHub Packages 发布带作用域的包；无作用域的 `baasx` 包仍暂缓发布。
+`baasx-cli` 安装 JavaScript CLI。包管理器根据系统和 CPU 自动选择同版本的运行时。Linux、macOS 和 Windows 各提供 x64、ARM64 CLI；从 v0.1.5 起另支持 Linux ARMv7 硬浮点。`armv7l` 与 Debian `armhf` 使用同一个 `@kiramei/baasx-linux-arm` 包，对应 npm 的 `arm` CPU 值。GitHub Packages 上的 CLI 包名为 `@kiramei/baasx`。
 
 Linux ARM32 可在安装 ARM32 Node.js 20.3+ 后使用 npm，或下载 `baasx-<版本>-Linux-ARMV7L.tar.gz`。独立归档内置 Node.js 22.23.5、兼容 Node.js 的 CLI 和 ARMv7 Rust 组件，无需另装 Node.js、Bun 或 Rust。请保留 `baasx`、`dist/baasx-node.mjs` 与整个 `runtime/`，包括 `runtime/node` 和 `runtime/NODE_LICENSE`。Bun 不支持 ARM32；`-Linux-ARMV7L-node.tgz` 附件使用系统已安装的 Node.js。
 
@@ -118,7 +120,7 @@ bun run baasx --help
 
 ## 更新本地环境
 
-终端程序本身通过 `npm update -g @kiramei/baasx` 升级，或整体替换解压后的独立归档，包括 `runtime/` 和 ARM32 的 `dist/`。`/update` 更新受支持的 CLI 托管后端／OCR 环境，不升级 BAASX。下载归档使用 `SHA256SUMS` 校验完整性，不提供 `.sig` 附件。
+终端程序本身通过 `npm update -g baasx-cli` 升级，或整体替换解压后的独立归档，包括 `runtime/` 和 ARM32 的 `dist/`。`/update` 更新受支持的 CLI 托管后端／OCR 环境，不升级 BAASX。下载归档使用 `SHA256SUMS` 校验完整性，不提供 `.sig` 附件。
 
 工作台使用 `/update` 检查并更新环境；脚本使用 `check-update` 读取本地后端与 OCR 仓库版本，`update` 应用可用更新：
 

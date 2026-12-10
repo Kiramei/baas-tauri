@@ -221,7 +221,7 @@ impl UpdaterTermManager {
         };
 
         for task in tasks {
-            if let TaskHandle::Process { master, .. } = &*task {
+            if let TaskHandle::Process { master: Some(master), .. } = &*task {
                 master
                     .lock()
                     .map_err(|_| "updater pty master lock poisoned")?
