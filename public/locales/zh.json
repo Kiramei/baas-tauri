@@ -113,7 +113,7 @@
       "idleAutoUpdate": "所有配置档空闲时自动更新脚本。",
       "language": "选择应用界面的显示语言。",
       "lowPerformanceMode": "减少动画和视觉效果，降低界面开销。",
-      "minimizeToTray": "最小化窗口时隐藏到系统托盘，继续在后台运行。",
+      "minimizeToTray": "最小化或关闭窗口时隐藏到系统托盘，应用继续在后台运行。",
       "safeStream": "加密 WebSocket 远程预览数据传输。",
       "systemNotifications": "在任务状态变化或服务断开时显示系统通知。"
     },
