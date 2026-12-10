@@ -203,6 +203,15 @@ The loader combines `prefix_name` and reads its PNG; current-event assets load
 separately. Caches are reused by identifier, so replacing a template during
 development requires reloading its resources or rebuilding the service.
 
+**Unless explicitly authorized, never copy template PNGs or coordinates across servers or languages.**
+Every template and `x_y_range` entry under `src/images/<identifier>/` must be captured losslessly and
+verified on a real emulator or client running that exact target server and language—especially templates
+containing text, icons rendered over dimmed or translucent localized text backgrounds (such as a padlock
+overlaying localized button labels), or fixed-coordinate crops not verified on the target client. When
+another server environment is unavailable, commit only the natively captured server's templates, leave
+uncaptured servers absent so lookups degrade safely (`compare_image()` returns `False`,
+`get_image_all_appear_position()` returns `[]`), and document the remaining servers explicitly.
+
 `compare_image()` checks mean-color difference in the fixed region, resizes it
 and uses `TM_CCOEFF_NORMED`; similarity must be **greater than** the threshold.
 `search_in_area()` finds the best position in a region and returns base
