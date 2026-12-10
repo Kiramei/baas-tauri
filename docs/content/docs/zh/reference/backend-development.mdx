@@ -155,9 +155,15 @@ OCR/图像重试循环中再额外 `sleep`；等待界面变化应依赖 `pictur
 输入后的缓冲由 `click(..., duration=...)` 或 `swipe(..., post_sleep_time=...)` 控制。手动 `sleep`
 既会造成双重等待、无视用户 `screenshot_interval` 配置，也会延迟 `flag_run` 协作式停止响应。
 
+**在任务模块中尽可能少地显式调用 `click()`、`update_screenshot_array()` 或 `get_screenshot_array()`，优先通过 `picture.co_detect()` 以特征驱动状态转移：**
+
+- **用特征反应替代裸点击**：单次 `click()` 可能因转场动画、加载遮罩或模拟器偶发漏触而失效；`wait_over=True` 仅表示宿主点击线程返回，不证明游戏界面已切换。页面跳转、多级设置弹窗（按「最深层弹窗 → 外层页面」顺序声明反应项）及异常/买体弹窗关闭应交由 `co_detect()` 闭环确认，以便漏触时自动重试并在结束特征出现时立即退出。
+- **消除冗余截图刷新**：`co_detect()` 命中结束特征返回时，`latest_img_array` 已是该最新帧；紧随其后的 `co_detect(..., skip_first_screenshot=True)`（如战斗倍速与 Auto 切换 `set_acc_and_auto()`）首轮直接复用缓存帧，未就绪时下一轮会自动重截，禁止在两者之间再手动插入 `update_screenshot_array()`。
+- **优先使用游戏内原生筛选/排序**：当列表自带「未完成」等筛选或排序控件时，优先通过特征识别切换筛选状态并操作固定首格，避免依赖脆弱的局部颜色扫描或整表盲滑。
+- **通用视觉与滚动原语下沉 `core/`**：列表滑动触底检测（`core.image.swipe_and_check_changed()`）与区域像素差计算（`core.color.calcTotalRGBMeanABSDiff()`，须先转 `float32` 再相减以防 `uint8` 下溢）等跨任务能力统一收敛在 `core/`，不要在单个业务模块内编写私有图像算法。
+
 `Baas_thread.click()` 为坐标添加小范围随机偏移并缩放。Nemu 路径同步执行，其他常见路径
-默认另开线程；`wait_over=True` 等待点击线程结束，仍不证明游戏页面已经变化。
-下一步应通过新截图确认。服务的 Nemu 手势适配还会处理指定持续时间与抬起清理，
+默认另开线程。服务的 Nemu 手势适配还会处理指定持续时间与抬起清理，
 不要用未适配对象的行为解释服务实测。各方式的测量边界见[性能基准](./performance)。
 
 ## 图像资源与 OCR
