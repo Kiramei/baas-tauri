@@ -79,7 +79,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
   }
   // Preserve the historical pinned audit; later source inspections supersede
   // only the pages they reviewed.
-  for (const [file, expected] of Object.entries({ ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages, ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages, ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages }))
+  for (const [file, expected] of Object.entries({ ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages, ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages, ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages, ...audit.baasxRegistrySupplement.testedPages }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");
   expect(audit.historySupplement.sources).toHaveLength(3);
