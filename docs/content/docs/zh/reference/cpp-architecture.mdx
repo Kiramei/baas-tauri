@@ -55,6 +55,6 @@ flowchart TD
 
 ## Workflow Core 与跨仓权威契约
 
-- **唯一语义权威**：`BAAS_Cpp` 解析器与可执行运行时是轴文件（Workflow）语法、默认值、求值顺序与状态转移语义的唯一权威；`GO_BAAS` 负责服务端无损原始字节存储与分发（通过调用无头 `baas_workflow_check` 校验），`baas-auto-fight-webui` 与 `baas-tauri` 消费 `BAAS_Cpp` 生成的 WASM / `--mcp` 契约与实时事件流，均不得各自维护平行的轴校验器或改写根级 JSON 结构。
+- **唯一语义权威**：`BAAS_Cpp` 解析器与可执行运行时是轴文件（Workflow）语法、默认值、求值顺序与状态转移语义的唯一权威；`GO_BAAS` 负责服务端无损原始字节存储与分发（通过调用无头 `baas_workflow_check` 校验），自动战斗前端后续开发统一由 `baas-tauri`（`pur1fy_dev` 开发线）承接，`baas-auto-fight-webui` 保留已有实现供迁移参考；Tauri 工作台消费 `BAAS_Cpp` 生成的 WASM / `--mcp` 契约与实时事件流，不得维护平行的轴校验器或改写根级 JSON 结构。
 - **单通解析与纯净模型**：`parse_workflow` 与文件适配层 `parse_workflow_file` 直接返回聚合 `ActionConfig`、`ActionStepConfig`、`ConditionConfig`、`StateConfig` 与 `Errors` 的 `WorkflowModel`；Core 只做解析与诊断，不反序列化改写原始轴 JSON。
 - **C++ 算法微基准规范**：性能基准统一接入 `BAAS::benchmark`（Google Benchmark，仅在 `BUILD_BAAS_BENCHMARKS=ON` 时编译，生产目标不链接），锁频、绑核、冷/热缓存与统计口径要求见[性能与基准测试](./performance#c-算法与微基准测试规范)。
