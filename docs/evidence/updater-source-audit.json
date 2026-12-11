@@ -1313,8 +1313,8 @@
     "sources": [
       {
         "file": "src-tauri/src/behavior.rs",
-        "revision": "7f0a7eceb273cdbfc58db84cf4831aaef4283154",
-        "sha256": "0c024d06c7502369feb8f4913ff27d51631fbcf7b064a7a2eaa22d3ec2efa59c",
+        "revision": "246f802219a5e934b2c426dff9015dd3c8db83cf",
+        "sha256": "5fa8b6302b8dfb318666988120d304f7982f1e2b1cc5f73a5b6c0dc08af6d42b",
         "gitContentVerified": true
       },
       {

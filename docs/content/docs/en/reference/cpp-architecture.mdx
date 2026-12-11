@@ -1,0 +1,156 @@
+---
+title: BAAS_Cpp Architecture and Execution Context
+description: Four-layer C++20 CMake target graph, Execution Context pattern, stateless operators, pure Workflow Core boundary, and concurrency safety rules.
+---
+
+This page defines the core code architecture, module dependency direction, and C++20 implementation rules for `pur1fying/BAAS_Cpp`. These rules apply across the auto-fight runtime (`BAAS_APP`), OCR server (`BAAS_ocr_server`), workflow parser core (`WorkflowCore`), and future WASM / `--mcp` adapters. For background on recognition assets and the combat state-machine model, see [Auto Fight and Recognition Development](./auto-fight-dev).
+
+## Core Design Philosophy: Execution Context Pattern
+
+Never pass the top-level session god-object `BAAS` (or a kitchen-sink shared pointer) down into recognition, procedure, condition, or data-updater operators, and do not explode virtual signatures into fragile lists of loose scalar parameters just to avoid passing `BAAS`. Across the entire repository, follow the same three principles used in inference runtimes (such as ONNX Runtime `OpKernelContext`) and game behavior-tree contexts:
+
+1. **Separate Configuration, Operators, and Transient State (Stateless Operators)**:
+   - Represent static configuration as plain data `struct`s with public fields. Keep operator classes (`BaseFeature`, `BaseProcedure`, `BaseCondition`) immutable after initialization (`const` evaluation/execution methods), loaded once globally or per workflow. Never store per-invocation loop counters, temporary images, or match outputs as operator member variables.
+2. **Define Contexts at the Callee Layer, Populate Them in the Host (Dependency Inversion)**:
+   - Read-only predicates accept a **plain-data snapshot `struct`** declared in their own module header (such as `FeatureContext` or `BattleSnapshot`). Adding a runtime field later extends only the context `struct` and its single host population site, requiring zero changes to subclass virtual signatures.
+   - Side-effecting control operators accept a **narrow capability interface** declared in their own module header (such as `ProcedureContext` or `BattleActionContext`), exposing only screenshot refresh, click/swipe input, feature queries, and cancellation checks implemented or adapted by the upper session layer.
+3. **Zero Reverse Includes and Zero `friend` Backdoors**:
+   - Lower-level modules must never `#include "BAAS.h"`, forward-declare `class BAAS;`, or rely on `friend class` declarations inside `BAAS`.
+
+```mermaid
+flowchart TD
+  Host["Layer 3 Host Runtime (BAAS / AutoFight)"] -->|"Populates read-only snapshot"| FCtx["FeatureContext / BattleSnapshot (Plain data struct)"]
+  Host -->|"Implements narrow capability interface"| PCtx["ProcedureContext / BattleActionContext (Abstract narrow interface)"]
+  FCtx --> Feat["BaseFeature / BaseCondition (const stateless operators)"]
+  PCtx --> Proc["BaseProcedure / ActionHandler (const control operators)"]
+```
+
+## Four-Layer Acyclic CMake Target Graph (No Monolithic `GLOB_RECURSE`)
+
+Every new or refactored module must belong to an explicit CMake `STATIC` target layer, and dependencies must never point upward across layers:
+
+| Layer | Representative Targets | Allowed Dependencies and Boundary Rules |
+| --- | --- | --- |
+| **Layer 0: Pure Data and Parser Core** | `BAAS::CoreTypes`, `BAAS::AutoFightWorkflowCore` | C++20 standard library, `nlohmann_json`, and build-generated embedded resource metadata only; **strictly no `<filesystem>`, OpenCV, ONNX, device, logger, or network dependencies**, keeping Native and Emscripten WASM 100% source-identical |
+| **Layer 1: Infrastructure and Inference Engines** | `BAAS::Infra`, `BAAS::OrtRuntime`, `BAAS::OcrEngine`, `BAAS::YoloEngine`, `BAAS::Ipc` | Share a single process-wide `Ort::Env`; guard concurrent access in `OcrEngine` and `BAASImageResource` with `std::shared_mutex`; never `#include <opencv2/opencv.hpp>` in `BAASConfig.h`; support `StderrOnly` / `Null` modes in `BAASLogger` so `--mcp` `stdio` stays unpolluted |
+| **Layer 2: Automation Primitives** | `BAAS::Feature`, `BAAS::Procedure`, `BAAS::Device` | **Zero `BAAS.h` dependency**; `Device` consumes pure `DeviceConnectConfig` and returns `ResolvedDeviceInfo`, and must never call `config->save()` during device probing to mutate user config on disk |
+| **Layer 3: Session and Domain Runtimes** | `BAAS::Runtime`, `BAAS::AutoFightRuntime`, `BAAS::AutoFightAuthoring` | Composes Layer 1/2 objects; split `AutoFight` into immutable `BattleCatalog`, per-round immutable `UpdaterRoundRequest`, and main-thread-owned `BattleSnapshot`, joining worker completions via `SafeQueue` and draining in-flight round tasks via RAII before state transitions |
+| **Layer 4: Thin Executables and Protocol Adapters** | `BAAS_APP`, `BAAS_ocr_server`, `baas_workflow_check`, `baas_workflow_wasm` | CLI/HTTP/SHM/MCP/WASM protocol unpacking and exit-code mapping only; production targets must never link `benchmark` or call blocking `system("pause")` |
+
+## C++20 Coding, Ownership, and Concurrency Rules
+
+1. **File Layout, Naming, and Include Guards**:
+   - Target C++20 uniformly, placing headers `.h` under `include/` and implementations `.cpp` under `src/`. Use unique `#ifndef` guards formatted as `BAAS_CPP_<PATH>_<FILE>_H_` (never `#pragma once`) and `BAAS_NAMESPACE_BEGIN` / `BAAS_NAMESPACE_END` (flat `baas` namespace without directory-mirroring nested sub-namespaces).
+   - Prefix shared infrastructure headers with `BAAS` (e.g., `BAASLogger.h`) and name domain modules after their responsibility (e.g., `WorkflowParser.h`, `FeatureContext.h`). Keep established domain filenames (such as `acc_handler.h`) unless renaming coherently across includes, CMake, and tests.
+   - Use `UpperCamelCase` for new types, `UPPER_SNAKE_CASE` for enum constants, and `lower_snake_case` for functions, parameters, locals, and plain `struct` fields (preserving established `EmulatorServer`, `EmulatorLanguage`, and `Errors` exceptions). Represent application strings as `std::string` / `const std::string&`, and never expose raw `char*` or `void*` buffers across project-owned C++ interfaces.
+2. **RAII, Smart Pointers, and Polymorphic Safety**:
+   - Never introduce raw owning/non-owning pointer members, parameters, return values, or manual `new` / `delete` in project-owned interfaces. Use `std::unique_ptr` for exclusive ownership and `T&` / `const T&` for non-null borrows.
+   - Declare `virtual ~Base...() = default;` on every polymorphic base class (`BaseScreenshot`, `BaseControl`, `BaseFeature`, `BaseProcedure`). Wrap Win32 `HANDLE` / `HMODULE` / `SOCKET`, POSIX file descriptors, FFmpeg contexts, and worker threads in RAII guards for deterministic cleanup on both normal return and exceptions.
+   - Wrap every `extern "C"` entrypoint in a complete `try/catch` translating failures into error codes; never let C++ exceptions cross a C ABI boundary.
+3. **Cancellation Signals, Thread Pools, and Exceptions**:
+   - Use `std::atomic<bool>` for cross-thread stop flags, always pass an explicit predicate to `condition_variable::wait` to prevent spurious wakeups and shutdown deadlocks, and never enable nested engine sub-thread pools inside the `AutoFight` updater thread pool.
+   - Derive custom exceptions from `BAASException : public std::runtime_error` owning a safe `std::string`; never store a `const char*` pointing to a temporary stack string.
+4. **Default SIMD Enablement and Hot-Path Vectorization**:
+   - Keep SIMD enabled by default (`cv::useOptimized() == true`, ONNX Runtime CPU SIMD, and `BAAS::simdutf`), and vectorize new or refactored data-parallel hot paths (pixel/RGB filtering, image diffing, template similarity, OCR/YOLO pre/post-processing, batched NMS) using vectorized library primitives, `opencv2/core/hal/intrin.hpp`, or per-TU runtime-dispatched intrinsics with a scalar fallback (never add global `-march=native` or `/arch:AVX512` on distributed builds; keep Layer 0 `WorkflowCore` ISA-independent). Every custom SIMD kernel requires scalar-equivalence unit tests and a locked-clock Google Benchmark comparison; see [Performance and Benchmarks](./performance#default-simd-enablement-and-hot-path-optimization-rules).
+
+## Unified Screenshot Frame Storage and Consumption Standard (ScreenshotFrame / FramePool)
+
+All screenshot capture, template matching, OCR, and YOLO inference paths follow a single contract: **immutable frame publication + buffer-pool recycling + dual-view on-demand consumption (retained native original + thread-safe lazy `canonical_1280`)**. Both `ScreenshotFrame` and `FramePool` live in **Layer 1 (`BAAS::Util`)**, keeping Layer 0 `WorkflowCore` completely OpenCV-free.
+
+```mermaid
+flowchart LR
+  Backends["Layer 2 Screenshot Backends<br/>(Nemu / LDOpenGL / Scrcpy / Adb)"] -->|"Acquire exclusive slot from FramePool & publish"| Frame["Layer 1 ScreenshotFrame<br/>(Immutable native + lazy canonical_1280)"]
+  Frame --> Host["Layer 3 Host<br/>(BAAS / AutoFight)"]
+  Host -->|"No direct image access; via ProcedureContext"| Proc["Layer 2 Procedure"]
+  Frame -->|"native() / crop_native_from_1280()"| HighRes["Native High-Res Consumers<br/>(OCR / Point RGB / Raw Dump)"]
+  Frame -->|"canonical_1280() / crop_canonical_1280()"| Std1280["Canonical 1280 Consumers<br/>(Template Match / Cost / SkillName / YOLO)"]
+```
+
+### Core Invariants
+
+1. **Uniform Pixel Layout**: `CV_8UC3`, **BGR** channel order, **top-down** origin, and contiguous rows (`isContinuous() == true`).
+2. **Strict Immutability and Pool Recycling**:
+   - Producers acquire an **exclusive** writable `cv::Mat` slot via `FramePool::acquire()` (guarded by a defensive `u == nullptr || u->refcount == 1` check) and publish it through `FramePool::publish()` as an immutable `std::shared_ptr<const cv::Mat>` with a custom deleter holding a `std::weak_ptr` back to pool state.
+   - Once published, **no producer or consumer may mutate pixels in place**. Cross-module and cross-thread sharing copies the `ScreenshotFrame` handle in O(1) atomic refcount time—full-frame `.clone()` is forbidden. When the last reader releases the frame, the backing `cv::Mat` automatically returns to `FramePool` for steady-state zero `malloc/free`.
+3. **Dual Views (Retained Native + Lazy `canonical_1280`)**:
+   - `native()` always preserves the untouched physical emulator resolution (e.g., `1920×1080`, `2560×1440`).
+   - `canonical_1280()` provides an immutable `1280`-long-edge view (`1280×720` landscape / `720×1280` portrait): when the native long edge is already `1280`, it returns `native()` directly with **zero copy and zero locking**; otherwise it resizes **at most once per frame** under `std::call_once` (`cv::INTER_AREA` when downscaling, `cv::INTER_CUBIC` when upscaling), backed by a dedicated canonical `FramePool` and safe for concurrent worker-thread reads.
+4. **ROI View Lifetime Rule**: Callers may take zero-copy ROI views via `crop_native_from_1280()` or `crop_canonical_1280()` within a synchronous call stack, but **must never store or send a bare ROI `cv::Mat` past the lifetime of its owning `ScreenshotFrame`**. Explicitly `.clone()` only the small ROI when mutating (e.g., debug drawing) or persisting a sub-image independently.
+
+### Screenshot Backend Rules
+
+`BaseScreenshot` no longer owns a staging `cv::Mat image` member. Every backend overrides `capture(native_pool, canonical_pool, frame_id)` and writes directly into an exclusive pool slot:
+
+| Backend | Capture Model | Standard Write Path | Forbidden Patterns |
+| --- | --- | --- | --- |
+| **`NemuScreenshot`** | Sync IPC | `BAASNemu` captures bottom-up RGBA into a private 64B-aligned `pixels` buffer → **single-pass fused SIMD (RGBA→BGR + vertical flip)** directly into the `FramePool` slot | Staging into `this->image` + `.clone()`; separate `cvtColor` + `flip(0)` passes; calling `update_resolution()` in `click`/`long_click`/`swipe` |
+| **`LDOpenGLScreenshot`** | Sync Shared Memory | `cv::flip(raw, dst_slot, 0)` directly into the `FramePool` slot | In-place overwrite of caller-provided `cv::Mat` buffers that may be shallow-shared |
+| **`ScrcpyScreenshot`** | Async Decode Thread | Decode loop reuses `SwsContext` (rebuilt only on geometry/format change), scales into a `FramePool` slot, publishes the immutable frame under a short lock, and signals a `condition_variable`; foreground `capture()` returns the handle in O(1) | Per-frame `last_frame.clone()`, per-frame `SwsContext` allocation/free, or `1ms` sleep polling |
+| **`AdbScreenshot`** | Sync PNG Stream | Reuse the raw byte buffer and decode via 3-arg `cv::imdecode(..., cv::IMREAD_COLOR, &dst_slot)` directly into a `FramePool` slot | Redundant full-payload `std::string` → `std::vector<uchar>` copy |
+
+### Consumer Layer Rules
+
+| Module / Operator | Required View | Rationale and Constraints |
+| --- | --- | --- |
+| **`BAAS` Session Host** | Owns `ScreenshotFrame latest_frame_` | `latest_frame()` shares immutable frames in O(1); `ocr*` borrows `crop_native_from_1280()` for full-res text; `wait_region_static()` retains the previous `ScreenshotFrame` handle for local ROI diffing without full-frame `.clone()` |
+| **`Procedure`** | **No direct image access** | Drives capture refresh and `feature_appear()` strictly through `ProcedureContext`, staying decoupled from image layouts and backends |
+| **`FeatureCache`** | Holds `FeatureContext::frame` | Preserves explicit cache invalidation (`set_frame()` updates the frame without implicitly clearing cached results; use `set_frame_and_reset()` for atomic refresh + invalidation) |
+| **`MatchTemplateFeature` / `FilterRGBMatchTemplateFeature`** | `canonical_1280()` | Static templates use the `1280×720` baseline; never `clone() + resize()` inside `appear()`; precompute static template non-black masks and mean RGB on load in `BAASImageResource` |
+| **`JudgePointRGBRangeFeature`** | `native()` + `effective_screen_ratio()` | Samples crisp native pixels without downscale interpolation blur |
+| **`BossHealthUpdater` / `BattleTimeUpdater` / `SkillCostUpdater`** | `crop_native_from_1280()` | Feeds high-resolution native crops to `BAASOCR` on 1080p/2K emulators while automatically scaling 1280-base OCR regions |
+| **`CostUpdater` / `SkillNameUpdater`** | `canonical_1280()` / `crop_canonical_1280()` | Cost masks and skill templates are `1280×720` pixel grids; zero-cost at 720p and shares the single lazy resize with template features at 1080p/2K |
+| **`ObjectPositionUpdater` (YOLO)** | `canonical_1280()` | `BAAS_Yolo_v8` maps boxes back to input dimensions; using `canonical_1280()` keeps target coordinates aligned with `BAASControl` (`screen_ratio` scaling) while YOLO internally resizes down to `640×640` anyway |
+| **`BAASImageResource`** | Read-only static templates (`1280×720` BGR) | Templates and precomputed derived fields are immutable after load; callers borrow read-only |
+
+## Workflow Core and Cross-Repository Authority
+
+- **Single Source of Semantic Authority**: The `BAAS_Cpp` parser and executable runtime are the sole authority for axis-file (`Workflow`) syntax, defaults, evaluation order, and state-transition semantics. `GO_BAAS` stores and distributes raw UTF-8 workflow bytes losslessly (validating via headless `baas_workflow_check`), while ongoing Auto-Fight frontend development belongs to `baas-tauri` on the `pur1fy_dev` development line; `baas-auto-fight-webui` retains its existing implementation as a migration reference. The Tauri workbench consumes `BAAS_Cpp`-generated WASM / `--mcp` contracts and live runtime event streams without maintaining parallel validators or rewriting root-level JSON layout.
+- **Single-Pass Parsing and Pure Model**: `parse_workflow` and its file wrapper `parse_workflow_file` directly return a `WorkflowModel` aggregating `ActionConfig`, `ActionStepConfig`, `ConditionConfig`, `StateConfig`, and `Errors`. Core performs validation and parsing only; it never reverse-serializes or mutates raw workflow JSON.
+- **C++ Microbenchmark Standard**: Algorithm and updater benchmarks standardize on `BAAS::benchmark` (Google Benchmark, enabled only under `BUILD_BAAS_BENCHMARKS=ON` and never linked into production binaries); see [Performance and Benchmarks](./performance#c-algorithm-and-microbenchmark-standard) for frequency locking, core pinning, cache-state separation, and reporting requirements.
+
+## BAAS_APP Dependency Linkage Strategy, Rationale, and Binary Footprint
+
+Desktop `BAAS_APP` packages follow a minimal distribution strategy: **statically link self-built libraries + keep template libraries header-only + ship ONNX Runtime as the sole shared library**. Combined with section-level dead-code elimination and symbol stripping on every desktop target (Windows `/Gy /Gw /Zc:inline` + `/OPT:REF /OPT:ICF`; Linux `-g0 -ffunction-sections -fdata-sections -fvisibility=hidden` + `-Wl,--gc-sections -Wl,--strip-all`; macOS `-g0 -ffunction-sections -fdata-sections -fvisibility=hidden` + `-Wl,-dead_strip` + `strip -x` + `codesign --force --sign -`), all non-inference code collapses into a single zero-export executable while retaining full auto-fight, OCR/YOLO, Scrcpy H.264 decoding, `--check`, and `--mcp` capabilities.
+
+<Callout type="info" title="Licensing and ADB Boundary">
+`BAAS_Cpp` is licensed under **GPLv3**, which is compatible with statically linking Apache-2.0 (`OpenCV`, `simdutf`), MIT (`spdlog`, `nlohmann_json`, `cpp-httplib`), and LGPL-2.1+ (`FFmpeg`). Desktop packages also default to `BAAS_BUNDLE_ADB=OFF` so the host installer reuses the environment's ADB instead of shipping duplicate `platform-tools`.
+</Callout>
+
+### Third-Party Libraries, System Libraries, and Runtime Assets
+
+| Dependency / Asset (Pinned Version) | Purpose / Usage | Linkage Mode | Rationale for Choosing This Mode | Trimming & Stripping Strategy | Measured Footprint (Windows x64 Attribution / Actual) |
+| --- | --- | --- | --- | --- | --- |
+| `baas-opencv` (`4.13.0`, with bundled `libpng` / `zlib`) | Image decoding/cropping, template matching, RGB filtering, OCR/YOLO preprocessing, and geometric transforms | **Static library** (`opencv_world` + `libpng` + `zlib`) | `BAAS_APP` uses only ~5% of `core`/`imgproc`/`imgcodecs`. Building OpenCV as a shared library forced exporting all 2,964 public APIs (`8.71 MiB`). Static linking (with `BUILD_WITH_STATIC_CRT=OFF` to match MSVC `/MD`) lets the linker discard unreferenced function/data sections and removes a top-level shared library. | Build only `core,imgproc,imgcodecs` + `PNG`/`zlib`; disable `dnn`/`highgui`/`videoio`/`JPEG`/`TIFF`/`WEBP`/`OPENEXR`/`IPP`/`ITT`/`TBB`/`OpenMP`/`Eigen`/`LAPACK`/`Protobuf`/`ADE`, remove `etc/` cascade assets; dead-strip via `/OPT:REF /OPT:ICF`, `--gc-sections`, or `-dead_strip`. | Static archives `46.70 MiB` → linked into `BAAS_APP.exe` at **`~4.20 MiB`** (**-51.8%** vs `8.71 MiB` DLL) |
+| `baas-ffmpeg` (`6.1.3` / `6.1-abi60`) | Scrcpy H.264 bitstream software decoding and YUV-to-BGR conversion (`libavcodec`, `libswscale`, `libavutil`) | **Static library** (minimal source build) | Upstream full FFmpeg binaries weigh `54.90 MiB`, and even a trimmed shared build still shipped 3 DLLs with full public ABI exports (`2.94 MiB`). Compiling H.264-only from source as static archives eliminates 3 shared libraries and lets the linker dead-strip unused `avutil` helpers directly inside `BAAS_APP`. | `--disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect`; enable only `avcodec`/`avutil`/`swscale` + `decoder=h264`/`parser=h264`; `-Gy -Gw` on Windows and `-ffunction-sections -fdata-sections` on Linux/macOS. | Static archives `7.44 MiB` → linked into `BAAS_APP.exe` at **`~2.20 MiB`** (`avcodec` `1.51` + `swscale` `0.55` + `avutil` `0.14`; **-96.0%** vs upstream full) |
+| `baas-simdutf` (`6.2.0`) | SIMD-accelerated UTF-8 / UTF-16 validation and transcoding utilities | **Static library** | Only a small subset of UTF-8/UTF-16 helpers is called; a shared DLL had to export all 646 SIMD APIs (`0.36 MiB`). Static linking strips unused UTF-32/Latin1/Base64 transcoders, and defining `SIMDUTF_DLLIMPORTEXPORT=` suppresses the 2 default MSVC `__declspec(dllexport)` symbols in static builds. | Disable tests/tools/benchmarks; enable `PIC` + hidden visibility, and clear `SIMDUTF_DLLIMPORTEXPORT` on Windows for strictly 0 exports. | Static archive `1.01 MiB` → linked into `BAAS_APP.exe` at **`~0.27 MiB`** |
+| `baas-spdlog` (`1.15.3`) | Structured logging across file, `StderrOnly`, and `Null` modes (keeping `--mcp` `stdio` clean) | **Header-only** (`header-library`) | Call sites already consumed `spdlog` via header templates (the previous `0.35 MiB` `spdlog.dll` was not even imported by `BAAS_APP.exe` on Windows). Packaging it header-only removes a redundant DLL and build step while letting the compiler inline and strip unused sinks/formatters. | Package only `include/spdlog` with zero `.lib`/`.a`/`.dll`/`.so`; dead-stripped by the host target. | Zero standalone runtime binary (**-100%** vs redundant `0.35 MiB` DLL; folded into `BAAS_APP`) |
+| `baas-nlohmann-json` (`3.11.3`) | JSON parsing/serialization for configs, workflows, CLI, and MCP payloads | **Header-only** | Pure template library and the sole third-party dependency of Layer 0 (`BAAS::CoreTypes`, `WorkflowCore`, Emscripten WASM Contract C); header-only keeps Native and WASM 100% source-identical with zero ABI overhead. | Instantiated on demand and folded/stripped by target linker optimizations. | Zero standalone runtime binary (folded into `BAAS_APP`; `BAAS_APP` + all header-only libs total **`~2.18 MiB`**) |
+| `baas-cpp-httplib` (`0.18.0`) | Loopback Streamable HTTP server for exclusive `--mcp` mode (`McpServer`) | **Header-only** | Used only for lightweight loopback HTTP serving without OpenSSL/zlib extensions; header-only avoids extra build artifacts and lets the compiler strip unused client/TLS paths. | Pure loopback HTTP server path only, zero TLS dependencies, dead-stripped by the host target. | Zero standalone runtime binary (folded into `BAAS_APP`) |
+| `baas-onnxruntime` (`1.22.1-slim1`, CPU) | Inference runtime for PaddleOCR (Det/Cls/Rec) and YOLOv8 combat detection | **Shared library** (two-stage self-built slim prebuilt consumed via Conan) | Preserves ABI swappability between CPU and CUDA Execution Providers without rebuilding `BAAS_APP`, while isolating the 15–45 minute ORT build into a standalone manual workflow (`.github/workflows/build_slim_onnxruntime.yaml`) publishing versioned pre-releases (`prebuilt-ort-1.22.1-slim1`). Routine CI and local `conan install` fetch and SHA-256 verify the slim archive in seconds (while keeping `1.22.0.yml` official NuGet full-op fallback). | Generated `required_operators.config` from all 12 shipped OCR/YOLO `.onnx` models (`--include_ops_by_config` + `--enable_reduced_operator_type_support` + `--disable_ml_ops`, keeping native `.onnx` loading and CPU `NCHWc`/ARM64 `NHWC`/`FusedConv`/`FusedMatMul`/`QuickGelu` kernels); strips symbols on Linux/macOS, normalizes SONAME/`@rpath`, deduplicates unversioned linker symlinks, and omits unused `providers_shared` on CPU. | Windows: **`7.86 MiB`** (was `11.84`, **-33.6%**); Linux: **`11.21 MiB`** (was `20.07`, **-44.1%**); macOS: **`7.33 MiB`** (was `31.96`, **-77.1%**) |
+| `baas-onnxruntime` (`1.22.1-slim1`, Windows CUDA) | Optional Windows NVIDIA GPU acceleration variant | **Shared library** (two-stage self-built slim prebuilt consumed via Conan) | Official Microsoft GPU NuGet ships a `307.67 MiB` `onnxruntime_providers_cuda.dll` (9 GPU SM generations + full LLM/Transformer kernels); static linking is impractical and breaks CPU/CUDA parity. Building once offline against CUDA `12.8.1` + cuDNN `9.8.0` and reusing via Conan SHA-256-locked prebuilts slashes footprint with zero routine CI compile cost. | `--include_ops_by_config` + `--enable_reduced_operator_type_support` + `--disable_ml_ops` + `--disable_contrib_ops` (eliminates 104 unfiltered LLM/Attention `.cu` kernels while keeping `MemcpyFromHost`/`MemcpyToHost` and all core ops); `CMAKE_CUDA_ARCHITECTURES="61-real;75-real;86-real;89"` (native SASS for GTX 10 / RTX 20 / 30 / 40 + `compute_89` PTX forward compatibility for RTX 50 and future GPUs). | Total **`76.08 MiB`** (`onnxruntime.dll` `7.07` + `onnxruntime_providers_cuda.dll` **`69.00`** + `providers_shared.dll` `0.01`; **-76.3%** vs `320.39 MiB`, ZIP **`46.38 MiB`**) |
+| Host OS Runtime Libraries | Sockets, process/shell helpers, CSPRNG, threading, math (Win: `shell32`/`ws2_32`/`bcrypt`/UCRT; Linux: `pthread`/`dl`/`m`/`glibc`; macOS: `libSystem`) | **System dynamic link** | Must bind dynamically to the host OS ABI (e.g., MSVC `/MD` shared CRT, glibc, macOS `libSystem`) for security, stability, and zero redundant bundling. | Link only actively used OS libraries (unused `shlwapi` removed). | `0 B` (provided by the OS, not bundled) |
+| Optional Dev / Benchmark Libraries (`baas-benchmark` `1.9.1`, `baas-lz4` `1.10.0`, `baas-opencv` `with_dnn=True`) | Google Benchmark microbenchmarks and legacy validation targets | **Disabled in production** (`use_benchmark=False`, `use_lz4=False`, `use_opencv_dnn=False`) | Production `BAAS_APP` does not use LZ4, OpenCV DNN, or Google Benchmark; enforced in both Conan options and staging allowlists so test dependencies can never leak into releases. | `stage_prebuild_package.py` actively rejects `benchmark*`, `lz4*`, `baas_ipc*`, and static-migrated shared libs. | `0 B` (excluded from production packages) |
+| Runtime Models & Assets (`resource/`) | `ocr_models/` (multi-language PaddleOCR weights), `yolo_models/` (combat YOLO weights), `image/`, `feature/`, `procedure/`, `auto_fight_workflow/`, `bin/scrcpy-server.jar` | **External runtime assets** (SHA-256 locked in `resources.lock.json`) | Model weights and templates account for over 80% of package size (led by `ocr_models/`); keeping them external allows future per-language on-demand downloads and incremental updates without recompiling or redownloading the C++ executable. | Verified by SHA-256 at build time; strips `test_images`, `log`, `tmp`, and `platform-tools` directories. | Total **`93.24 MiB`** (`ocr_models` `74.98` + `yolo_models` `17.44` + `image` `0.70` + `scrcpy-server.jar` `0.07` + JSON configs `0.05`) |
+
+### Cross-Platform Measured Artifact Footprint (`BAAS_Cpp@cf7cd7a` CI)
+
+<Callout type="info" title="Combined Savings: Static Dead-Stripping + Slim ONNX Runtime">
+Compared to the pre-optimization baseline (shared third-party libs + official Microsoft NuGet ORT `1.22.0`):
+- **Windows x64 CPU**: top-level runtime binaries dropped from 8 files to **2 files**, total binaries cut from `26.69 MiB` to **`16.44 MiB`** (**`6.09 MiB`** binaries-only local ZIP), with **0 exported symbols**;
+- **Windows x64 CUDA**: total binaries cut from `335.22 MiB` to **`84.66 MiB`** (**-74.7%**), full CI ZIP cut from `289 MB` to **`134 MB`** (**-155 MB**);
+- **Linux x64 CPU**: total binaries cut to **`21.85 MiB`** (2 files), full CI ZIP cut from `121 MB` to **`93.1 MB`** (**-27.9 MB**);
+- **macOS arm64 CPU**: total binaries cut to **`14.08 MiB`** (2 files, smallest across all platforms), full CI ZIP cut from `117 MB` to **`90.1 MB`** (**-26.9 MB**, where ~`84 MB` of the remaining ZIP is compressed OCR/YOLO model weights).
+</Callout>
+
+| Platform / Artifact | Top-Level Binaries | Main Binary Size | Shared Library Size (`1.22.1-slim1`) | Full Uncompressed Package (incl. 93.24 MiB Assets) | CI Compressed Artifact (ZIP) | Symbols & Exports |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `windows-x64` (CPU, `BAAS_APP`) | `BAAS_APP.exe` + `onnxruntime.dll` (2 files) | `8.58 MiB` (local `8.54 MiB`) | `7.86 MiB` (archive `3.16 MiB`) | `109.68 MiB` (187 files) | `90.5 MB` (bins-only ZIP `6.09 MiB`) | 0 exports, no PDB, `/OPT:REF /OPT:ICF` |
+| `windows-x64-cuda` (GPU, `BAAS_APP`) | `BAAS_APP.exe` + 3 ORT CUDA DLLs (4 files) | `8.58 MiB` | `76.08 MiB` (`7.07` + `69.00` + `0.01`, archive `46.38 MiB`) | `177.90 MiB` (189 files) | `134 MB` | 0 exports, no PDB, SASS `61;75;86;89` + `compute_89` PTX |
+| `linux-x64` (CPU, `BAAS_APP`) | `BAAS_APP` + `libonnxruntime.so.1` (2 files) | `10.64 MiB` | `11.21 MiB` (archive `4.49 MiB`) | `115.08 MiB` (187 files) | `93.1 MB` | `--gc-sections` + `--strip-all` + SONAME dedup |
+| `macos-arm64` (CPU, `BAAS_APP`) | `BAAS_APP` + `libonnxruntime.1.22.1.dylib` (2 files) | `6.75 MiB` | `7.33 MiB` (archive `2.98 MiB`) | `107.31 MiB` (187 files) | `90.1 MB` | `-dead_strip` + `strip -x` + ad-hoc sign + dylib dedup |
+| `baas_workflow_check` (`linux-x64`, standalone validator) | `baas_workflow_check` (single binary, zero OpenCV/ONNX/FFmpeg) | `493 KiB` | `0 B` | `493 KiB` | `214 KiB` (`219,283 B`) | `strip`, libc / libstdc++ only |
+| `baas_afw.wasm` + `baas_afw.js` (WASM Contract C) | Emscripten WASM + JS glue + manifest | Bundled with JS glue & manifest | `0 B` | — | `254 KiB` (`260,032 B`) | Layer 0 pure source-identical build (`nlohmann_json` only) |
+
+<Callout type="warn" title="Maintenance Prerequisite & Fallback for Reduced-Ops ONNX Runtime">
+The default `baas-onnxruntime` (`1.22.1-slim1`) package is a reduced-operator prebuilt compiled via `--include_ops_by_config` and `!globally_allowed_types` (generated from all 12 shipped OCR / YOLO models by `deploy/conan/scripts/generate_ort_ops_config.py`). **Whenever a newly added, replaced, or upgraded OCR / YOLO `.onnx` model introduces an ONNX operator or data type outside the locked `required_operators.config`, you must re-run `generate_ort_ops_config.py` to update `required_operators.config`, re-trigger `.github/workflows/build_slim_onnxruntime.yaml` to publish a new prebuilt release (e.g. `1.22.1-slim2`), and update the Conan version metadata**—otherwise loading the new model at runtime will fail due to missing kernels. While experimenting with new models locally, pass `-c user.baas.dependencies:onnxruntime_version=1.22.0` to switch instantaneously back to the retained official Microsoft NuGet full-operator package.
+</Callout>

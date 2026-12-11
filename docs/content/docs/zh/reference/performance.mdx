@@ -185,3 +185,66 @@ node docs/scripts/publish-android-local.mjs ".cache/android-local-benchmark/<run
 仓库的 `benchmarks/shm-native-cross-process-windows.json` 保存了 Rust/Python 共享内存跨进程测试，不含 WebView 和游戏。1 KiB 往返为 100 次（p50 0.1076 ms，p95 0.1629 ms）；1 MiB 吞吐为 20 次，按双向往返字节计量。这些历史数据与上图测量边界不同，不能合成为统一排名。
 
 `docs/shared-memory-live-validation-2026-10-16.md` 和 `benchmarks/live-game-*.json` 保留历史真实游戏验收。版本和场景属于证据的一部分，不能自动证明新版客户端或 Android 设备的行为与性能。原生 IPC 吞吐结果不能当作游戏帧率。
+
+## C++ 算法与微基准测试规范
+
+针对 `BAAS_Cpp` 内的图像识别、模板匹配、NMS、数据更新器（如 `SkillNameUpdater`、`CostUpdater`）、ONNX 推理封装与轴解析核心等性能对比，**必须先固定下表全部受控参数**，确保不同版本或不同算法之间的差异确实来自代码本身，而非主频漂移、核迁移、缓存热度和隐藏线程池噪声。
+
+> **每一项效率改造强制前后对比门禁（Before vs. After Gate）**：凡涉及效率或性能优化的代码改造（包括但不限于 SIMD 向量化、帧池复用/消除多余拷贝与堆分配、减少跨进程 IPC、缓存预计算、编解码上下文复用、并发调度与算法替换），在合并前**必须满足两项门禁**：
+> 1. **等价性单测先通过**：在进入计时前断言改造前后输出逐字节/数值误差界等价；
+> 2. **同一锁定工况下的 Before vs. After 实测对比**：必须在下表全部受控工况（CPU、DDR、GPU/NPU 及相关计算设备/外部模拟器渲染工况）完全锁定的前提下，采集改造前基线（Before）与改造后实现（After）的对照数据并留档原始 JSON 与环境元数据（`env_metadata.json`）。纯 C++ 路径统一使用 Google Benchmark（随机交错 + Hot/Cold Cache 分测 + `compare.py` Mann-Whitney U 检验）；涉及跨进程 IPC 或模拟器交互的路径在同一锁定主机与同一模拟器配置下采集前后 p50/p95/mean 对比。**严禁仅凭理论推导、未锁频数据或单边跑分宣称优化收益。**
+
+### 必须固定与记录的参数清单
+
+| 类别 | 固定参数 | 具体要求与操作方式 | 报告必须记录的元数据 |
+| --- | --- | --- | --- |
+| **1. CPU 频率与功耗** | 禁用动态睿频、锁定标称基频 | 禁用 Intel Turbo Boost / AMD Precision Boost 2（CPB/PBO），将处理器最小与最大状态锁定为 100% 标称基频；笔记本插交流电并避免撞温度墙热降频。Windows 克隆专用基准电源方案并在测后恢复（`PERFBOOSTMODE=0`、`PROCTHROTTLEMIN=100`、`PROCTHROTTLEMAX=100`）；Linux 使用 `cpupower -g performance` + 固定 `scaling_min/max_freq` + 关闭 `boost`/`no_turbo` | CPU 型号、物理核/逻辑线程数、标称基频与实际锁频值、电源方案 GUID、测前后温度/频率抽检 |
+| **2. 内存与总线频率** | 固定 DRAM 速率、通道与分频比 | 固定 DDR4/DDR5 运行在稳定 JEDEC 或固定 XMP/EXPO 档位，测试前后不改变通道数；AMD 平台在 BIOS 中固定 `UCLK = MEMCLK`（1:1）与 `FCLK`，关闭内存节能降频；内存分配保持与运行核同 NUMA 节点 | 内存容量、通道数、`ConfiguredClockSpeed`（MT/s）、主要时序（如有调整） |
+| **3. GPU 及相关计算设备工况** | 锁定加速器频率、EP 与外设/模拟器渲染工况 | 显式固定 Execution Provider（CPU / CUDA / DirectML / NPU）；NVIDIA GPU 使用 `nvidia-smi -lgc` / `-lmc` 锁核心与显存频率并完成 context 预热与 `cudaDeviceSynchronize()`；涉及核显/NPU 或跨进程模拟器截图/输入基准时，固定同一电源档位、同一模拟器版本、渲染模式（Vulkan/DX）、分辨率与帧率上限，禁止测试期间更改设备状态 | 设备/GPU 型号、驱动版本、锁定的核心/显存频率、EP 与精度（FP32/FP16/INT8）、模拟器版本与渲染/分辨率配置 |
+| **4. 核亲和性与调度** | 绑定物理核、隔离异构核/跨 CCD 与 SMT | 单线程基准绑定单个物理核（Windows `SetThreadAffinityMask` / Linux `taskset -c`）：Intel 异构 CPU 必须显式绑到 P-core，AMD 双 CCD 必须固定在同一 CCD（如 CCD0）；多线程基准绑到同一 CCD 的不同物理核，避开 SMT 超线程同核争抢；进程优先级设为 `HIGH_PRIORITY_CLASS`（禁 `REALTIME`） | 绑定的逻辑核编号、所属 CCD/核类型、进程优先级、后台负载隔离说明 |
+| **5. 缓存与内存布局** | 区分 Hot Cache 与 Cold Cache，保持真实布局 | **Hot Cache**（单帧复用）仅测纯计算上限；**Cold Cache**（环形帧池总大小大于末级缓存 LLC，如 64 MiB L3 对应至少 128 MiB 帧池逐次切帧）才反映实战逐帧拷贝耗时，两者必须分开报告。保持与生产一致的连续/非连续 `cv::Mat` ROI 步长（`step`） | 缓存模式（Hot/Cold）、帧池大小与 LLC 大小、图像分辨率与连续性 |
+| **6. 构建与编译器** | 统一生产 Release 构建与默认 SIMD 基线 | 严禁使用 Debug（`/Od`）结果；统一使用生产 Release 预设并默认启用 SIMD，固定编译器版本、优化标志（如 `/O2 /Ob2 /DNDEBUG`）、指令集基线与运行时分发状态（禁止对发行包盲目全局加 `-march=native`）、LTO/PGO 状态 | Git commit SHA（含脏树摘要）、编译器与版本、完整优化/SIMD 标志 |
+| **7. 依赖库与内部线程池** | 显式锁定第三方库线程数、默认开启 SIMD 加速 | 生产基准**默认保持 SIMD 开启**（`cv::useOptimized() == true`、`simdutf` 与 ORT SIMD 分发开启；关闭 SIMD 仅允许作为显式对照组的标量基线）。单算子基准或处于 `AutoFight` 外层线程池内部时，必须显式固定 `cv::setNumThreads(1)`、关闭隐式 OpenCL（`cv::ocl::setUseOpenCL(false)`），并锁定 ONNX Runtime `intra_op_num_threads` / `inter_op_num_threads` / `allow_spinning` 与 `OMP_NUM_THREADS` | `cv::getBuildInformation()` 关键项（版本、SIMD、`useOptimized`、HAL/IPP、并行框架）、ORT 版本与线程配置 |
+| **8. 输入负载与正确性** | 固定数据集、覆盖最坏路径、先验收等价性 | 固定分辨率（如 `1280x720`）、真实模板/截图资产摘要或固定随机种子；必须覆盖 Best / Typical / Worst Case（例如技能识别需同时测命中、未激活命中与切卡全 Miss，含 6 人队与 10 人制约解除）。进入计时前必须先断言各方案输出等价或精度达标 | 数据集摘要/种子、用例分支清单、正确性/精度断言结果 |
+| **9. 统计口径与留档** | 多轮重复、随机交错、保留离群值 | 至少运行 5–10 轮独立重复并开启随机交错（防顺序/温升漂移）；同时报告 Mean、Median（P50）、P95、P99 与 StdDev/CV，不剔除离群值；原始 JSON 放 `build/` 或文档归档，严禁在单元测试中写入机器绑定的绝对耗时门禁 | 重复次数、预热时长、原始 JSON 文件路径、计时边界（含/不含预处理与内存拷贝） |
+
+Windows 下可使用 PowerShell 临时克隆专用锁频电源方案，跑完基准后切回并清理（避免改动日常方案）：
+
+```powershell
+$orig = (powercfg /getactivescheme) -replace '.*:\s*([0-9a-f-]+).*','$1'
+$bench = (powercfg /duplicatescheme 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c) -replace '.*:\s*([0-9a-f-]+).*','$1'
+powercfg /changename $bench "BAAS-Benchmark-FixedFreq"
+# 禁用睿频 (PERFBOOSTMODE = 0) 并锁定处理器最小/最大状态为 100% 基频
+powercfg /setacvalueindex $bench SUB_PROCESSOR PERFBOOSTMODE 0
+powercfg /setacvalueindex $bench SUB_PROCESSOR PROCTHROTTLEMIN 100
+powercfg /setacvalueindex $bench SUB_PROCESSOR PROCTHROTTLEMAX 100
+powercfg /setactive $bench
+# ...在此运行绑核基准测试...
+powercfg /setactive $orig
+powercfg /delete $bench
+```
+
+### 基准框架选型：统一使用 Google Benchmark
+
+`BAAS_Cpp` 的 C++ 算法与模块级微基准统一采用 **Google Benchmark**（仓库已在 `deploy/conan/conanfile.py` 中集成 `baas-benchmark`、`use_benchmark=True`，并通过 `BUILD_BAAS_BENCHMARKS=ON` 与生产目标隔离，参考现有 `apps/benchmarks/nms/baas_nms_benchmark.cpp`）：
+
+- **适用范围**：纯 C++ 算子、图像处理、特征/模板匹配、数据更新器（`SkillNameUpdater`、`CostUpdater`）、ONNX 推理封装与轴解析器。跨进程 Tauri IPC、模拟器截图/输入和真实游戏端到端测量仍使用本页前文的独立闭环脚本。
+- **强制写法约定**：
+  - 每次迭代使用 `benchmark::DoNotOptimize(...)` 与 `benchmark::ClobberMemory()` 防止死代码消除；
+  - 进入 `benchmark::RunSpecifiedBenchmarks()` 前先运行确定性正确性校验函数（参考 `validate_baas_matches_opencv()`）；
+  - 涉及多线程/外部同步路径显式调用 `->UseRealTime()`；关注尾延迟时配合 `->ComputeStatistics("p95", ...)` / `p99` 或 `UseManualTime()` 统计帧级分布；
+  - 正式对比统一传入 `--benchmark_repetitions=10 --benchmark_min_warmup_time=0.5 --benchmark_enable_random_interleaving=true --benchmark_format=json --benchmark_out=build/bench.json`，并使用 Google Benchmark 官方 `compare.py`（Mann-Whitney U 显著性检验）判断改动是否具有统计显著性；
+  - Google Benchmark **不会自动锁死 CPU/内存频率、不会绑物理核、也不会自动构造 Cold Cache 帧池**，这三项必须按上表由外层脚本与测试夹具显式保证。
+
+### SIMD 默认启用与热路径优化规范
+
+`BAAS_Cpp` 默认全局启用 SIMD 加速，后续新增或重构的数据密集型热路径（像素/图像过滤与差分、模板匹配与相似度点积、OCR/YOLO HWC→CHW 归一化与前后处理、批量 IoU/NMS、UTF-8/Base64 编解码等）在可向量化处**必须优先使用 SIMD**：
+
+1. **默认启用，不关闭库级 SIMD**：运行期保持 `cv::useOptimized() == true`、ONNX Runtime CPU SIMD 优化开启；UTF-8/Base64 处理统一调用仓库已集成的 `BAAS::simdutf`；能用 OpenCV 向量化原语完成的操作避免手写 `Mat::at<Vec3b>(y, x)` 嵌套标量循环。
+2. **安全跨平台分发（禁止破坏兼容性）**：
+   - 发行构建面向 Windows/Linux x86_64、macOS arm64、Android arm64-v8a/x86_64 与 WASM，**严禁在全局 Release 编译参数中盲目添加 `-march=native` 或 `/arch:AVX512`**（会导致不支持对应指令集的用户 CPU 触发 `SIGILL` / `0xC000001D` 崩溃）。
+   - 自研热路径优先采用 **SoA/连续对齐内存布局** + **OpenCV Universal Intrinsics**（`opencv2/core/hal/intrin.hpp`，一套代码自动适配 SSE/AVX2/AVX-512/NEON）；若需直接编写架构 intrinsics（`<immintrin.h>` / `<arm_neon.h>`），必须拆分为独立翻译单元按需设置单文件编译标志（如 `/arch:AVX2`、`-mavx2 -mfma`），并通过运行时 CPU 能力探测分发且保留标量回退路径。
+   - `Layer 0` 纯解析核心（`BAAS::AutoFightWorkflowCore`）保持标准 C++20 与 ISA 无关，不引入平台 intrinsics。
+3. **两项强制门禁（同上文普适效率改造门禁，防假优化与精度回归）**：
+   - **等价性单测**：除满足普适效率改造等价性要求外，每个手写 SIMD 算子还须保留标量参考实现，并在单元测试中覆盖非对齐长度、尾部余数（tail elements）与边界输入，验证整数精确一致或浮点满足显式 `eps` 误差界；
+   - **锁工况前后对比证明**：须按上节「每一项效率改造强制前后对比门禁」在锁 CPU/DDR 及相关计算设备工况下用 Google Benchmark 与改造前/标量基线做对照，并经 `compare.py` 确认统计显著提速后方可合入。
