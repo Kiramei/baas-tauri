@@ -113,7 +113,7 @@
       "idleAutoUpdate": "Mettre les scripts à jour automatiquement lorsque tous les profils sont inactifs.",
       "language": "Choisir la langue d’affichage de l’application.",
       "lowPerformanceMode": "Réduire les animations et les effets visuels pour alléger l’interface.",
-      "minimizeToTray": "Masquer la fenêtre réduite dans la zone de notification et continuer en arrière-plan.",
+      "minimizeToTray": "Masquer la fenêtre dans la zone de notification lors de sa réduction ou de sa fermeture et laisser l’application s’exécuter en arrière-plan.",
       "safeStream": "Chiffrer les données d’aperçu à distance transmises par WebSocket.",
       "systemNotifications": "Afficher des notifications système lors des changements d’état des tâches ou des déconnexions du service."
     },

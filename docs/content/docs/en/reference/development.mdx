@@ -102,3 +102,16 @@ Keep terminology consistent between `public/locales` and `docs/content/docs`:
 - Push notifications
 
 Chinese and English docs should cover the same feature scope.
+
+## Cross-Repository Roadmap (`roadmap/`)
+
+The unified development roadmap and cross-repository dependency tracker for the BAAS ecosystem (`blue_archive_auto_script`, `BAAS_Cpp`, `baas-tauri`, `GO_BAAS`, and related model/asset repositories) lives as an Obsidian Vault under `roadmap/` on the `master` branch of `blue_archive_auto_script` (single source of truth; do not duplicate it in sibling repositories):
+
+- `roadmap/tasks/*.md`: Atomic task cards with YAML frontmatter, context/blockers, subtask checklists, and upstream/downstream links.
+- `roadmap/01-节点推进图.canvas`: JSON Canvas v1.0 dependency graph arranged in a non-overlapping lane-by-stage grid.
+- `roadmap/02-开发看板.md`, `roadmap/03-进度总表.base`, `roadmap/03-进度总表.md`, and `roadmap/00-总览看板.md`: Derived Kanban board, Bases view, static Markdown table, and overview dashboard.
+
+Maintenance rules:
+
+- After every bug fix, milestone update, or new feature in any BAAS repository, locate the single worktree checked out on `blue_archive_auto_script` `master` and atomically complete all 5 synchronization steps in `roadmap/README.md` §4–§5 (task card, mechanical `ready`/DAG validation, Kanban, Canvas, overview & static table) using UTF-8 with LF line endings.
+- If your local `blue_archive_auto_script` clone uses an allowlist-style `.git/info/exclude` (`/*`), include `!roadmap` (see [Backend Repository Conventions](./backend-repo-conventions)).

@@ -1,12 +1,12 @@
 {
-  "checkedAt": "2026-11-07T13:17:07.805Z",
+  "checkedAt": "2026-12-11T07:28:38.132Z",
   "recognitionReplaySha256": "b02b82484949f686c74bee2901d876232853354e54860671a7ab05519623e494",
   "testedSources": {
     "docs/components/RecognitionReplay.tsx": "f4ed9962def5688f6f2f22f9a7f12b91c092cc7e63eb58760004acf3c6d3310d",
     "docs/app/global.css": "71b3eae41e838097e91487ce7db01657ca1e4cfa3d9c5f1c8c6c255818ad833f",
     "docs/mdx-components.tsx": "4b02d7dc5151174f782fdd4ebb659464c95b531490fd1b0edab0368e9e2a9957",
-    "docs/content/docs/en/reference/backend-development.mdx": "22cf8b5c6c58bd8e0c9ad65d18c19ec01cd43ba958d0a4879f32356a6f7baa66",
-    "docs/content/docs/zh/reference/backend-development.mdx": "9922b45f63a9314da0bef16f527159fdbe4f5d8c2053d873b04025ba6c778619"
+    "docs/content/docs/en/reference/backend-development.mdx": "39e7cee8193f5b41bf18f1ae89d979310e36d2d3e60f1ced3f672873a57eab83",
+    "docs/content/docs/zh/reference/backend-development.mdx": "a4f78d8430bc660695d08b2e70977a3cb8ac2e60f48dbee226a60d1506ad3dda"
   },
   "cases": 96,
   "stepChecks": 864,

@@ -113,7 +113,7 @@
       "idleAutoUpdate": "Automatically update scripts when all profiles are idle.",
       "language": "Choose the language used in the app.",
       "lowPerformanceMode": "Reduce animations and visual effects to lower interface overhead.",
-      "minimizeToTray": "Hide the minimized window in the system tray and keep running in the background.",
+      "minimizeToTray": "Hide the window in the system tray when minimizing or closing it and keep the app running in the background.",
       "safeStream": "Encrypt remote preview data sent over WebSocket.",
       "systemNotifications": "Show system notifications for task status changes or service disconnections."
     },
