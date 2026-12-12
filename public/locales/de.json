@@ -436,6 +436,7 @@
     "simpleMode": "Einfacher Erkundungsmodus",
     "story": {
       "$self": "Geschichten",
+      "eventRecap": "Event-Rückblick",
       "group": "Gruppengeschichten",
       "main": "Hauptgeschichte",
       "mini": "Mini-Geschichten"
@@ -715,6 +716,7 @@
     "restart": "Neustart um 4 Uhr morgens",
     "rewardedTask": "Kopfgeldjagd",
     "scrimmage": "Übungsgefechte",
+    "startEventRecapStory": "Event-Rückblick",
     "startExploreActivityChallenge": "Event-Herausforderung",
     "startExploreActivityMission": "Event-Mission",
     "startExploreActivityStory": "Event-Story",

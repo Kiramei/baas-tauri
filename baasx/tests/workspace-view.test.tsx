@@ -581,11 +581,12 @@ describe("workspace input", () => {
       expect(ui.frame).toContain("主线剧情");
       expect(ui.frame).not.toContain("邮件");
       for (const [label, id] of [
+        ["活动剧情回顾", "start_event_recap_story"],
         ["活动剧情", "start_explore_activity_story"],
         ["活动任务", "start_explore_activity_mission"],
         ["活动挑战", "start_explore_activity_challenge"],
       ]) {
-        await ui.click(label);
+        await ui.click(label, (line) => line.includes(id));
         expect(ui.frame).toContain("确认提交 BAAS 操作");
         expect(ui.frame).toContain(id);
         await ui.send("n");
@@ -594,11 +595,12 @@ describe("workspace input", () => {
         await ui.send("\r");
       }
       expect(runs).toEqual([
+        "start_event_recap_story",
         "start_explore_activity_story",
         "start_explore_activity_mission",
         "start_explore_activity_challenge",
       ]);
-      expect(target.answers).toEqual([false, false, false]);
+      expect(target.answers).toEqual([false, false, false, false]);
       await ui.send("\x1b");
       expect(ui.frame).toContain("任务列表 · Enter 运行");
       expect(ui.frame).toContain("邮件");

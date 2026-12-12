@@ -436,6 +436,7 @@
     "simpleMode": "간단 모드로 임무 진행",
     "story": {
       "$self": "스토리",
+      "eventRecap": "이벤트 스토리 다시보기",
       "group": "그룹 스토리",
       "main": "메인 스토리",
       "mini": "미니 스토리"
@@ -715,6 +716,7 @@
     "restart": "오전 4시에 재시작",
     "rewardedTask": "현상수배",
     "scrimmage": "학원교류회",
+    "startEventRecapStory": "이벤트 스토리 다시보기",
     "startExploreActivityChallenge": "이벤트 챌린지",
     "startExploreActivityMission": "이벤트 미션",
     "startExploreActivityStory": "이벤트 스토리",

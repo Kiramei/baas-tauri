@@ -436,6 +436,7 @@
     "simpleMode": "簡易モードで任務を進める",
     "story": {
       "$self": "ストーリー",
+      "eventRecap": "イベントストーリー回想",
       "group": "グループストーリー",
       "main": "メインストーリー",
       "mini": "ミニストーリー"
@@ -715,6 +716,7 @@
     "restart": "午前4時に再起動",
     "rewardedTask": "指名手配",
     "scrimmage": "学園交流会",
+    "startEventRecapStory": "イベントストーリー回想",
     "startExploreActivityChallenge": "イベント挑戦",
     "startExploreActivityMission": "イベント任務",
     "startExploreActivityStory": "イベントストーリー",
