@@ -436,6 +436,7 @@
     "simpleMode": "简易模式推图",
     "story": {
       "$self": "剧情",
+      "eventRecap": "活动剧情回顾",
       "group": "社团剧情",
       "main": "主线剧情",
       "mini": "小故事"
@@ -715,6 +716,7 @@
     "restart": "凌晨四点重启",
     "rewardedTask": "悬赏通缉",
     "scrimmage": "学院交流会",
+    "startEventRecapStory": "活动剧情回顾",
     "startExploreActivityChallenge": "活动挑战",
     "startExploreActivityMission": "活动任务",
     "startExploreActivityStory": "活动剧情",

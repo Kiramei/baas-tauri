@@ -436,6 +436,7 @@
     "simpleMode": "Simple exploration mode",
     "story": {
       "$self": "Stories",
+      "eventRecap": "Event Recap",
       "group": "Group stories",
       "main": "Main story",
       "mini": "Mini stories"
@@ -715,6 +716,7 @@
     "restart": "Restart at 4 AM",
     "rewardedTask": "Bounty",
     "scrimmage": "Scrimmage",
+    "startEventRecapStory": "Event Recap",
     "startExploreActivityChallenge": "Event Challenge",
     "startExploreActivityMission": "Event Mission",
     "startExploreActivityStory": "Event Story",

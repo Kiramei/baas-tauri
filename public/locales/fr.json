@@ -436,6 +436,7 @@
     "simpleMode": "Mode d’exploration simplifié",
     "story": {
       "$self": "Histoires",
+      "eventRecap": "Rétrospective des événements",
       "group": "Histoires de groupe",
       "main": "Histoire principale",
       "mini": "Mini-histoires"
@@ -715,6 +716,7 @@
     "restart": "Redémarrage à 4h du matin",
     "rewardedTask": "Primes",
     "scrimmage": "Escarmouches",
+    "startEventRecapStory": "Rétrospective des événements",
     "startExploreActivityChallenge": "Défi événement",
     "startExploreActivityMission": "Mission événement",
     "startExploreActivityStory": "Histoire événement",

@@ -76,6 +76,7 @@
     "eventName.restart",
     "eventName.rewardedTask",
     "eventName.scrimmage",
+    "eventName.startEventRecapStory",
     "eventName.startExploreActivityChallenge",
     "eventName.startExploreActivityMission",
     "eventName.startExploreActivityStory",

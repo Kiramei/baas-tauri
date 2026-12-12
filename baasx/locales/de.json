@@ -491,7 +491,7 @@
   "日常任务": "Tägliche Aufgaben",
   "一次性任务 · Enter 运行": "Einmalige Aufgaben · Enter Starten",
   "只运行指定任务一次；不带参数时打开任务列表。提交前按提示确认。": "Die angegebene Aufgabe einmal ausführen; ohne Argumente wird die Aufgabenliste geöffnet. Vor dem Absenden bei Aufforderung bestätigen.",
-  "打开普通、困难、剧情及活动的一次性任务列表；选择后单独运行，不加入日常调度。": "Einmalige normale, schwere, Story- und Event-Aufgaben öffnen. Die Auswahl wird separat ausgeführt und nicht in den täglichen Zeitplan aufgenommen.",
+  "单独运行普通推图、困难推图、剧情、活动剧情回顾或当前活动任务，不加入日常调度。": "Normale und schwere Missionen, Storys, Event-Rückblick oder aktuelle Event-Aufgaben einmalig ausführen, ohne sie in den Tagesplan aufzunehmen.",
   "立即启动当前配置档的日常调度，按已启用任务的顺序和时间运行，无需再次确认。": "Den täglichen Zeitplan des aktuellen Profils sofort starten. Aktivierte Aufgaben werden in ihrer Reihenfolge und zu ihren Zeiten ausgeführt, ohne weitere Bestätigung.",
   "像客户端重载一样重建界面、重读设置并回到主页；后台任务继续运行，未保存的编辑会清除。": "Wie beim Neuladen des Desktop-Clients die Oberfläche neu aufbauen, Einstellungen neu einlesen und zur Startseite zurückkehren. Hintergrundaufgaben laufen weiter; ungespeicherte Änderungen werden verworfen.",
   "修改任务的启用状态、执行时间、间隔和前后置任务；保存后生效。": "Aktivierung, Ausführungszeiten, Intervalle sowie vor- und nachgelagerte Aufgaben ändern. Änderungen werden nach dem Speichern wirksam.",

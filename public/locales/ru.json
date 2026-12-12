@@ -436,6 +436,7 @@
     "simpleMode": "Упрощённый режим прохождения",
     "story": {
       "$self": "Истории",
+      "eventRecap": "Архив событий",
       "group": "Групповые истории",
       "main": "Основная история",
       "mini": "Мини-истории"
@@ -715,6 +716,7 @@
     "restart": "Перезапуск в 4 утра",
     "rewardedTask": "Охота за головами",
     "scrimmage": "Учебные бои",
+    "startEventRecapStory": "Архив событий",
     "startExploreActivityChallenge": "Ивент-вызов",
     "startExploreActivityMission": "Ивент-миссия",
     "startExploreActivityStory": "Ивент-сюжет",
