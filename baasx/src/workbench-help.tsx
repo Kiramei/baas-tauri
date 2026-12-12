@@ -23,7 +23,7 @@ const USAGE: Record<string, CommandUsage> = {
     explanation: "只运行指定任务一次；不带参数时打开任务列表。提交前按提示确认。",
   },
   oneoff: {
-    explanation: "打开普通、困难、剧情及活动的一次性任务列表；选择后单独运行，不加入日常调度。",
+    explanation: "单独运行普通推图、困难推图、剧情、活动剧情回顾或当前活动任务，不加入日常调度。",
   },
   start: {
     explanation: "立即启动当前配置档的日常调度，按已启用任务的顺序和时间运行，无需再次确认。",

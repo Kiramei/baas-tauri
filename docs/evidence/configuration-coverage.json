@@ -183,6 +183,7 @@
         "start_main_story",
         "start_group_story",
         "start_mini_story",
+        "start_event_recap_story",
         "start_explore_activity_story",
         "start_explore_activity_mission",
         "start_explore_activity_challenge"

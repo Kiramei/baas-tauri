@@ -316,10 +316,11 @@ const StageConfig: React.FC<StageConfigProps> = ({ profileId, setActivePage, onC
                   ) : null}
                 </fieldset>
               </ConfigurationRow>
-              <div className="stage-task-actions">
+              <div className="stage-task-actions stage-story-actions">
                 {execute(t("stage.story.main"), "start_main_story")}
                 {execute(t("stage.story.group"), "start_group_story")}
                 {execute(t("stage.story.mini"), "start_mini_story")}
+                {execute(t("stage.story.eventRecap"), "start_event_recap_story")}
               </div>
             </ConfigurationGroup>
           </TabsContent>
