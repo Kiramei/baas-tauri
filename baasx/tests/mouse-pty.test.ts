@@ -83,7 +83,10 @@ test.skipIf(process.platform === "win32" || typeof Bun.Terminal !== "function")(
       await until("┃");
       expect(output.slice(beforeDrag)).toContain("┃");
       await key("\x1b[<32;82;8M");
+      // Wait for the released divider to repaint, not an earlier idle frame.
+      cursor = terminalText(output).length;
       await key("\x1b[<0;82;8m");
+      await until("│ 运行日志");
       const resizedHeader = terminalText(output.slice(beforeDrag))
         .split("\n")
         .reverse()
