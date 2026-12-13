@@ -1,11 +1,11 @@
 {
-  "checkedAt": "2026-12-13T20:25:19.634Z",
+  "checkedAt": "2026-12-13T20:55:22.278Z",
   "cases": 40,
   "failures": 0,
-  "staticReferences": 231,
+  "staticReferences": 228,
   "scope": "Static document and browser rendering checks only; no native commands or device operations.",
   "testedSources": {
-    "docs/scripts/check-showcase.mjs": "c681b0079d51494ef37411eb8ef103d8cd93a467f357e3d5e01e55740b65a61e",
+    "docs/scripts/check-showcase.mjs": "7808c4e8902e337f0ae523f7623fc482bebec49c9eafbb2666b9bf0ead487845",
     "docs/lib/reviewed-desktop-assets.mjs": "1bdaaabd7621280291d80579eee56429c1ce188bbff79c0d3bc52dd32c77cd48",
     "docs/evidence/webp-publication.json": "fb6ed06583627ddf60a750a631bf63dccc0dc69944781837e476b3a2d952dfd9",
     "docs/lib/showcase-media.mjs": "7754f36ce8b51a68147e3ecef93e9dbdf05dc940241a946bd524a2dd8a3b0ef9",
