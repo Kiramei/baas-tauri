@@ -8,6 +8,10 @@ on:
         required: false
         default: ""
         type: string
+      mirror-only:
+        description: Copy an already published Docker Hub release to CNB without rebuilding (requires main and release-tag)
+        default: false
+        type: boolean
   push:
     tags:
       - "[0-9]*.[0-9]*.[0-9]*"
@@ -26,7 +30,7 @@ env:
 
 jobs:
   prepare:
-    name: Validate release and generate fonts
+    name: Validate image source
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -54,6 +58,7 @@ jobs:
         shell: bash
         env:
           INPUT_RELEASE_TAG: ${{ inputs.release-tag }}
+          MIRROR_ONLY: ${{ inputs.mirror-only }}
         run: |
           set -euo pipefail
           node --version
@@ -64,6 +69,9 @@ jobs:
           const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
           const input = process.env.INPUT_RELEASE_TAG || '';
           const ref = process.env.GITHUB_REF;
+          if (process.env.MIRROR_ONLY === 'true' && !input) {
+            throw new Error('Mirror-only recovery requires an existing release tag');
+          }
           if (input && (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || ref !== 'refs/heads/main')) {
             throw new Error('Release recovery must run the workflow from main');
           }
@@ -104,17 +112,16 @@ jobs:
         run: node scripts/check-release-version.mjs "$RELEASE_TAG"
 
       - name: Generate font assets
+        if: ${{ !inputs.mirror-only }}
         uses: ./.github/actions/generate-font-assets
 
   build-and-push:
     name: Build and publish image
+    if: ${{ !inputs.mirror-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
       promoted: ${{ steps.promotion.outputs.latest }}
-      publish-image: ${{ needs.prepare.outputs.publish-image }}
-      release-tag: ${{ needs.prepare.outputs.release-tag }}
-      image-version: ${{ needs.prepare.outputs.image-version }}
     needs: prepare
     env:
       PUBLISH_IMAGE: ${{ needs.prepare.outputs.publish-image }}
@@ -262,7 +269,8 @@ jobs:
             ${{ steps.dockerhub-meta.outputs.tags }}
           labels: ${{ steps.ghcr-meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # A cache outage after a successful push must not strand the CNB mirror.
+          cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Record promotion for mirror recovery
         id: promotion
@@ -270,32 +278,35 @@ jobs:
 
   mirror:
     name: Mirror published Docker Hub image to CNB
-    needs: build-and-push
-    if: needs.build-and-push.outputs.publish-image == 'true'
+    needs: [prepare, build-and-push]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.publish-image == 'true' &&
+          (needs.build-and-push.result == 'success' ||
+           (inputs.mirror-only && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+            needs.prepare.outputs.release-tag != '' && needs.build-and-push.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      PUBLISH_IMAGE: ${{ needs.build-and-push.outputs.publish-image }}
-      PUBLISH_LATEST: ${{ needs.build-and-push.outputs.promoted }}
+      PUBLISH_LATEST: ${{ inputs.mirror-only && needs.prepare.outputs.publish-latest || needs.build-and-push.outputs.promoted }}
     steps:
       - name: Install skopeo
-        if: env.PUBLISH_IMAGE == 'true'
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends skopeo
 
       - name: Mirror Docker Hub image to CNB
-        if: env.PUBLISH_IMAGE == 'true'
         shell: bash
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           CNB_DOCKER_TOKEN: ${{ secrets.CNB_DOCKER_TOKEN }}
-          RELEASE_TAG: ${{ needs.build-and-push.outputs.release-tag }}
-          IMAGE_VERSION: ${{ needs.build-and-push.outputs.image-version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          IMAGE_VERSION: ${{ needs.prepare.outputs.image-version }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source-sha }}
+          MIRROR_ONLY: ${{ inputs.mirror-only }}
         run: |
           set -euo pipefail
           source_image="docker.io/${DOCKERHUB_USERNAME}/baas-webui"
@@ -308,12 +319,47 @@ jobs:
             tags+=(latest)
           fi
 
+          src_creds="${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}"
+          dest_creds="cnb:${CNB_DOCKER_TOKEN}"
+          if [[ "${MIRROR_ONLY:-}" == true ]]; then
+            image="$(skopeo inspect --no-tags --creds "$src_creds" "docker://$source_image:$IMAGE_VERSION")"
+            digest="$(jq -er --arg version "$IMAGE_VERSION" --arg sha "$SOURCE_SHA" '
+              select(.Labels["org.opencontainers.image.version"] == $version and
+                     .Labels["org.opencontainers.image.revision"] == $sha) |
+              .Digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$image")" || {
+              echo "::error::Docker Hub image does not match release $IMAGE_VERSION at $SOURCE_SHA"
+              exit 1
+            }
+            existing="$(skopeo list-tags --creds "$dest_creds" "docker://$CNB_IMAGE_NAME")"
+            jq -e '.Tags | type == "array"' <<< "$existing" >/dev/null
+          fi
+
           for tag in "${tags[@]}"; do
-            echo "Mirroring ${source_image}:${tag} to ${CNB_IMAGE_NAME}:${tag}"
+            source_ref="$source_image:$tag"
+            if [[ "${MIRROR_ONLY:-}" == true ]]; then
+              if [[ "$tag" == latest ]]; then
+                latest="$(skopeo inspect --no-tags --creds "$src_creds" --format '{{.Digest}}' "docker://$source_ref")"
+                if [[ "$latest" != "$digest" ]]; then
+                  echo "Docker Hub latest differs; leaving CNB latest unchanged."
+                  continue
+                fi
+              fi
+              present="$(jq -r --arg tag "$tag" '.Tags | index($tag) != null' <<< "$existing")"
+              if [[ "$present" == true ]]; then
+                prior="$(skopeo inspect --no-tags --creds "$dest_creds" --format '{{.Digest}}' "docker://$CNB_IMAGE_NAME:$tag")"
+                if [[ "$prior" == "$digest" ]]; then continue; fi
+                if [[ "$tag" != latest ]]; then
+                  echo "::error::Refusing to replace CNB release $tag with a different digest"
+                  exit 1
+                fi
+              fi
+              source_ref="$source_image@$digest"
+            fi
+            echo "Mirroring $source_ref to $CNB_IMAGE_NAME:$tag"
             skopeo copy --all \
-              "docker://${source_image}:${tag}" \
+              "docker://$source_ref" \
               "docker://${CNB_IMAGE_NAME}:${tag}" \
-              --src-creds "${DOCKERHUB_USERNAME}:${DOCKERHUB_TOKEN}" \
-              --dest-creds "cnb:${CNB_DOCKER_TOKEN}"
+              --src-creds "$src_creds" \
+              --dest-creds "$dest_creds"
             echo "::notice title=Image Published::https://${CNB_IMAGE_NAME}:${tag}"
           done

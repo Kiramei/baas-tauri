@@ -266,6 +266,16 @@ const configurationProfile = (secondary: boolean) => ({
   push_after_completion: false,
   push_json: "",
   push_serverchan: "",
+  ...(!secondary && {
+    push_feishu: "",
+    push_wecom: "",
+    push_gotify_url: "",
+    push_gotify_token: "",
+    push_telegram_bot_token: "",
+    push_telegram_chat_id: "",
+    push_telegram_proxy: "",
+    push_telegram_api: "",
+  }),
   new_event_enable_state: "default",
 });
 
@@ -450,6 +460,10 @@ const previewPlugins =
           : plugin
       )
     : pluginFixtures;
+if (query.get("legacyStageInput") === "1") {
+  const autoPush = previewPlugins.find(({ id }) => id === "baas.auto-push");
+  for (const action of autoPush?.actions ?? []) action.input_schema = { type: "object" };
+}
 if (pluginPreview) {
   window.addEventListener("fixture:plugin-commands", (event) => {
     const reply = (event as CustomEvent).detail;
@@ -834,6 +848,24 @@ if (query.get("runStatus") === "1") {
       statusStore: {
         ...state.statusStore,
         [configId]: mergeExecutionStatus(state.statusStore[configId], patch),
+      },
+    }));
+  });
+}
+
+if (query.get("logFollow") === "1") {
+  window.addEventListener("fixture:profile-log", (event) => {
+    const { configId, message } = (
+      event as CustomEvent<{ configId: string; message: string }>
+    ).detail;
+    const channel = `config:${configId}`;
+    useWebSocketStore.setState((state) => ({
+      logStore: {
+        ...state.logStore,
+        [channel]: [
+          ...(state.logStore[channel] ?? []),
+          { time: new Date().toISOString(), level: "INFO", message },
+        ],
       },
     }));
   });

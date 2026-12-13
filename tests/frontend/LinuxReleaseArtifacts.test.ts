@@ -47,7 +47,10 @@ test("Linux release normalization preserves raw AppImage payloads and their sign
     const image = outputs[4];
     expect(fs.readFileSync(image)).toEqual(fs.readFileSync(files.appimage));
     expect(fs.readFileSync(image + ".sig", "utf8")).toBe("fixture signature for .AppImage");
-    expect(fs.statSync(image).mode & 0o111).toBe(0o111);
+    // Check the executable bits on hosts that expose POSIX file modes.
+    if (process.platform !== "win32") {
+      expect(fs.statSync(image).mode & 0o111).toBe(0o111);
+    }
   }
 });
 

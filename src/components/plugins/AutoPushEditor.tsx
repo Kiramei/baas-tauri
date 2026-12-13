@@ -5,6 +5,7 @@ import { StageActionButton, StageEditor } from "@/features/StageConfig";
 import {
   AUTO_PUSH_ACTIONS,
   AUTO_PUSH_FIELDS,
+  autoPushStageField,
   patchAutoPushDraft,
   readAutoPushDraft,
   type StageTask,
@@ -12,6 +13,7 @@ import {
 import { jsonRecord } from "@/shared/PluginTools";
 import {
   pluginText,
+  validatePluginValue,
   type JsonValue,
   type PluginAction,
   type PluginDescriptor,
@@ -24,10 +26,11 @@ const stageFields = new Set<string>(Object.values(AUTO_PUSH_FIELDS));
 const stageActions = new Set<string>(Object.values(AUTO_PUSH_ACTIONS));
 
 export function isInlineAutoPushAction(action: PluginAction): boolean {
+  const keys = Object.keys(action.input_schema.properties ?? {});
   return (
     stageActions.has(action.id) &&
     action.input_schema.type === "object" &&
-    Object.keys(action.input_schema.properties ?? {}).length === 0
+    (keys.length === 0 || (keys.length === 1 && keys[0] === autoPushStageField(action)))
   );
 }
 
@@ -50,7 +53,7 @@ export default function AutoPushEditor({
   disabled: boolean;
   blocked: boolean;
   pending: string | null;
-  onRun: (action: PluginAction) => void;
+  onRun: (action: PluginAction, input: JsonValue) => void;
   onChange: (value: JsonValue) => void;
   onInvalid: (path: string, invalid: boolean) => void;
 }) {
@@ -93,25 +96,32 @@ export default function AutoPushEditor({
         disabled={disabled || nativeTask.pendingTask !== null}
         onChange={(patch) => onChange(patchAutoPushDraft(value, patch))}
         renderAction={(task, label, options) => {
-          if (task === "start_group_story" || task === "start_mini_story")
+          if (
+            task === "start_group_story" ||
+            task === "start_mini_story" ||
+            task === "start_event_recap_story"
+          )
             return (
               <StageActionButton
                 label={label}
+                disabled={blocked}
                 pending={nativeTask.pendingTask === task}
                 onClick={() => void nativeTask.runTask(task)}
               />
             );
           const action = actions.find(({ id }) => id === AUTO_PUSH_ACTIONS[task]);
+          if (!action) return null;
+          const field = autoPushStageField(action);
+          const input = field ? { [field]: fields[field] } : {};
+          const invalidInput = validatePluginValue(action.input_schema, input).length > 0;
           return (
-            action && (
-              <StageActionButton
-                label={label}
-                compact={options?.compact}
-                disabled={blocked || options?.blocked}
-                pending={pending === action.id}
-                onClick={() => onRun(action)}
-              />
-            )
+            <StageActionButton
+              label={label}
+              compact={options?.compact}
+              disabled={blocked || options?.blocked || invalidInput}
+              pending={pending === action.id}
+              onClick={() => onRun(action, input)}
+            />
           );
         }}
       >
@@ -124,7 +134,7 @@ export default function AutoPushEditor({
                   label={pluginText(action.name, language)}
                   disabled={blocked}
                   pending={pending === action.id}
-                  onClick={() => onRun(action)}
+                  onClick={() => onRun(action, {})}
                 />
               ))}
             </div>

@@ -9,6 +9,7 @@ When contributing to the `blue_archive_auto_script` backend repository, follow t
 
 - **Do not add or commit a root `.gitignore` file to the backend repository.**
 - Maintain personal ignore rules inside your clone's local `.git/info/exclude` file for virtual environments, IDE caches, runtime configs, and local logs.
+- Subdirectory exception: `roadmap/.gitignore` lives inside the cross-repository Obsidian roadmap vault and only ignores machine-local Obsidian transient state (`.obsidian/workspace*.json`, caches, plugins, and `.trash/`). It is intentionally version-controlled and does not violate the root `.gitignore` ban.
 
 ### Rationale
 
@@ -38,6 +39,7 @@ If you prefer ignoring untracked runtime directories (such as `.venv/`, `config/
 !device_operation
 !docs
 !module
+!roadmap
 !service
 !src
 !tests

@@ -191,7 +191,7 @@ jobs:
       - name: Install the platform npm tarball and test both executable names
         if: runner.os == 'Windows'
         run: |
-          node baasx/scripts/registry-package.mjs --host-only --assets baasx/dist/release --bundle baasx/dist/baasx-node.mjs --output "$RUNNER_TEMP/baasx-npm" --scope kiramei > "$RUNNER_TEMP/baasx-host.json"
+          node baasx/scripts/registry-package.mjs --host-only --assets baasx/dist/release --bundle baasx/dist/baasx-node.mjs --output "$RUNNER_TEMP/baasx-npm" > "$RUNNER_TEMP/baasx-host.json"
           node baasx/scripts/registry-smoke.mjs "$RUNNER_TEMP/baasx-host.json"
       - uses: actions/upload-artifact@v4
         with:

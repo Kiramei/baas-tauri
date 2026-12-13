@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { npmCommand } from "./host-npm.mjs";
+import { registryCliName } from "./registry-check.mjs";
 import { platforms } from "./distribution-platforms.mjs";
 
 // Git Bash's GNU tar interprets "D:" as a remote host. Windows bsdtar
@@ -26,15 +27,16 @@ const { values } = parseArgs({
     assets: { type: "string" },
     bundle: { type: "string" },
     output: { type: "string" },
-    scope: { type: "string" },
+    registry: { type: "string", default: "https://registry.npmjs.org/" },
     "host-only": { type: "boolean", default: false },
   },
 });
-if (!values.assets || !values.bundle || !values.output || values.scope !== "kiramei") {
+if (!values.assets || !values.bundle || !values.output) {
   throw new Error(
-    "Provide --assets <release directory> --bundle <Node bundle> --output <directory> --scope kiramei"
+    "Provide --assets <release directory> --bundle <Node bundle> --output <directory>"
   );
 }
+const cliName = registryCliName(values.registry);
 const assets = path.resolve(values.assets);
 const output = path.resolve(values.output);
 const { version, license, description } = JSON.parse(
@@ -48,7 +50,7 @@ const base = {
     url: "git+https://github.com/Kiramei/baas-tauri.git",
     directory: "baasx",
   },
-  homepage: "https://github.com/Kiramei/baas-tauri/tree/dev/baasx#readme",
+  homepage: "https://baas.wiki/docs/en/baasx/",
   bugs: { url: "https://github.com/Kiramei/baas-tauri/issues" },
 };
 const temp = mkdtempSync(path.join(tmpdir(), "baasx-registry-"));
@@ -127,7 +129,7 @@ try {
   const binManifest = { bin: { baasx: "bin/baasx.mjs" }, engines: { node: ">=20.3.0" } };
   pack(
     {
-      name: "@kiramei/baasx",
+      name: cliName,
       description,
       ...binManifest,
       exports: { "./cli": "./bin/baasx.mjs" },
@@ -138,8 +140,8 @@ try {
       bin(stage, "baasx.mjs");
       mkdirSync(path.join(stage, "dist"));
       copyFileSync(path.resolve(values.bundle), path.join(stage, "dist/baasx-node.mjs"));
-      for (const file of ["README.md", "README_zh.md"])
-        copyFileSync(path.join(project, file), path.join(stage, file));
+      copyFileSync(path.join(project, "registry/README.md"), path.join(stage, "README.md"));
+      copyFileSync(path.join(project, "README_zh.md"), path.join(stage, "README_zh.md"));
     }
   );
   console.log(JSON.stringify(packages));

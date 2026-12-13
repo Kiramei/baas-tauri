@@ -14,6 +14,7 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import manifest from "../package.json";
+import cliNames from "../registry/package-names.json";
 import platforms from "../scripts/distribution-platforms.json";
 import { denoPermissionFlags, isStandalone } from "./session";
 
@@ -22,11 +23,17 @@ const mirror = "https://cnb.cool/kiramei/baas-tauri";
 type ReleaseSource = "github" | "cnb";
 const releaseBase = (source: ReleaseSource) =>
   source === "github" ? repository + "/releases" : mirror + "/-/releases";
-const packageName = "@kiramei/baasx";
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 type Manager = "npm" | "bun" | "pnpm" | "yarn" | "deno" | "cnpm";
 type Install =
-  | { kind: "package"; manager: Manager; archive: boolean; project?: string; prefix?: string }
+  | {
+      kind: "package";
+      manager: Manager;
+      archive: boolean;
+      registry?: keyof typeof cliNames;
+      project?: string;
+      prefix?: string;
+    }
   | { kind: "native"; launcher?: string }
   | { kind: "source" };
 export interface SelfUpdate {
@@ -60,7 +67,8 @@ export function packageManager(path: string, deno = false): Manager {
     return "bun";
   if (/\/(?:\.pnpm|\.pnpm-global|pnpm\/global)\//.test(entry)) return "pnpm";
   if (/\/(?:\.config\/yarn|yarn)\/global\//.test(entry)) return "yarn";
-  if (/\/(?:_@kiramei_baasx@[^/]+|\.store\/@kiramei\+baasx@[^/]+)\//.test(entry)) return "cnpm";
+  if (/\/(?:_(?:baasx-cli|@kiramei_baasx)|\.store\/(?:baasx-cli|@kiramei\+baasx))@[^/]+\//.test(entry))
+    return "cnpm";
   return "npm";
 }
 
@@ -92,11 +100,14 @@ export function installation(): Install {
     (!normalized.includes("/node_modules/") && !process.versions.deno)
   )
     return { kind: "source" };
-  // The platform archive and the registry package both ship the Node bundle.
+  let registry: keyof typeof cliNames = "npm";
+  // The platform archive and both registries ship the same Node bundle.
   if (nodeBundle && existsSync(join(packageRoot, "package.json"))) {
-    archive =
-      JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")).name === manifest.name;
+    const { name } = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
+    archive = name === manifest.name;
+    if (name === cliNames.github) registry = "github";
   }
+  const distribution = { kind: "package" as const, archive, registry };
   let manager = packageManager(path, !!process.versions.deno);
   const modules = normalized.indexOf("/node_modules/");
   const root = modules < 0 ? undefined : normalized.slice(0, modules);
@@ -104,7 +115,7 @@ export function installation(): Install {
   // must update the project containing the CLI, even when invoked elsewhere.
   if (root && manager !== "deno") {
     if (manager === "npm" && process.platform !== "win32" && root.endsWith("/lib"))
-      return { kind: "package", manager, archive, prefix: dirname(root) };
+      return { ...distribution, manager, prefix: dirname(root) };
     if (
       !/\/(?:install\/global|pnpm\/global|yarn\/global)(?:\/|$)/i.test(root) &&
       existsSync(join(root, "package.json"))
@@ -113,12 +124,12 @@ export function installation(): Install {
         manager = "bun";
       else if (existsSync(join(root, "yarn.lock"))) manager = "yarn";
       else if (existsSync(join(root, "pnpm-lock.yaml"))) manager = "pnpm";
-      return { kind: "package", manager, archive, project: root };
+      return { ...distribution, manager, project: root };
     }
     if (manager === "npm" && process.platform === "win32")
-      return { kind: "package", manager, archive, prefix: root };
+      return { ...distribution, manager, prefix: root };
   }
-  return { kind: "package", manager, archive };
+  return { ...distribution, manager };
 }
 
 export function newerStable(candidate: string, current: string): boolean {
@@ -170,14 +181,14 @@ function packageCommand(
 ) {
   const target = install.archive
     ? `${releaseBase(source)}/download/${releaseTag(version)}/${platformAsset(version)}-${hostPlatform().runtime ?? "bun"}.tgz`
-    : `${install.manager === "deno" ? "npm:" : ""}${packageName}@${version}`;
+    : `${install.manager === "deno" ? "npm:" : ""}${cliNames[install.registry ?? "npm"]}@${version}`;
   const args = install.project
     ? managerArgs[install.manager].filter((arg) => arg !== "-g" && arg !== "global")
     : managerArgs[install.manager];
   return [
     install.manager,
     ...args,
-    ...(install.manager === "deno" ? [...denoPermissionFlags(), "--force"] : []),
+    ...(install.manager === "deno" ? [...denoPermissionFlags(), "--force", "--name", "baasx"] : []),
     target,
   ];
 }
@@ -242,11 +253,11 @@ export async function checkSelfUpdate(
   const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
   let latest: string | undefined;
   let source: ReleaseSource = "github";
-  if (install.kind === "package" && !install.archive) {
+  if (install.kind === "package" && !install.archive && install.registry !== "github") {
     const data = await (
-      await request("https://registry.npmjs.org/@kiramei%2fbaasx/latest", signal)
+      await request(`https://registry.npmjs.org/${cliNames.npm}/latest`, signal)
     ).json();
-    if (data.name === packageName && typeof data.version === "string" && stable.test(data.version))
+    if (data.name === cliNames.npm && typeof data.version === "string" && stable.test(data.version))
       latest = data.version;
   } else {
     try {

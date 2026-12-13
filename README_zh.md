@@ -83,7 +83,7 @@ bun run dev
 
 ### BAASX
 
-`baasx/` 包含 `baasx` 自动化终端，直接连接 BAAS 后端 Service，无需启动桌面端。支持配置档、任务与调度编辑、类型化配置、实时日志、本地环境安装与更新，以及独立指令包。安装后的命令名为 `baasx`，npm 包名为 `@kiramei/baasx`，源码位于 `baasx/`。
+`baasx/` 包含 `baasx` 自动化终端，直接连接 BAAS 后端 Service，无需启动桌面端。支持配置档、任务与调度编辑、类型化配置、实时日志、本地环境安装与更新，以及独立指令包。安装后的命令名为 `baasx`，npm 包名为 `baasx-cli`，源码位于 `baasx/`。
 
 ```bash
 bun install --frozen-lockfile

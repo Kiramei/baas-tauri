@@ -111,3 +111,16 @@ http://localhost:3000/docs/
 - 推送通知 / Push notifications
 
 中文和英文文档应覆盖同样的功能范围。
+
+## 跨仓研发路线图（`roadmap/`）
+
+BAAS 全生态（`blue_archive_auto_script`、`BAAS_Cpp`、`baas-tauri`、`GO_BAAS` 及相关模型/资产仓）的统一研发进度与依赖路线图以 Obsidian Vault 形式托管在 `blue_archive_auto_script` 的 `master` 分支 `roadmap/` 目录下（单一事实源，不在其他仓库维护副本）：
+
+- `roadmap/tasks/*.md`：每个研发节点的原子任务卡（YAML frontmatter + 上下文/卡点 + 子任务清单 + 上下游依赖）。
+- `roadmap/01-节点推进图.canvas`：JSON Canvas v1.0 跨仓依赖推进图（按泳道与阶段零重叠排版）。
+- `roadmap/02-开发看板.md`、`roadmap/03-进度总表.base`、`roadmap/03-进度总表.md`、`roadmap/00-总览看板.md`：派生看板、动态/静态总表与首页汇总。
+
+维护约定：
+
+- 每次在任一 BAAS 仓库处理问题、修复 Bug、推进里程碑或新增功能后，应在收尾前定位挂载 `blue_archive_auto_script` `master` 分支的单一 worktree，按 `roadmap/README.md` §4–§5 原子完成 5 步同步（任务卡、机械 `ready`/DAG 校验、看板、推进图、总览与总表），全部文件保持 UTF-8 与 LF 换行。
+- 本地若在 `blue_archive_auto_script` 中使用 `/*` 白名单形式的 `.git/info/exclude`，须加入 `!roadmap`（见[后端仓库开发约定](./backend-repo-conventions)）。

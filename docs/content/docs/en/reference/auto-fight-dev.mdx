@@ -10,6 +10,12 @@ This page is migrated from the legacy `develop_doc/script/auto_fight.md`, `game_
   workflows, recognition assets, and source maintenance.
 </Callout>
 
+## Frontend Development Ownership
+
+Future `baas-auto-fight-webui` functionality is developed in `baas-tauri` on the `pur1fy_dev` development line. The Auto-Fight workbench lives in `src/features/auto-fight/`. The standalone WebUI repository retains its existing implementation as a migration reference; this ownership change does not mean every feature has already been migrated. Implement new functionality, visualization, and interactions in the Tauri repository using its components, themes, and tooling conventions.
+
+`BAAS_Cpp` remains the sole authority for workflow parsing, validation, WASM / `--mcp` contracts, and runtime semantics. `GO_BAAS` continues to own product APIs, accounts, persistence, workflow lifecycle, and distribution. The Tauri workbench consumes versioned product APIs and an exactly pinned C++ contract rather than implementing independent workflow validation rules. See [C++ Architecture](./cpp-architecture) for contract boundaries.
+
 ## Auto Fight Model
 
 BAAS auto fight is not the game's built-in Auto blindly casting skills. Instead, it:
@@ -158,7 +164,7 @@ When adding or updating recognition assets, confirm:
 | ------------------- | -------------------------------------------------- |
 | Resolution          | Prefer standard 16:9 screenshots, ideally 1280x720 |
 | Format              | Use lossless PNG                                   |
-| Language and server | Match the target server resource directory         |
+| Language and server | Capture losslessly on a real emulator/client of the exact target server and language; never copy across servers without explicit approval (especially text or icons over localized text backgrounds), and leave unavailable servers absent with a clear note |
 | Occlusion           | Avoid cursor, popups, and notifications            |
 | Naming              | Use semantic names, not temporary screenshot names |
 | Validation          | Test on the target server and a clean profile      |

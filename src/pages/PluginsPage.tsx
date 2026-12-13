@@ -25,6 +25,7 @@ import RestoreArtworkPlugin, {
 import StageConfig, { useStageEpisodes } from "@/features/StageConfig";
 import {
   AUTO_PUSH_PLUGIN_ID,
+  autoPushStageField,
   hasAutoPushEditor,
   importProfileStageSettings,
   patchAutoPushDraft,
@@ -154,6 +155,7 @@ function ActionPanel({
   pending,
   onRun,
   mailboxSnapshot,
+  initialInput,
 }: {
   action: PluginAction;
   plugin: PluginDescriptor;
@@ -161,13 +163,16 @@ function ActionPanel({
   pending: boolean;
   onRun: (input: JsonValue) => void;
   mailboxSnapshot: HoardMailSnapshot | null;
+  initialInput?: JsonValue;
 }) {
   const { t, i18n } = useTranslation();
   const isHoardPlan = isBuiltinTool(plugin, "baas.hoard-ap") && action.id === "plan";
   const inputSchema = isHoardPlan ? hoardPlanInputSchema(action.input_schema) : action.input_schema;
   const hasInput =
     inputSchema.type !== "object" || Object.keys(inputSchema.properties ?? {}).length > 0;
-  const [values, setValues] = useState(() => pluginDefaults(inputSchema));
+  const [editedValues, setValues] = useState<JsonValue>();
+  const values =
+    editedValues === undefined ? (initialInput ?? pluginDefaults(inputSchema)) : editedValues;
   const [useSnapshot, setUseSnapshot] = useState(false);
   const [invalidPaths, setInvalidPaths] = useState<Record<string, boolean>>({});
   const onInvalid = useCallback(
@@ -475,6 +480,22 @@ function PluginDetail({
     : plugin.actions;
   const selectedAction =
     extraActions.find((action) => action.id === selectedActionId) ?? extraActions[0];
+  const stageField = autoPush && selectedAction ? autoPushStageField(selectedAction) : undefined;
+  const savedStage = stageField ? settings?.values[stageField] : undefined;
+  // Keep execution-only controls out of the generic settings form on newer backends.
+  const executionFields = new Set<string | undefined>(
+    autoPush && !structuredPush ? plugin.actions.map(autoPushStageField) : []
+  );
+  const visibleSettingsSchema = executionFields.size
+    ? {
+        ...plugin.settings_schema,
+        properties: Object.fromEntries(
+          Object.entries(plugin.settings_schema.properties ?? {}).filter(
+            ([field]) => !executionFields.has(field)
+          )
+        ),
+      }
+    : plugin.settings_schema;
   const actionsBlocked =
     !configId ||
     !plugin.enabled ||
@@ -682,7 +703,7 @@ function PluginDetail({
                 disabled={busy}
                 blocked={actionsBlocked}
                 pending={pendingAction}
-                onRun={(action) => void runAction(action, {})}
+                onRun={runAction}
                 onChange={changeDraft}
                 onInvalid={onInvalid}
               />
@@ -691,7 +712,7 @@ function PluginDetail({
                 <BuiltinToolForm
                   key={formGeneration}
                   plugin={plugin}
-                  schema={plugin.settings_schema}
+                  schema={visibleSettingsSchema}
                   value={draft}
                   onChange={changeDraft}
                   onInvalid={onInvalid}
@@ -729,6 +750,9 @@ function PluginDetail({
             action={selectedAction}
             plugin={plugin}
             mailboxSnapshot={mailboxSnapshot}
+            initialInput={
+              stageField && savedStage !== undefined ? { [stageField]: savedStage } : undefined
+            }
             blocked={actionsBlocked}
             pending={pendingAction === selectedAction.id}
             onRun={(input) => void runAction(selectedAction, input)}
@@ -969,11 +993,12 @@ function PluginsWorkspaceContent({
           ...(trustCode ? { trust_code: true } : {}),
         });
         if (live.current && next?.id === plugin.id) {
-          setCatalog((previous) =>
-            previous && {
-              ...previous,
-              plugins: previous.plugins.map((item) => (item.id === plugin.id ? next : item)),
-            }
+          setCatalog(
+            (previous) =>
+              previous && {
+                ...previous,
+                plugins: previous.plugins.map((item) => (item.id === plugin.id ? next : item)),
+              }
           );
         }
       }
@@ -1015,7 +1040,9 @@ function PluginsWorkspaceContent({
     plugins: plugins.map(({ id, name, plugin }) => ({
       id,
       name,
-      enablement: plugin ? { checked: plugin.enabled, disabled: toggleDisabled(plugin) } : undefined,
+      enablement: plugin
+        ? { checked: plugin.enabled, disabled: toggleDisabled(plugin) }
+        : undefined,
     })),
     selected: selected?.id ?? "",
     query,
@@ -1167,7 +1194,9 @@ function PluginsWorkspaceContent({
               <Button
                 variant={uninstall ? "destructive" : "default"}
                 disabled={
-                  uninstall ? isPluginBusy(confirmationPlugin.id) : toggleDisabled(confirmationPlugin)
+                  uninstall
+                    ? isPluginBusy(confirmationPlugin.id)
+                    : toggleDisabled(confirmationPlugin)
                 }
                 onClick={() => void mutatePlugin(confirmationPlugin, confirmation.kind)}
               >

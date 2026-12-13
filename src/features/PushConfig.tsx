@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import {
   ConfigurationGroup,
@@ -12,6 +12,7 @@ import { useAppTranslation } from "@/shared/useAppTranslation";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
 import {
+  hasIncompleteGotifyCredentials,
   hasIncompleteTelegramCredentials,
   normalizePushConfig,
   serializePushConfig,
@@ -41,6 +42,8 @@ function SecretConfigurationInput({
 }) {
   const { t } = useAppTranslation();
   const [visible, setVisible] = useState(false);
+  // PageActivity preserves the draft when a profile or section is hidden.
+  useEffect(() => () => setVisible(false), []);
   const inputId = useId();
   return (
     <ConfigurationRow
@@ -148,6 +151,42 @@ const PushConfig: React.FC<PushConfigProps> = ({ profileId }) => {
           disabled={!supportsPushField(settings, "push_wecom")}
           placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"
         />
+      </ConfigurationGroup>
+      <ConfigurationGroup title={t("push.gotify")}>
+        <ConfigurationInput
+          label={t("push.gotifyUrl")}
+          className="configuration-row-responsive"
+          description={fieldDescription("push_gotify_url", t("configurationHelp.pushGotifyUrl"))}
+          value={draft.push_gotify_url}
+          onChange={(event) => change("push_gotify_url")(event.target.value)}
+          disabled={!supportsPushField(settings, "push_gotify_url")}
+          placeholder="https://push.example.com"
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <SecretConfigurationInput
+          key={`${profileId}:gotify-token`}
+          label={t("push.gotifyToken")}
+          description={fieldDescription(
+            "push_gotify_token",
+            t("configurationHelp.pushGotifyToken")
+          )}
+          value={draft.push_gotify_token}
+          onChange={change("push_gotify_token")}
+          disabled={!supportsPushField(settings, "push_gotify_token")}
+          placeholder={t("placeholder.config.insert")}
+        />
+        {supportsPushField(settings, "push_gotify_url") &&
+          supportsPushField(settings, "push_gotify_token") &&
+          hasIncompleteGotifyCredentials(draft) && (
+            <div className="settings-block">
+              <p className="settings-description" role="status">
+                {t("push.gotifyIncomplete")}
+              </p>
+            </div>
+          )}
       </ConfigurationGroup>
       <ConfigurationGroup title={t("push.telegram")}>
         <div className="settings-block">

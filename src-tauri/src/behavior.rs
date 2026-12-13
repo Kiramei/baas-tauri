@@ -99,13 +99,10 @@ pub fn handle_main_window_event(window: &tauri::Window, event: &tauri::WindowEve
         return;
     }
     let state = window.state::<BehaviorState>();
-    if !state.tray_enabled {
+    if !state.tray_enabled || !state.minimize_to_tray.load(Ordering::Relaxed) {
         return;
     }
-    if matches!(event, tauri::WindowEvent::Resized(_))
-        && state.minimize_to_tray.load(Ordering::Relaxed)
-        && window.is_minimized().unwrap_or(false)
-    {
+    if matches!(event, tauri::WindowEvent::Resized(_)) && window.is_minimized().unwrap_or(false) {
         let _ = window.hide();
     }
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {

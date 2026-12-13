@@ -9,6 +9,7 @@ description: BAAS 后端仓库不提交根目录 .gitignore 的约定及本地 .
 
 - **不在后端项目根目录新增或提交 `.gitignore` 文件。**
 - 每位开发者应在本地 `.git/info/exclude` 中维护自己的忽略规则，用于屏蔽个人 IDE、虚拟环境、临时日志与本地调试产物。
+- 子目录特例：`roadmap/.gitignore` 位于跨仓 Obsidian 路线图子目录内，仅用于隔离本机 Obsidian 瞬态状态（如 `.obsidian/workspace*.json`、缓存、插件与 `.trash/`），属于受版本控制的 Vault 隔离配置，不受“禁止根目录 `.gitignore`”限制。
 
 ### 原因
 
@@ -38,6 +39,7 @@ description: BAAS 后端仓库不提交根目录 .gitignore 的约定及本地 .
 !device_operation
 !docs
 !module
+!roadmap
 !service
 !src
 !tests

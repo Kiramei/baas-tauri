@@ -23,6 +23,7 @@ const eventNameMap: Record<string, TranslationKey> = {
   common_shop: "eventName.commonShop",
   create: "eventName.create",
   dailyGameActivity: "eventName.dailyGameActivity",
+  event_recap_story: "eventName.startEventRecapStory",
   final_restriction_rls: "eventName.finalRestrictionRls",
   friend: "eventName.friend",
   group: "eventName.group",
@@ -38,6 +39,7 @@ const eventNameMap: Record<string, TranslationKey> = {
   restart: "eventName.restart",
   rewarded_task: "eventName.rewardedTask",
   scrimmage: "eventName.scrimmage",
+  start_event_recap_story: "eventName.startEventRecapStory",
   start_explore_activity_challenge: "eventName.startExploreActivityChallenge",
   start_explore_activity_mission: "eventName.startExploreActivityMission",
   start_explore_activity_story: "eventName.startExploreActivityStory",
@@ -95,6 +97,7 @@ const shaMethodMap: Record<string, TranslationKey> = {
 };
 
 const updateMethodMap: Record<string, TranslationKey> = {
+  auto: "updateMethod.auto",
   cnb: "updateMethod.cnb",
   gitee: "updateMethod.gitee",
   gitcode: "updateMethod.gitcode",

@@ -256,7 +256,7 @@ fn run_one_process_command(
     let writer = Arc::new(Mutex::new(writer));
     let handle = Arc::new(TaskHandle::Process {
         child: Arc::clone(&child),
-        master: Arc::new(Mutex::new(pair.master)),
+        master: Some(Arc::new(Mutex::new(pair.master))),
     });
 
     {
@@ -385,48 +385,60 @@ pub fn capture_detached_process_output(
     renderer_tx: &Sender<RendererEvent>,
 ) {
     if let Some(stdout) = child.stdout.take() {
-        spawn_detached_output_reader(
+        spawn_output_reader(
             stdout,
             task_id.to_string(),
             region_id.to_string(),
             renderer_tx.clone(),
+            0,
         );
     }
     if let Some(stderr) = child.stderr.take() {
-        spawn_detached_output_reader(
+        spawn_output_reader(
             stderr,
             task_id.to_string(),
             region_id.to_string(),
             renderer_tx.clone(),
+            0,
         );
     }
 }
 
-/// Performs the spawn detached output reader operation.
-fn spawn_detached_output_reader<R>(
+/// Streams output and optionally retains a bounded tail for error reporting.
+fn spawn_output_reader<R>(
     mut reader: R,
     task_id: String,
     region_id: String,
     renderer_tx: Sender<RendererEvent>,
-) where
+    tail_limit: usize,
+) -> thread::JoinHandle<Vec<u8>>
+where
     R: std::io::Read + Send + 'static,
 {
     thread::spawn(move || {
         let mut buffer = [0_u8; PROCESS_READ_BUFFER_BYTES];
+        let mut tail = Vec::new();
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(size) => {
+                    let chunk = &buffer[..size];
+                    if tail_limit > 0 {
+                        tail.extend_from_slice(chunk);
+                        let discard = tail.len().saturating_sub(tail_limit);
+                        tail.drain(..discard);
+                    }
                     let _ = renderer_tx.send(RendererEvent::Output {
                         task_id: task_id.clone(),
                         region_id: region_id.clone(),
-                        chunk: buffer[..size].to_vec(),
+                        chunk: chunk.to_vec(),
                     });
                 }
                 Err(_) => break,
             }
         }
-    });
+        tail
+    })
 }
 
 /// Performs the write pid file operation.
@@ -447,6 +459,85 @@ fn hide_process_window(command: &mut StdCommand) {
 /// Handles the hide process window workflow.
 #[cfg(not(windows))]
 fn hide_process_window(_command: &mut StdCommand) {}
+
+/// Runs a command with pipes and no terminal input, while retaining the
+/// session's process handle for cancellation. Returns Git-style stderr
+/// diagnostics to the caller as well as streaming both pipes to the renderer.
+pub fn run_piped_command(
+    inner: &Arc<Mutex<TermState>>,
+    session_id: &str,
+    task_id: &str,
+    region_id: &str,
+    script: ScriptCommand,
+    renderer_tx: &Sender<RendererEvent>,
+) -> Result<(), String> {
+    let mut command = StdCommand::new(&script.program);
+    command
+        .args(&script.args)
+        .current_dir(&script.cwd)
+        .envs(script.env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_process_window(&mut command);
+    let handle_id = format!("{task_id}:piped:{}", uuid::Uuid::new_v4());
+    let (child, stdout, stderr) = {
+        let mut state = inner.lock().map_err(|_| "term manager lock poisoned")?;
+        let cancelled = state.tasks.get(task_id).is_some_and(|handle| {
+            matches!(handle.as_ref(), TaskHandle::Thread { cancel } if cancel.load(Ordering::Relaxed))
+        });
+        if state.current_session_id.as_deref() != Some(session_id) || cancelled {
+            return Err("stale or cancelled term session".into());
+        }
+        let mut child = command.spawn().map_err(|error| error.to_string())?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child.stderr.take().expect("piped stderr");
+        let child: Arc<Mutex<Box<dyn Child + Send>>> = Arc::new(Mutex::new(Box::new(child)));
+        state.tasks.insert(
+            handle_id.clone(),
+            Arc::new(TaskHandle::Process {
+                child: Arc::clone(&child),
+                master: None,
+            }),
+        );
+        (child, stdout, stderr)
+    };
+    spawn_output_reader(stdout, task_id.into(), region_id.into(), renderer_tx.clone(), 0);
+    let diagnostics = spawn_output_reader(
+        stderr,
+        task_id.into(),
+        region_id.into(),
+        renderer_tx.clone(),
+        16 * 1024,
+    );
+    let exit = loop {
+        let status = child
+            .lock()
+            .map_err(|_| "term child lock poisoned")?
+            .try_wait();
+        match status {
+            Ok(None) => thread::sleep(Duration::from_millis(PROCESS_WAIT_POLL_MS)),
+            status => break status,
+        }
+    };
+    {
+        let mut state = inner.lock().map_err(|_| "term manager lock poisoned")?;
+        if state.current_session_id.as_deref() != Some(session_id) {
+            return Err("stale term session".into());
+        }
+        state.tasks.remove(&handle_id);
+    }
+    let code = exit.map_err(|error| error.to_string())?.expect("child exited").exit_code();
+    let diagnostics = diagnostics.join().map_err(|_| "could not read child stderr")?;
+    let detail = String::from_utf8_lossy(&diagnostics);
+    if code == 0 {
+        Ok(())
+    } else if detail.trim().is_empty() {
+        Err(format!("process exited with code {code}"))
+    } else {
+        Err(format!("process exited with code {code}: {}", detail.trim()))
+    }
+}
 
 /// Spawns a process task and blocks until that specific task completes.
 ///

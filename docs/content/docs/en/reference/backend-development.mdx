@@ -174,10 +174,23 @@ interval to at least 0.3 seconds and updates its timestamp after capture.
 A full cycle also includes acquisition and task computation. An adapter's
 individual latency therefore does not directly translate into task FPS.
 
+**Never proactively add `time.sleep()` in task modules.** `update_screenshot_array()` and
+`get_screenshot_array()` already enforce `screenshot_interval` through
+`Screenshot.ensure_interval()`, so do not add extra sleeps before frame refreshes or inside
+OCR/image retry loops. Wait for UI transitions via `picture.co_detect()` and
+`color.wait_loading()`, and let `click(..., duration=...)` or `swipe(..., post_sleep_time=...)`
+handle post-input pacing. Manual sleeps cause double waiting, bypass the user's
+`screenshot_interval`, and delay cooperative `flag_run` cancellation.
+
+**Minimize explicit `click()`, `update_screenshot_array()`, and `get_screenshot_array()` calls in task modules; drive state transitions through `picture.co_detect()` feature recognition:**
+
+- **Prefer feature-bound reactions over raw clicks**: A one-shot `click()` can be dropped during transition animations, loading overlays, or transient emulator stalls, and `wait_over=True` only joins the host click thread without proving the game screen changed. Express navigation, multi-step dialogs (ordered from deepest modal state back to outer page state), and popup dismissals in `co_detect()` so missed inputs retry automatically and exit immediately once the end feature appears.
+- **Avoid redundant frame refreshes**: When `co_detect()` returns a matched end feature, `latest_img_array` already holds that fresh frame. Downstream `co_detect(..., skip_first_screenshot=True)` helpers (such as `set_acc_and_auto()`) inspect the cached frame on iteration 1 and recapture automatically on later iterations if needed; do not insert a manual `update_screenshot_array()` in between.
+- **Prefer native in-game filters/sorts**: When a game list offers built-in filters or sorts (e.g., Unfinished), switch the control via `co_detect()` and act on the fixed first slot rather than maintaining custom badge-color scans and full-grid swipes.
+- **Place reusable visual/scroll primitives in `core/`**: Cross-task helpers such as scroll-boundary checks (`core.image.swipe_and_check_changed()`) and mean pixel-difference calculations (`core.color.calcTotalRGBMeanABSDiff()`, casting to `float32` before subtraction to avoid `uint8` underflow) belong in `core/`, not duplicated inside individual `module/` files.
+
 `Baas_thread.click()` adds small coordinate jitter and applies scaling. Nemu
-runs synchronously; other common paths start a thread by default.
-`wait_over=True` joins that click thread, without proving the game changed pages.
-Confirm the next state with a fresh frame. Service Nemu gesture adaptation also
+runs synchronously; other common paths start a thread by default. Service Nemu gesture adaptation also
 handles explicit duration and release cleanup; do not use unadapted behavior
 to explain service measurements. See [Performance](./performance) for timing boundaries.
 
@@ -189,6 +202,15 @@ Templates are selected by `identifier`: `CN`, `JP`, `Global_zh-tw`,
 The loader combines `prefix_name` and reads its PNG; current-event assets load
 separately. Caches are reused by identifier, so replacing a template during
 development requires reloading its resources or rebuilding the service.
+
+**Unless explicitly authorized, never copy template PNGs or coordinates across servers or languages.**
+Every template and `x_y_range` entry under `src/images/<identifier>/` must be captured losslessly and
+verified on a real emulator or client running that exact target server and language—especially templates
+containing text, icons rendered over dimmed or translucent localized text backgrounds (such as a padlock
+overlaying localized button labels), or fixed-coordinate crops not verified on the target client. When
+another server environment is unavailable, commit only the natively captured server's templates, leave
+uncaptured servers absent so lookups degrade safely (`compare_image()` returns `False`,
+`get_image_all_appear_position()` returns `[]`), and document the remaining servers explicitly.
 
 `compare_image()` checks mean-color difference in the fixed region, resizes it
 and uses `TM_CCOEFF_NORMED`; similarity must be **greater than** the threshold.
@@ -239,6 +261,10 @@ with the current snapshot. An ACK establishes acceptance on the configuration
 path, not reconstruction of live device objects or the `Baas_thread.config`
 snapshot. Test new dynamic fields in the current session, after reinitialization
 and after reconnecting. [Client Architecture](./client-architecture) covers drafts and delayed acknowledgements.
+
+When adding or editing backend Python code, **write all comments and docstrings in English**
+(keep non-English strings only for actual in-game OCR keywords or UI literals), and keep
+implementations concise without dead code or unused fallback branches.
 
 ## Logging and Regression Tests
 

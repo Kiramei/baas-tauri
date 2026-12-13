@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { platforms } from "./distribution-platforms.mjs";
 import { npmCommand } from "./host-npm.mjs";
-import { ensureRegistryPackage } from "./registry-check.mjs";
+import { ensureRegistryPackage, registryCliName } from "./registry-check.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -18,8 +19,13 @@ if (
   throw new Error("Provide --info <package info JSON> and a supported --registry URL");
 }
 const packages = JSON.parse(readFileSync(values.info, "utf8"));
+const allowed = new Set([registryCliName(values.registry), ...platforms.map(({ name }) => name)]);
+for (const { name } of packages) {
+  if (name !== "baasx" && !allowed.has(name))
+    throw new Error(`Unexpected package ${name} for ${values.registry}`);
+}
 for (const info of packages) {
-  // The unscoped name is pending approval. Ignore it even in older package lists.
+  // Older artifact lists can include an unpublished alias for the executable.
   if (info.name === "baasx") continue;
   const status = await ensureRegistryPackage({
     registry: values.registry,

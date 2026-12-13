@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   allProfilesIdle,
   captureUpdateResumeState,
+  idleBackendUpdateCandidate,
   isUpdateResumeStateForRoot,
   restoreUpdateResumeState,
   performIdleUpdate,
@@ -60,6 +61,38 @@ describe("idle backend update", () => {
     expect(allProfilesIdle([], {})).toBe(false);
     expect(allProfilesIdle(["a", "b"], { a: idle })).toBe(false);
     expect(allProfilesIdle(["a"], { a: { running: false } })).toBe(false);
+  });
+
+  test("a checked version triggers only once while the installation stays at the old version", () => {
+    const report = { local: "installed", remote: "checked", channel: "stable", method: "github" };
+    const first = idleBackendUpdateCandidate(report, "/BAAS", null)!;
+    expect(first.target).toEqual({
+      mode: "checked",
+      channel: "stable",
+      version: "checked",
+      source: "github",
+    });
+
+    const saved = JSON.parse(JSON.stringify(first.attempt));
+    expect(idleBackendUpdateCandidate(report, "/BAAS", saved)).toBeNull();
+    expect(idleBackendUpdateCandidate({ ...report, method: "mirrorc" }, "/BAAS", saved)).toBeNull();
+
+    const later = idleBackendUpdateCandidate(
+      { ...report, remote: "another", method: "mirrorc" },
+      "/BAAS",
+      saved
+    )!;
+    expect(later.target.source).toBe("mirrorc");
+    expect(idleBackendUpdateCandidate(report, "/BAAS", later.attempt)).toBeNull();
+    expect(
+      idleBackendUpdateCandidate({ ...report, local: "reinstalled" }, "/BAAS", saved)
+    ).not.toBe(null);
+    expect(idleBackendUpdateCandidate(report, "/another-install", saved)).not.toBe(null);
+  });
+
+  test("a failed lookup cannot reuse the previously reported remote version", () => {
+    const report = { local: "installed", remote: "checked", channel: "stable", method: "mirrorc" };
+    expect(idleBackendUpdateCandidate({ ...report, error: "network" }, "/BAAS", null)).toBeNull();
   });
 
   test("restores only saved profiles and keeps stopped profiles stopped", async () => {

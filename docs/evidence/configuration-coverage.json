@@ -183,6 +183,7 @@
         "start_main_story",
         "start_group_story",
         "start_mini_story",
+        "start_event_recap_story",
         "start_explore_activity_story",
         "start_explore_activity_mission",
         "start_explore_activity_challenge"
@@ -209,6 +210,8 @@
         "push_serverchan": "push_serverchan",
         "push_feishu": "push_feishu",
         "push_wecom": "push_wecom",
+        "push_gotify_url": "push_gotify_url",
+        "push_gotify_token": "push_gotify_token",
         "push_telegram_bot_token": "push_telegram_bot_token",
         "push_telegram_chat_id": "push_telegram_chat_id",
         "push_telegram_proxy": "push_telegram_proxy",

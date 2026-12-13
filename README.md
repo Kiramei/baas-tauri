@@ -163,7 +163,7 @@ bun run i18n:check
 
 BAASX is a standalone terminal interface for managing BAAS profiles, tasks, schedules, devices, and logs. It connects directly to the BAAS backend without starting the desktop client.
 
-The installed command is `baasx`, available from npm as `@kiramei/baasx`, with source in `baasx/`. Run `baasx --demo` after installation, or use the development scripts:
+The installed command is `baasx`, available from npm as `baasx-cli`, with source in `baasx/`. Run `baasx --demo` after installation, or use the development scripts:
 
 ```bash
 bun run baasx --demo

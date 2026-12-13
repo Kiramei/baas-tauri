@@ -316,6 +316,62 @@ impl<H: MirrorHttp> MirrorCClient<H> {
         request: &MirrorUpdateRequest<'_>,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<MirrorUpdateResult> {
+        self.download_update(request, None, output)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn sync_repository(
+        &self,
+        request: &MirrorUpdateRequest<'_>,
+        expected_version: Option<&str>,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<MirrorUpdateResult> {
+        // Public metadata determines whether this source has a newer package at all.
+        let available = self
+            .public_version(request.kind, request.channel)
+            .map_err(|error| UpdaterError::VersionUnavailable(error.message()))?;
+        if let Some(expected) = expected_version
+            && expected != available
+        {
+            return Err(UpdaterError::VersionUnavailable(format!(
+                "MirrorC reported {available}, awaiting checked backend version {expected}"
+            )));
+        }
+        if available == request.current_version {
+            return Ok(mirror_repository_current(request, output));
+        }
+        if request.cdk.trim().is_empty() {
+            return Err(UpdaterError::VersionUnavailable(
+                "The selected MirrorChyan source requires a CDK to download updates".into(),
+            ));
+        }
+        self.download_update(request, Some(&available), output)
+    }
+
+    /// Reads the package version without a CDK or download request.
+    pub fn public_version(
+        &self,
+        kind: RepositoryKind,
+        channel: UpdateChannel,
+    ) -> UpdaterResult<String> {
+        let latest = self.latest(kind, channel, "", "")?;
+        if !latest.is_success() {
+            return Err(UpdaterError::MirrorC(format!(
+                "MirrorChyan returned code {}",
+                latest.code
+            )));
+        }
+        latest.latest_version_name.ok_or_else(|| {
+            UpdaterError::MirrorC("MirrorChyan did not return a backend version".into())
+        })
+    }
+
+    fn download_update(
+        &self,
+        request: &MirrorUpdateRequest<'_>,
+        expected_version: Option<&str>,
+        output: &(impl OutputSink + ?Sized),
+    ) -> UpdaterResult<MirrorUpdateResult> {
         let latest = self.latest(
             request.kind,
             request.channel,
@@ -344,16 +400,15 @@ impl<H: MirrorHttp> MirrorCClient<H> {
             .clone()
             .ok_or_else(|| UpdaterError::MirrorC("MirrorC response missing version".to_string()))?;
 
+        if let Some(expected) = expected_version
+            && version != expected
+        {
+            return Err(UpdaterError::VersionUnavailable(format!(
+                "MirrorC changed to {version} after the check for {expected}"
+            )));
+        }
         if version == request.current_version && !version.is_empty() {
-            output.line(
-                OutputStyle::Info,
-                "MirrorC repository is already up to date",
-            );
-            return Ok(MirrorUpdateResult {
-                kind: request.kind,
-                status: UpdateStatus::Skipped,
-                version,
-            });
+            return Ok(mirror_repository_current(request, output));
         }
 
         let download_url = latest
@@ -425,6 +480,21 @@ pub struct MirrorUpdateRequest<'a> {
     pub cdk: &'a str,
     /// Target directory to install/update.
     pub target_dir: &'a Path,
+}
+
+fn mirror_repository_current(
+    request: &MirrorUpdateRequest<'_>,
+    output: &(impl OutputSink + ?Sized),
+) -> MirrorUpdateResult {
+    output.line(
+        OutputStyle::Info,
+        "MirrorC repository is already up to date",
+    );
+    MirrorUpdateResult {
+        kind: request.kind,
+        status: UpdateStatus::Skipped,
+        version: request.current_version.to_string(),
+    }
 }
 
 /// Only the upstream stable repository is published as a BAAS backend on MirrorChyan.
@@ -865,7 +935,72 @@ fn format_bytes(bytes: u64) -> String {
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use std::{io::Write, net::TcpListener, process::Command, thread, time::Instant};
+
+    struct VersionPreviews<'a> {
+        public_version: &'a str,
+        authenticated_version: &'a str,
+        lookups: RefCell<Vec<bool>>,
+    }
+
+    impl MirrorHttp for VersionPreviews<'_> {
+        fn get_json(&self, url: &str, _: Duration) -> UpdaterResult<serde_json::Value> {
+            let url = url::Url::parse(url).unwrap();
+            let authenticated = url.query_pairs().any(|(key, _)| key == "cdk");
+            self.lookups.borrow_mut().push(authenticated);
+            let version = if authenticated {
+                self.authenticated_version
+            } else {
+                self.public_version
+            };
+            Ok(serde_json::json!({
+                "code": 0,
+                "msg": "ok",
+                "data": {"version_name": version, "url": "https://test.invalid/package"}
+            }))
+        }
+
+        fn download(
+            &self,
+            _: &str,
+            _: Duration,
+            _: &(impl OutputSink + ?Sized),
+        ) -> UpdaterResult<Vec<u8>> {
+            panic!("A skipped or mismatched version cannot download a package");
+        }
+    }
+
+    #[test]
+    fn checked_update_requires_matching_public_and_authenticated_versions() {
+        let target = tempfile::tempdir().unwrap();
+        let request = MirrorUpdateRequest {
+            kind: RepositoryKind::Main,
+            channel: UpdateChannel::Stable,
+            current_version: "installed",
+            cdk: "fixture-only",
+            target_dir: target.path(),
+        };
+        for (expected, public_version, authenticated_version, lookups) in [
+            (Some("checked"), "installed", "installed", &[false][..]),
+            (Some("installed"), "installed", "installed", &[false][..]),
+            (None, "installed", "installed", &[false][..]),
+            (Some("checked"), "checked", "another", &[false, true][..]),
+        ] {
+            let client = MirrorCClient::new(VersionPreviews {
+                public_version,
+                authenticated_version,
+                lookups: RefCell::default(),
+            });
+            let result = client.sync_repository(&request, expected, &crate::NoopOutput);
+            if expected.unwrap_or(request.current_version) == request.current_version {
+                assert_eq!(result.unwrap().status, UpdateStatus::Skipped);
+            } else {
+                assert!(matches!(result, Err(UpdaterError::VersionUnavailable(_))));
+            }
+            assert_eq!(*client.http.lookups.borrow(), lookups);
+        }
+    }
 
     #[test]
     fn mirror_http_bypasses_proxy_and_omits_credentials_from_errors() {

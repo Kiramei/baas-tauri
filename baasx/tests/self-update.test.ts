@@ -27,22 +27,25 @@ function mockFetch(handler: (input: Parameters<typeof fetch>[0]) => Promise<Resp
 }
 
 test("registry installs use their owning manager and a pinned stable version", async () => {
-  const registry = mockFetch(async () =>
-    Response.json({ name: "@kiramei/baasx", version: "10.0.0" })
-  );
+  const registry = mockFetch(async (url) => {
+    expect(String(url)).toBe("https://registry.npmjs.org/baasx-cli/latest");
+    return Response.json({ name: "baasx-cli", version: "10.0.0" });
+  });
   try {
     for (const [path, manager, command] of [
-      ["/opt/bun/install/global/node_modules/@kiramei/baasx", "bun", "bun add -g"],
-      ["C:\\pnpm\\global\\5\\node_modules\\.pnpm\\@kiramei+baasx", "pnpm", "pnpm add -g"],
-      ["/fixture/.config/yarn/global/node_modules/@kiramei/baasx", "yarn", "yarn global add"],
-      ["/usr/lib/node_modules/@kiramei/baasx", "npm", "npm install -g"],
-      ["/cached/npm/registry.npmjs.org/@kiramei/baasx/0.1.0", "deno", "deno install -g -A --force"],
+      ["/opt/bun/install/global/node_modules/baasx-cli", "bun", "bun add -g"],
+      ["C:\\pnpm\\global\\5\\node_modules\\.pnpm\\baasx-cli", "pnpm", "pnpm add -g"],
+      ["/fixture/.config/yarn/global/node_modules/baasx-cli", "yarn", "yarn global add"],
+      ["/cnpm/node_modules/_baasx-cli@0.1.8@baasx-cli/dist", "cnpm", "cnpm install -g"],
+      ["/cnpm/node_modules/.store/baasx-cli@0.1.8/node_modules/baasx-cli", "cnpm", "cnpm install -g"],
+      ["/usr/lib/node_modules/baasx-cli", "npm", "npm install -g"],
+      ["/cached/npm/registry.npmjs.org/baasx-cli/0.1.0", "deno", "deno install -g -A --force --name baasx"],
     ] as const) {
       const actual = packageManager(path, manager === "deno");
       expect(actual).toBe(manager);
       const update = await checkSelfUpdate({ kind: "package", manager: actual, archive: false });
       expect(update.command).toBe(
-        `${command} ${manager === "deno" ? "npm:" : ""}@kiramei/baasx@10.0.0`
+        `${command} ${manager === "deno" ? "npm:" : ""}baasx-cli@10.0.0`
       );
       expect(update.available).toBe(true);
       expect(update.notes).toEndWith("/tag/baasx-10.0.0");
@@ -69,6 +72,8 @@ test("standalone and Bun archive installs select the newest stable BAASX tag", a
     ])
   );
   try {
+    const github = await checkSelfUpdate({ kind: "package", manager: "npm", archive: false, registry: "github" });
+    expect(github.command).toBe("npm install -g @kiramei/baasx@0.1.6");
     const update = await checkSelfUpdate({ kind: "native" });
     expect(update.latest).toBe("0.1.6");
     expect(update.notes).toEndWith("/tag/baasx-0.1.6");

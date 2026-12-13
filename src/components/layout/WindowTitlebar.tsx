@@ -168,7 +168,7 @@ export default function WindowTitlebar() {
   if (__WITH_ANDROID__ || (!webUI && !customFrame)) return null;
 
   const runWindowAction = (action: "minimize" | "toggleMaximize" | "close") => {
-    // close() sends CloseRequested, preserving the existing system-tray behavior.
+    // close() sends CloseRequested so the native tray preference applies.
     void getCurrentWindow()
       [action]()
       .catch((error: unknown) => {

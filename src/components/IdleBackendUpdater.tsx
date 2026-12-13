@@ -10,6 +10,8 @@ export { command } from "@/shared/BackendUpdateCommands";
 import {
   allProfilesIdle,
   captureUpdateResumeState,
+  idleBackendUpdateCandidate,
+  IDLE_UPDATE_ATTEMPT_KEY,
   IDLE_UPDATE_RESUME_KEY,
   isUpdateResumeStateForRoot,
   performIdleUpdate,
@@ -17,7 +19,6 @@ import {
   type IdleScriptStatus,
 } from "@/shared/IdleUpdateState";
 
-const ATTEMPT_KEY = "idleBackendUpdateAttempt";
 const RETRY_DELAY_MS = 5 * 60_000;
 let operationInProgress = false;
 let reloadPending = false;
@@ -40,6 +41,7 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
       if (
         state._auth_phase !== "authenticated" ||
         !state._all_data_initialized ||
+        !state._client_data_ready ||
         state._initiating ||
         !state.connections.trigger
       ) {
@@ -63,18 +65,15 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
           idleSince.current = null;
           return;
         }
-        if (
-          !enabledRef.current ||
-          !state.versionStore.remote ||
-          state.versionStore.local === state.versionStore.remote ||
-          state.versionStore.checking
-        ) {
+        const candidate = idleBackendUpdateCandidate(
+          state.versionStore,
+          root,
+          StorageUtil.get(IDLE_UPDATE_ATTEMPT_KEY)
+        );
+        if (!enabledRef.current || !candidate) {
           idleSince.current = null;
           return;
         }
-        const attempt = StorageUtil.get<{ version: string; time: number }>(ATTEMPT_KEY);
-        const version = String(state.versionStore.remote);
-        if (attempt?.version === version && Date.now() - attempt.time < RETRY_DELAY_MS) return;
         if (await isTauriNoUpdateEnabled()) return;
         const rawStatuses = (await command("status")) as Record<string, IdleScriptStatus>;
         // The complete backend snapshot omits sessions that have never been started.
@@ -90,8 +89,22 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
         );
         const latest = useWebSocketStore.getState();
         const latestIds = Object.keys(latest.configStore);
+        const latestCandidate = idleBackendUpdateCandidate(
+          latest.versionStore,
+          String(StorageUtil.get("base_dir") ?? ""),
+          StorageUtil.get(IDLE_UPDATE_ATTEMPT_KEY)
+        );
         if (
           !enabledRef.current ||
+          latest.connections.trigger !== state.connections.trigger ||
+          latest._session !== state._session ||
+          !latestCandidate ||
+          latestCandidate.attempt.root !== root ||
+          latestCandidate.attempt.local !== candidate.attempt.local ||
+          latestCandidate.target.channel !== candidate.target.channel ||
+          latestCandidate.target.version !== candidate.target.version ||
+          latestCandidate.target.source !== candidate.target.source ||
+          StorageUtil.get(IDLE_UPDATE_RESUME_KEY) ||
           latestIds.length !== ids.length ||
           latestIds.some((id) => !ids.includes(id)) ||
           !allProfilesIdle(latestIds, statuses)
@@ -102,9 +115,12 @@ export default function IdleBackendUpdater({ clientUpdating }: { clientUpdating:
         // Scheduler startup initially publishes empty queues; require a stable idle window.
         if (idleSince.current === null) idleSince.current = Date.now();
         if (Date.now() - idleSince.current < 3_000) return;
-        const snapshot = captureUpdateResumeState(root, ids, statuses);
-        // Flush to disk before stopping scripts or entering the updater.
-        await StorageUtil.setDurable(ATTEMPT_KEY, { version, time: Date.now() });
+        const snapshot = {
+          ...captureUpdateResumeState(root, ids, statuses),
+          update: candidate.target,
+        };
+        // Reloads and periodic checks must see the attempt before any update is started.
+        await StorageUtil.setDurable(IDLE_UPDATE_ATTEMPT_KEY, latestCandidate.attempt);
         await performIdleUpdate({
           save: () => StorageUtil.setDurable(IDLE_UPDATE_RESUME_KEY, snapshot),
           stop: () => command("stop_all_tasks"),

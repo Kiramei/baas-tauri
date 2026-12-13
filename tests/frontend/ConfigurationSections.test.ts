@@ -6,7 +6,7 @@ import {
   resolveConfigurationSection,
   resolveConfigurationSearchTab,
 } from "../../src/shared/ConfigurationSections";
-import { featureTranslationKey } from "../../src/shared/I18nKeys";
+import { eventNameKey, featureTranslationKey } from "../../src/shared/I18nKeys";
 import type { TranslationKey } from "../../src/types/i18n";
 import zh from "../../public/locales/zh.json";
 import en from "../../public/locales/en.json";
@@ -41,6 +41,9 @@ describe("profile configuration navigation", () => {
         ["push.telegram", "push"],
         ["push.feishu", "push"],
         ["push.wecom", "push"],
+        ["push.gotify", "push"],
+        ["push.gotifyUrl", "push"],
+        ["push.gotifyToken", "push"],
         ["push.telegramChatId", "push"],
         ["arena.stopAtFirstPlace", "arena"],
         ["cafe.interactionShotDelay", "cafe"],
@@ -54,6 +57,17 @@ describe("profile configuration navigation", () => {
       expect(
         resolveConfigurationSearchTab("cafe", translate("cafe.interactionShotDelay"), translate)
       ).toBe("basic");
+    }
+  });
+
+  test("Event Recap keeps both backend task names without a duplicate configuration entry", () => {
+    for (const locale of locales) {
+      const translate = translator(locale);
+      const label = translate("stage.story.eventRecap");
+      expect(matches(label, locale)).not.toContain("stage");
+      expect(translate(eventNameKey("start_event_recap_story"))).toBe(label);
+      expect(translate(eventNameKey("event_recap_story"))).toBe(label);
+      expect(translate(eventNameKey("start_explore_activity_story"))).not.toBe(label);
     }
   });
 

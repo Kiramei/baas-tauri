@@ -76,6 +76,7 @@
     "eventName.restart",
     "eventName.rewardedTask",
     "eventName.scrimmage",
+    "eventName.startEventRecapStory",
     "eventName.startExploreActivityChallenge",
     "eventName.startExploreActivityMission",
     "eventName.startExploreActivityStory",
@@ -134,6 +135,7 @@
     "team.side",
     "updateMethod.gitee",
     "updateMethod.gitcode",
+    "updateMethod.auto",
     "updateMethod.github",
     "updateMethod.githubProxyV4",
     "updateMethod.githubProxyV6",
@@ -212,6 +214,7 @@
     "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…": "Example webhook endpoint; preserve its protocol and path.",
     "http://127.0.0.1:7890": "Example local proxy endpoint.",
     "https://api.telegram.org": "API endpoint.",
+    "https://push.example.com": "Example Gotify server URL.",
     "C:\\\\Path\\\\to\\\\emulator.exe": "Example executable path.",
     "tactical_challenge_coin": "Backend currency identifier used only as the fallback for an unknown currency.",
     "max": {

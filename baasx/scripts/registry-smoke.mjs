@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { npmCommand } from "./host-npm.mjs";
+import { cliNames } from "./registry-check.mjs";
 import { platformFor, platforms } from "./distribution-platforms.mjs";
 
 // Git Bash's GNU tar interprets "D:" as a remote host. Windows bsdtar
@@ -29,6 +30,9 @@ assert.ok(matching, "Unknown smoke test target");
 const host = matching.os === process.platform && matching.cpu === process.arch;
 assert.ok(host || values["install-only"], "A foreign target requires --install-only");
 const packages = JSON.parse(await readFile(positionals[0], "utf8"));
+const entries = packages.filter(({ name }) => Object.values(cliNames).includes(name));
+assert.equal(entries.length, 1, "Expected the CLI package for exactly one registry");
+const cliName = entries[0].name;
 const scratch = await mkdtemp(path.join(tmpdir(), "baasx-install-smoke-"));
 // A caller may place TMPDIR inside the checkout. Stop Bun discovering the
 // repository's workspace manifest while installing against the fixture registry.
@@ -89,37 +93,36 @@ try {
   // actions/setup-node configured a scoped production registry on this runner.
   const config = path.join(scratch, ".npmrc");
   await writeFile(config, `registry=${registry}\n@kiramei:registry=${registry}\n`);
-  for (const name of ["@kiramei/baasx"]) {
-    const prefix = path.join(scratch, "npm-install-" + name.replaceAll("/", "-"));
-    requested.clear();
-    const [npm, ...installArgs] = npmCommand([
-      "install",
-      "--global",
-      "--prefix",
-      prefix,
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      "--os",
-      matching.os,
-      "--cpu",
-      matching.cpu,
-      name,
-    ]);
-    await run(
-      npm,
-      installArgs,
-      {
-        NPM_CONFIG_USERCONFIG: config,
-        npm_config_userconfig: config,
-        npm_config_cache: prefix + "-cache",
-      },
-      scratch
-    );
-    assert.ok(requested.has(matching.name), "Host helper was not downloaded");
-    for (const other of platforms.filter((p) => p !== matching))
-      assert.ok(!requested.has(other.name), `Downloaded foreign helper ${other.name}`);
-    if (values["install-only"]) continue;
+  const prefix = path.join(scratch, "npm-install");
+  requested.clear();
+  const [npm, ...installArgs] = npmCommand([
+    "install",
+    "--global",
+    "--prefix",
+    prefix,
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--os",
+    matching.os,
+    "--cpu",
+    matching.cpu,
+    cliName,
+  ]);
+  await run(
+    npm,
+    installArgs,
+    {
+      NPM_CONFIG_USERCONFIG: config,
+      npm_config_userconfig: config,
+      npm_config_cache: prefix + "-cache",
+    },
+    scratch
+  );
+  assert.ok(requested.has(matching.name), "Host helper was not downloaded");
+  for (const other of platforms.filter((p) => p !== matching))
+    assert.ok(!requested.has(other.name), `Downloaded foreign helper ${other.name}`);
+  if (!values["install-only"]) {
     if (process.platform === "win32") {
       // Exercise the actual npm-installed command shim through cmd.exe.
       await run(
@@ -137,20 +140,19 @@ try {
     const packageDir = path.join(
       prefix,
       process.platform === "win32" ? "node_modules" : "lib/node_modules",
-      name
+      cliName
     );
     const resolved = JSON.parse(
       await run("node", [
         "--input-type=commonjs",
         "-e",
         `
-      const path=require('node:path'), {createRequire}=require('node:module');
-      const root=createRequire(path.join(process.argv[1],'package.json'));
-      const cli=process.argv[2]==='baasx'?root.resolve('@kiramei/baasx/cli'):path.join(process.argv[1],'bin','baasx.mjs');
+      const {createRequire}=require('node:module');
+      const cli=createRequire(process.argv[1]).resolve(process.argv[2]+'/cli');
       console.log(JSON.stringify(createRequire(cli).resolve(process.argv[3]+'/helper')));
     `,
-        packageDir,
-        name,
+        path.join(packageDir, "package.json"),
+        cliName,
         matching.name,
       ])
     );
@@ -178,7 +180,7 @@ try {
     };
     await run(
       process.env.BAASX_SMOKE_BUN,
-      ["add", "-g", "@kiramei/baasx", "--ignore-scripts"],
+      ["add", "-g", cliName, "--ignore-scripts"],
       options,
       scratch
     );

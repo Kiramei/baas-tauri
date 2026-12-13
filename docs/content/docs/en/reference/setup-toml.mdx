@@ -71,10 +71,11 @@ On Windows/Linux, an old unversioned pipe choice can migrate once to shared memo
 
 Use the [client runtime controls](../features/system#connection-and-runtime) for normal changes. Switching transport stops/restarts owned business connections and requires synchronization; it does not change emulator screenshot/control methods.
 
-## Paths, Repositories and Python
+## Desktop, Paths, Repositories and Python
 
 | Field                       | Scope                                                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `desktop.backend_update_source` | Desktop source used for both version checks and installation. Set it under **Preferences → Updates** |
 | `paths.baas_root_path`      | Backend root; portable deployments force `"."` and change the working directory to the executable's directory |
 | `paths.tmp_path`            | Temporary/staging path, default `tmp`, resolved under the root unless absolute                                |
 | `paths.toolkit_path`        | Tool directory, default `toolkit`, likewise resolved under the root                                           |

@@ -914,10 +914,18 @@ fn checked_uv_cache_clean_command(config: &UpdaterConfig) -> UpdaterResult<Optio
     Ok(Some(uv_cache_clean_command(config)))
 }
 
+/// Resolves the backend entry from the client's working directory, even
+/// when a portable installation stores its root as ".".
+pub fn backend_service_path(config: &UpdaterConfig) -> std::io::Result<PathBuf> {
+    std::path::absolute(config.baas_root().join("main.service.py"))
+}
+
 /// Builds the backend launch command.
 pub fn launch_backend_command(config: &UpdaterConfig, port: u16) -> CommandSpec {
+    let entry = backend_service_path(config)
+        .unwrap_or_else(|_| config.baas_root().join("main.service.py"));
     CommandSpec::new(runtime_python(config))
-        .arg(config.baas_root().join("main.service.py").to_string_lossy())
+        .arg(entry.to_string_lossy())
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
@@ -2098,6 +2106,16 @@ mod tests {
     }
 
     /// Handles the launch command uses custom runtime when configured workflow.
+    #[test]
+    fn portable_backend_launch_uses_an_absolute_service_entry() {
+        let mut config = UpdaterConfig::default();
+        config.paths.baas_root_path = ".".into();
+        let command = launch_backend_command(&config, 8190);
+        let entry = Path::new(&command.args[0]);
+        assert!(entry.is_absolute());
+        assert_eq!(entry, std::env::current_dir().unwrap().join("main.service.py"));
+    }
+
     #[test]
     fn launch_command_uses_custom_runtime_when_configured() {
         let root = tempfile::tempdir().unwrap();

@@ -3,7 +3,7 @@ title: 命令行与脚本自动化
 description: 区分工作台命令和单次 CLI，了解参数优先级、JSON 输出、运行关联、退出码与后端生命周期。
 ---
 
-以下示例假定已通过 `npm install -g @kiramei/baasx`、发行归档或源码取得 `baasx` 命令。源码开发时可将命令前缀替换为仓库根目录的 `bun run baasx`。
+以下示例假定已通过 `npm install -g baasx-cli`、发行归档或源码取得 `baasx` 命令。源码开发时可将命令前缀替换为仓库根目录的 `bun run baasx`。
 
 ## 两种运行方式
 
@@ -111,6 +111,7 @@ baasx --profile PROFILE_ID --yes config set /screenshot_method '"adb"'
 | `start_main_story`                 | 主线剧情     |
 | `start_group_story`                | 社团剧情     |
 | `start_mini_story`                 | 小故事       |
+| `start_event_recap_story`          | 活动剧情回顾 |
 | `start_explore_activity_story`     | 活动剧情     |
 | `start_explore_activity_mission`   | 活动任务     |
 | `start_explore_activity_challenge` | 活动挑战     |

@@ -49,7 +49,11 @@ try {
   assert.equal(homeSwitchRect.y, homeEntryRect.y);
   assert.equal(await page.getByRole("switch", { name: "主页编辑", exact: true }).count(), 1);
   assert.equal(
-    await stage.locator("header").first().getByRole("button", { name: /^(启用|禁用)$/ }).count(),
+    await stage
+      .locator("header")
+      .first()
+      .getByRole("button", { name: /^(启用|禁用)$/ })
+      .count(),
     0
   );
   await homeSwitch.click();
@@ -75,6 +79,7 @@ try {
   await stageSwitch.click();
   await waitForChecked(stageSwitch, false);
   assert(await normal.isDisabled());
+  assert(await button("活动剧情回顾", stage).isDisabled());
   await stageSwitch.click();
   await waitForChecked(stageSwitch, true);
   console.log("PASS right-aligned sidebar switches work independently of plugin selection");
@@ -120,9 +125,12 @@ try {
   );
   assert.equal(submitted.configId, "alpha");
   assert.equal(submitted.payload.action_id, "normal");
+  assert.deepEqual(submitted.payload.input, { normal_stages: "10-1" });
+  assert.equal(await button("执行操作", stage).count(), 0);
   await stage.getByRole("tab", { name: "活动关卡" }).click();
   assert(await stage.getByText("示例活动", { exact: true }).isVisible());
   await button("剧情", stage).click();
+  await stage.locator('[data-plugin-job="succeeded"]').getByText("推活动剧情").waitFor();
   assert.equal(
     (await commands()).filter(({ command }) => command === "run_plugin_action").at(-1).payload
       .action_id,
@@ -132,10 +140,30 @@ try {
     "PASS sidebar under profiles, automatic revisioned saves and execution after acknowledgement"
   );
 
+  await page.goto(url + "&legacyStageInput=1&savedPlugin=1");
+  await normal.click();
+  await stage.locator('[data-plugin-job="succeeded"]').waitFor();
+  assert.deepEqual(
+    (await commands()).find(({ command }) => command === "run_plugin_action").payload.input,
+    {}
+  );
+  await button("活动剧情回顾", stage).click();
+  await page.locator('[data-page="home"][aria-hidden="false"]').waitFor();
+  assert.deepEqual((await commands()).find(({ command }) => command === "solve").payload, {
+    task: "start_event_recap_story",
+  });
+  console.log("PASS legacy action inputs and Event Recap remain available");
+
   await page.goto(url + "&savedPlugin=1");
   await episodes.waitFor();
   assert.equal(await episodes.inputValue(), "2,3");
   assert(await stage.getByText("第 14 章", { exact: true }).isVisible());
+  await button("执行: 困难关卡", stage).click();
+  await stage.locator('[data-plugin-job="succeeded"]').waitFor();
+  assert.deepEqual(
+    (await commands()).find(({ command }) => command === "run_plugin_action").payload.input,
+    { hard_stages: "16-3" }
+  );
   await button("导入配置档的推图设置", stage).click();
   assert.equal(await episodes.inputValue(), "3,1");
   await stage.getByText("设置已保存。", { exact: true }).waitFor();
@@ -292,7 +320,10 @@ try {
   await trust.waitFor();
   await button("取消", trust).click();
   await trust.waitFor({ state: "hidden" });
-  assert.equal((await commands()).filter(({ command }) => command === "set_plugin_enabled").length, 0);
+  assert.equal(
+    (await commands()).filter(({ command }) => command === "set_plugin_enabled").length,
+    0
+  );
   await homeSwitch.click();
   await button("信任并启用", trust).click();
   await trust.waitFor({ state: "hidden" });

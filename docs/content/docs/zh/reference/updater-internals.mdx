@@ -20,20 +20,21 @@ description: 桌面与 Android 更新的进程归属、选源、阶段、取消�
 
 空闲更新由 桌面由 `IdleBackendUpdater.tsx` / `IdleUpdateState.ts` 协调空闲更新，认证、快照与新提交就绪后等待三秒稳定空闲，保存调度状态并等待 `stop_all_tasks`；失败后五分钟退避。Android 使用 `AndroidStartupUpdateCoordinator`：在 OCR/脚本资源和已认证快照就绪后检查保存的通道，等待空闲与手动控制释放，准备页保持可见直至更新处理完成。两者都保留运行/停止状态，调度恢复与代码回滚分别处理。
 
-桌面在应用启动、开始更新、传输启动/认证重置和退出时尝试清理已记录后端。PID 文件按安装根目录共享，终止检查依赖 PID 和命令行中的 `main.service.py`，没有进程创建身份令牌或跨实例独占锁。这不能保证独占操作系统进程所有权，也不能保证发现所有未记录的服务。工作流任务取消与分离后端清理分别处理。
+桌面会在启动、更新、启动传输、重置认证和退出时检查已记录的后端。它通过 `main.service.py` 的绝对路径判断进程属于哪个安装。若旧后端仍在运行且只提供相对入口路径，请先关闭它再更新。Windows 还会确认记录的进程树已经退出，再开始更新仓库。工作流取消与分离后端清理分别处理。
 
 ## 选源与版本探测
 
 | 项目 | 实际作用 |
 | --- | --- |
-| `updateMethod`、`shaMethod` | 后端投影均读写 `general.get_remote_sha_method`；同一补丁先写 `shaMethod`，再写 `updateMethod`，无法独立持久化 |
-| 原生版本查询 | 读取本地提交或记录 SHA，优先尝试配置的 SHA 方法，再回退其他可用 Git 查询源；返回使用的方法及远端 SHA |
-| 原生 Git 传输 | 按仓库和通道生成候选 URL，单独通过 `SourceSelector` 选源；SHA 偏好不固定下载 URL |
+| 桌面更新源 | `desktop.backend_update_source` 同时决定主仓版本检查与同步。后端重写共享配置时会保留此项。 |
+| 桌面 Git | 「自动」检查使用 `SourceSelector` 和安装排名。指定源只查询该仓库。检查返回的源标识和 SHA 随手动或自动更新传入安装器 |
 | 通道和引用 | `stable` / `dev` 选择主仓库来源组，两者当前都用 `master`；Cpp/OCR 按平台/架构选分支 |
-| Mirror 酱 | 稳定版主仓可使用本机保存的 CDK 下载归档，开发版和 OCR 使用各自的 Git 源 |
-| Android 仓库工作流 | 使用内嵌 Python；稳定版主仓支持 Mirror 酱，Git 下载使用 git2 |
+| Mirror 酱 | 桌面检查选择源的公开版本。版本有变更时，稳定版主仓使用本机保存的 CDK 下载归档。开发版和 OCR 使用各自的 Git 源 |
+| Android 仓库工作流 | 使用内嵌 Python。版本检查读取旧设置，Git 安装通过 git2 独立选源。稳定版支持 Mirror 酱 |
 
 `SourceSelector` 优先复用已保存的成功 URL，否则并发探测可用来源并采用首个成功响应。实际操作成功后才提升为首选；失败来源被禁用，全部失败后重新启用，最多三个完整失败周期。排名记录位于 `.baas-updater/source-ranking/`，桌面仓库使用 `main.json` / `cpp.json`，Android 使用 `android-main.json` / `android-cpp.json`；UV、CPython、PyPI 和客户端包有各自的来源记录。
+
+桌面 Git 重置遇到本地错误时（例如 OCR 可执行文件仍在运行或 Git 索引锁残留），会在同一源重试最多三次，并保留路径与 Git 原始诊断。本地错误不会降级来源，也不会触发 Auto 模式切换 Git 后端。请先关闭占用文件的进程，或确认索引锁已失效，再重试。
 
 偏好页 SHA 连通性测试只产生查询结果，不选择实际下载源。查询响应快、SHA 相等或记录了首选 URL，均不能证明归档完整、安装目录一致或新服务已加载代码。Android 的抓取跳过判断还接受“记录 SHA 与远端相等”，这不足以逐文件验证本地内容。
 

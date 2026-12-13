@@ -20,20 +20,21 @@ Desktop and WebUI manual sidebar entry sends `stop_all_tasks` through `stopAllTa
 
 Desktop `IdleBackendUpdater.tsx` / `IdleUpdateState.ts` coordinate idle updates. After authentication, snapshots and a newer commit are available, three seconds of stable idle precede saving scheduler state and awaiting `stop_all_tasks`. Desktop failures back off for five minutes. Android uses `AndroidStartupUpdateCoordinator`: after verified OCR/script resources and authenticated snapshots, it checks the saved channel, waits for idle/manual-control release and performs the update while the startup page remains visible. Both preserve running/stopped states; scheduler restoration is separate from code rollback.
 
-Desktop attempts recorded-backend cleanup at app startup, before updating, during transport startup/authentication reset and on exit. The PID file is shared by installation root; termination checks use a PID and `main.service.py` in the command line, without a process-creation identity token or cross-instance exclusive lock. This provides no exclusive OS process ownership or discovery of every unrecorded service. Workflow-task cancellation and detached-backend cleanup are separate operations.
+Desktop stops recorded backends at startup, before updating, during transport startup or authentication reset, and on exit. It uses the absolute `main.service.py` path to identify the installation. A legacy backend with only a relative entry path must be closed before updating. Windows verifies that the recorded process tree has exited before repository updates start. Workflow cancellation and detached backend cleanup remain separate.
 
 ## Source Selection and Version Probing
 
 | Item | Actual role |
 | --- | --- |
-| `updateMethod`, `shaMethod` | Backend projections both read/write `general.get_remote_sha_method`; a patch writes `shaMethod` first and `updateMethod` last, so independent persistence is unavailable |
-| Native version lookup | Reads local HEAD or a recorded SHA, tries the configured SHA method first, then other usable Git lookup sources; reports the method and remote SHA |
-| Native Git transfer | Derives candidate URLs by repository/channel and selects separately through `SourceSelector`; the SHA preference does not pin the download URL |
+| Desktop update source | `desktop.backend_update_source` controls both the main repository's version check and sync. The backend retains this setting when it rewrites the shared configuration. |
+| Desktop Git | Automatic checks use `SourceSelector` and the installation ranking. A specific source is queried directly. Manual and idle updates pass the checked source and SHA to the installer. |
 | Channel and ref | `stable` / `dev` select main-repository source groups, both currently on `master`; Cpp/OCR branches depend on platform/architecture |
-| MirrorChyan | A local CDK enables archive delivery of the stable main backend. Development and OCR use their respective Git sources. |
-| Android repository workflow | Uses embedded Python, MirrorChyan for a configured stable main backend, and git2 for Git sources. |
+| MirrorChyan | On desktop, the updater checks this source's public version. A changed Stable version can be downloaded using the locally saved CDK. Development and OCR use their own Git sources. |
+| Android repository workflow | Uses embedded Python. Checks read the legacy setting and the git2 installer chooses its own source. Stable supports MirrorChyan. |
 
 `SourceSelector` first reuses a persisted successful URL. Otherwise it races enabled probes and takes the first successful response. Only a successful real operation promotes a source; failures disable sources, and exhaustion re-enables them for up to three complete failed cycles. Records live under `.baas-updater/source-ranking/`: desktop repositories use `main.json` / `cpp.json`, Android uses `android-main.json` / `android-cpp.json`. UV, CPython, PyPI and client packages have separate source records.
+
+A desktop Git reset that fails locally (for example, a running OCR executable or a stale index lock) retries the same source up to three times. The error retains the local path and Git diagnostic. A local failure does not demote the source or trigger Auto mode to switch Git backends. Close the process holding the file or check whether the Git lock is stale before retrying.
 
 Preferences SHA connectivity tests produce lookup results without selecting the actual download source. A fast response, equal SHA or preferred-URL record establishes neither archive integrity, installation consistency nor loaded service code. Android's fetch-skip predicate also accepts equality between the recorded and remote SHA; it does not validate local files individually.
 

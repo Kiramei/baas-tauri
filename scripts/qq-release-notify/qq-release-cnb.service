@@ -1,0 +1,21 @@
+[Unit]
+Description=Read signed QQ release notifications from CNB
+Wants=network-online.target
+Requisite=qq-release-notify.service
+After=network-online.target qq-release-notify.service
+
+[Service]
+Type=oneshot
+User=qq-release-notify
+Group=qq-release-notify
+DynamicUser=yes
+StateDirectory=qq-release-notify
+EnvironmentFile=/opt/qq-release-notify/receiver.env
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/python3 /opt/qq-release-notify/transport.py poll
+TimeoutStartSec=90
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+UMask=0077

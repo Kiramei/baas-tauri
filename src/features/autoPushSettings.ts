@@ -1,5 +1,5 @@
 import type { DynamicConfig } from "@/types/dynamic";
-import type { JsonValue, PluginDescriptor } from "@/shared/Plugins";
+import type { JsonValue, PluginAction, PluginDescriptor } from "@/shared/Plugins";
 import { isBuiltinTool, jsonRecord } from "@/shared/PluginTools";
 import { readMainStoryRegions, type StageConfigDraft } from "./upstreamConfig";
 
@@ -16,7 +16,11 @@ export const AUTO_PUSH_ACTIONS = {
   current_story: "current_story",
 } as const;
 
-export type StageTask = keyof typeof AUTO_PUSH_ACTIONS | "start_group_story" | "start_mini_story";
+export type StageTask =
+  | keyof typeof AUTO_PUSH_ACTIONS
+  | "start_group_story"
+  | "start_mini_story"
+  | "start_event_recap_story";
 
 export const AUTO_PUSH_FIELDS = {
   manual_boss: "manual_boss",
@@ -25,6 +29,13 @@ export const AUTO_PUSH_FIELDS = {
   explore_hard_task_list: "hard_stages",
   main_story_regions: "story_episodes",
 } as const satisfies Record<keyof StageConfigDraft, string>;
+
+/** Newer backends accept a stage list on each run. Older ones only read the settings. */
+export function autoPushStageField(action: PluginAction) {
+  const field =
+    action.id === "normal" ? "normal_stages" : action.id === "hard" ? "hard_stages" : undefined;
+  return field && action.input_schema.properties?.[field]?.type === "string" ? field : undefined;
+}
 
 export function hasAutoPushEditor(plugin: PluginDescriptor) {
   const fields = plugin.settings_schema.properties;

@@ -62,12 +62,12 @@ pub struct TaskCompletion {
 
 /// Runtime handle for a spawned task.
 pub enum TaskHandle {
-    /// PTY-backed child process plus its master PTY.
+    /// Child process plus its master PTY when it has one.
     Process {
         /// Child process handle.
         child: Arc<Mutex<Box<dyn Child + Send>>>,
         /// Master PTY used for resize operations.
-        master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
+        master: Option<Arc<Mutex<Box<dyn MasterPty + Send>>>>,
     },
     /// In-process worker thread controlled by a cancellation token.
     Thread {

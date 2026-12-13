@@ -12,8 +12,8 @@ const identity = { value: "secret-oidc-jwt" };
 const grant = { token_type: "oidc", token: "secret-npm-exchange" };
 const response = (status, data) => ({ status, json: async () => data });
 
-test("checks precisely the eight scoped packages using fresh GitHub tokens and empty-body npm exchanges", async () => {
-  const names = ["@kiramei/baasx", "@kiramei/baasx-linux-x64", "@kiramei/baasx-linux-arm64", "@kiramei/baasx-linux-arm", "@kiramei/baasx-darwin-arm64", "@kiramei/baasx-darwin-x64", "@kiramei/baasx-win32-x64", "@kiramei/baasx-win32-arm64"];
+test("checks precisely the public CLI and seven scoped runtime packages using fresh GitHub tokens and empty-body npm exchanges", async () => {
+  const names = ["baasx-cli", "@kiramei/baasx-linux-x64", "@kiramei/baasx-linux-arm64", "@kiramei/baasx-linux-arm", "@kiramei/baasx-darwin-arm64", "@kiramei/baasx-darwin-x64", "@kiramei/baasx-win32-x64", "@kiramei/baasx-win32-arm64"];
   expect(npmPackages).toEqual(names);
   const calls = [], logs = [];
   await checkNpmAuth({ environment, log: line => logs.push(line), request: async (url, options) => {

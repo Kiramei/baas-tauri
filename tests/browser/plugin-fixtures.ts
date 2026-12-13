@@ -61,7 +61,13 @@ export const pluginFixtures: PluginDescriptor[] = [
       id,
       name: { zh, en },
       execution: "host_automation",
-      input_schema: { type: "object", properties: {} },
+      input_schema: {
+        type: "object",
+        properties:
+          id === "normal" || id === "hard"
+            ? { [`${id}_stages`]: { type: "string", minLength: 1, maxLength: 1000 } }
+            : {},
+      },
     })),
   },
   {

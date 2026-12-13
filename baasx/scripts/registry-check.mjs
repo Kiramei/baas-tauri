@@ -1,4 +1,15 @@
+import { readFileSync } from "node:fs";
 import { URL } from "node:url";
+
+export const cliNames = JSON.parse(
+  readFileSync(new URL("../registry/package-names.json", import.meta.url), "utf8")
+);
+
+export function registryCliName(registry) {
+  if (registry === "https://registry.npmjs.org/") return cliNames.npm;
+  if (registry === "https://npm.pkg.github.com/") return cliNames.github;
+  throw new Error(`Unsupported registry: ${registry}`);
+}
 
 /** Check package metadata without treating registry errors as a missing version. */
 async function inspectRegistryVersion({ registry, info, token, request = globalThis.fetch }) {

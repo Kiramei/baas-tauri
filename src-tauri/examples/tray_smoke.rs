@@ -1,5 +1,6 @@
 //! Isolated native smoke: production tray/window handlers, no singleton plugin or BAAS backend.
 //! Run manually on a desktop: cargo run -p baas-tauri --example tray_smoke
+//! Pass `-- --close-only` to check close events independently of native minimize events.
 #![allow(dead_code)]
 #[path = "../src/behavior.rs"]
 mod behavior;
@@ -11,18 +12,37 @@ mod system_logs {
 
 #[cfg(not(mobile))]
 fn main() {
-    use std::time::{Duration, Instant};
-    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    use std::{
+        cell::Cell,
+        rc::Rc,
+        time::{Duration, Instant},
+    };
+    use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
     // Bounded event pumping is intentional in this synchronous native smoke test.
     #[allow(deprecated)]
-    fn pump(app: &mut tauri::App) {
+    fn pump(app: &mut tauri::App) -> bool {
+        let exit_requested = Rc::new(Cell::new(false));
         let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(500) {
-            app.run_iteration(|_, _| {});
+        while !exit_requested.get() && start.elapsed() < Duration::from_millis(500) {
+            let exit_requested = Rc::clone(&exit_requested);
+            app.run_iteration(move |_, event| {
+                if matches!(event, RunEvent::ExitRequested { .. }) {
+                    exit_requested.set(true);
+                }
+            });
             std::thread::sleep(Duration::from_millis(10));
         }
+        exit_requested.get()
     }
-    let no_tray = std::env::args().any(|arg| arg == "--no-tray");
+    fn close_and_expect_exit(app: &mut tauri::App, window: &WebviewWindow) {
+        window.close().unwrap();
+        assert!(pump(app), "closing the last window must request app exit");
+        assert!(app.get_webview_window("main").is_none());
+        app.cleanup_before_exit();
+    }
+    let args: Vec<_> = std::env::args().collect();
+    let no_tray = args.iter().any(|arg| arg == "--no-tray");
+    let close_only = args.iter().any(|arg| arg == "--close-only");
     let data_dir = tempfile::tempdir().expect("isolated WebView data");
     let mut context = tauri::generate_context!();
     context.config_mut().identifier = "org.baas.tray-smoke".into();
@@ -53,64 +73,69 @@ fn main() {
     pump(&mut app);
     if no_tray {
         assert!(!behavior::set_minimize_to_tray(app.state(), true));
-        window.minimize().unwrap();
-        pump(&mut app);
-        assert!(
-            window.is_visible().unwrap(),
-            "missing tray must not hide window"
-        );
-        println!("PASS: missing-tray fallback keeps the window reachable");
-        window.destroy().unwrap();
-        pump(&mut app);
-        app.cleanup_before_exit();
+        if !close_only {
+            window.minimize().unwrap();
+            pump(&mut app);
+            assert!(
+                window.is_visible().unwrap(),
+                "missing tray must not hide window"
+            );
+            behavior::show_main_window(app.handle());
+            pump(&mut app);
+        }
+        close_and_expect_exit(&mut app, &window);
+        println!("PASS: closing with no tray requests exit");
         return;
     }
     assert!(behavior::set_minimize_to_tray(app.state(), true));
-    window.minimize().unwrap();
-    pump(&mut app);
-    assert!(
-        !window.is_visible().unwrap(),
-        "enabled minimize must hide to tray"
-    );
-    behavior::show_main_window(app.handle());
-    pump(&mut app);
-    assert!(
-        window.is_visible().unwrap() && !window.is_minimized().unwrap(),
-        "tray restore"
-    );
-    behavior::toggle_main_window(app.handle());
-    pump(&mut app);
-    assert!(
-        !window.is_visible().unwrap(),
-        "tray click hides visible window"
-    );
-    behavior::toggle_main_window(app.handle());
-    pump(&mut app);
-    assert!(
-        window.is_visible().unwrap(),
-        "tray click restores hidden window"
-    );
-    behavior::set_minimize_to_tray(app.state(), false);
-    window.minimize().unwrap();
-    pump(&mut app);
-    assert!(
-        window.is_visible().unwrap() && window.is_minimized().unwrap(),
-        "disabled preference keeps normal minimize"
-    );
-    behavior::show_main_window(app.handle());
-    pump(&mut app);
+    if !close_only {
+        window.minimize().unwrap();
+        pump(&mut app);
+        assert!(
+            !window.is_visible().unwrap(),
+            "enabled minimize must hide to tray"
+        );
+        behavior::show_main_window(app.handle());
+        pump(&mut app);
+        assert!(
+            window.is_visible().unwrap() && !window.is_minimized().unwrap(),
+            "tray restore"
+        );
+        behavior::toggle_main_window(app.handle());
+        pump(&mut app);
+        assert!(
+            !window.is_visible().unwrap(),
+            "tray click hides visible window"
+        );
+        behavior::toggle_main_window(app.handle());
+        pump(&mut app);
+        assert!(
+            window.is_visible().unwrap(),
+            "tray click restores hidden window"
+        );
+    }
     window.close().unwrap();
-    pump(&mut app);
+    assert!(!pump(&mut app), "close to tray keeps the app running");
     assert!(
         !window.is_visible().unwrap(),
-        "existing close-to-tray behavior is preserved"
+        "enabled preference hides the window on close"
     );
     behavior::show_main_window(app.handle());
     pump(&mut app);
-    println!("PASS: minimize enabled/disabled, restore, toggle and close");
-    window.destroy().unwrap();
-    pump(&mut app);
-    app.cleanup_before_exit();
+    assert!(window.is_visible().unwrap(), "tray restore after close");
+    behavior::set_minimize_to_tray(app.state(), false);
+    if !close_only {
+        window.minimize().unwrap();
+        pump(&mut app);
+        assert!(
+            window.is_visible().unwrap() && window.is_minimized().unwrap(),
+            "disabled preference keeps normal minimize"
+        );
+        behavior::show_main_window(app.handle());
+        pump(&mut app);
+    }
+    close_and_expect_exit(&mut app, &window);
+    println!("PASS: closing hides to tray when enabled and requests exit when disabled");
 }
 
 #[cfg(mobile)]

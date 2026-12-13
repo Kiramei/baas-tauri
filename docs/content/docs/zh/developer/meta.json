@@ -10,6 +10,7 @@
     "[后端仓库开发约定](/docs/reference/backend-repo-conventions)",
     "[脚本更新历史清单](/docs/reference/commit-history-manifest)",
     "[自动战斗与识别开发](/docs/reference/auto-fight-dev)",
+    "[BAAS_Cpp 架构与执行上下文规范](/docs/reference/cpp-architecture)",
     "[性能与基准测试](/docs/reference/performance)",
     "[客户端架构与状态](/docs/reference/client-architecture)",
     "[更新器内部机制](/docs/reference/updater-internals)",

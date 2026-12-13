@@ -10,6 +10,7 @@
     "[Backend Repository Conventions](/docs/reference/backend-repo-conventions)",
     "[Script Commit History Manifest](/docs/reference/commit-history-manifest)",
     "[Auto Fight and Recognition Development](/docs/reference/auto-fight-dev)",
+    "[BAAS_Cpp Architecture and Execution Context](/docs/reference/cpp-architecture)",
     "[Performance and Benchmarks](/docs/reference/performance)",
     "[Client Architecture and State](/docs/reference/client-architecture)",
     "[Updater Internals](/docs/reference/updater-internals)",

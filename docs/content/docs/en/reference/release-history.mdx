@@ -5,6 +5,27 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.14 and BAASX 0.1.9
+
+The two products update independently: [client downloads](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14) · [standalone BAASX](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.9). For npm, run `npm install -g baasx-cli@0.1.9`.
+
+- **Gotify notifications**: Update the script backend first. Open [Configuration → Push](../features/maintenance#gotify) on desktop, WebUI or Android, or [`/config` → Push](../baasx/configuration#gotify) in BAASX. Enter the server URL and application token, then select errors, completion or both.
+- **Event Recap**: Run past stories from [stage exploration](../features/stages) or `/oneoff` in BAASX. Use the separate event story task for the current event.
+- **Crafting**: The [crafting count](../features/crafting) now accepts 1–999 instead of 1–10. Available slots and materials still limit the actual number of crafts.
+- **Desktop and logs**: Logs follow new entries after switching profiles. Closing the main window respects the tray preference. Desktop updates verify that the managed backend has stopped and report local Git reset errors without blaming the mirror.
+
+## 0.0.13
+
+[Client 0.0.13](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.13) supports client updates during setup and shows full logs on failure. New desktop installations default to WebSocket and start profiles marked for autostart after connecting. Android adds start and stop buttons in landscape mode.
+
+## 0.0.12.post1
+
+[Client 0.0.12.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.12.post1) restores automated taps and fullscreen touch on Android 17, fixes macOS disk image packaging, and improves backend updates and source diagnostics in Docker WebUI.
+
+## 0.0.11 and 0.0.11.post1
+
+[0.0.11](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11) adds migration from the legacy PyQt interface and signed Linux AppImages. [0.0.11.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11.post1) keeps desktop setup available when the old installation folder is inaccessible.
+
 ## 0.0.10
 
 This version adds signed Android client updates, stable backend defaults and device-local MirrorChyan CDK management, alongside client interaction and release-workflow improvements. See the [0.0.10 release page](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.10) for packages and publication status.
@@ -14,7 +35,7 @@ This version adds signed Android client updates, stable backend defaults and dev
 - Android virtual-display focus recovery keeps preview frames advancing after interface interactions and removes temporary focus surfaces. Waiting, black-frame, stalled-frame and error states use only the upper-right badge without covering the game image; tapping the badge opens native controls.
 - Desktop and Android store verified MirrorChyan CDKs in private device storage. Stable backend packages are checked against SHA-256 before application. See [update settings](../features/update).
 - CI checks follow the changed module, frontend/backend layer and applicable platform. Documentation and README changes use their own checks.
-- BAASX supports six OS/architecture combinations with optional npm runtime packages and the `baasx-runtime` helper, retaining legacy-name lookup. Registry installation uses `@kiramei/baasx`; the unscoped name remains on hold. See [BAASX installation](../baasx/installation).
+- BAASX supports six OS/architecture combinations with optional npm runtime packages and the `baasx-runtime` helper, retaining legacy-name lookup. At the time of this release the npm CLI was `@kiramei/baasx`. Starting with BAASX 0.1.8, install `baasx-cli`. See [BAASX installation](../baasx/installation).
 - Profile imports accept ZIPs and folders, preserve existing names with numbered suffixes and safely import `default_config`. macOS uses the native menu bar; wide plugin panes scroll independently.
 - Windows portable client updates retain portable mode. Successful managed dependency setup cleans the private UV cache. Profiles retain explicit run failures, desktop notifications group run updates, and appearance settings include BACursors.
 - Android Home writes action feedback to profile logs and removes unused space for hidden profile actions. Its task queue keeps the preview visible, and native text selection/copy remains available. App context menus are disabled across Android pages; explicit action menus remain available outside Home.

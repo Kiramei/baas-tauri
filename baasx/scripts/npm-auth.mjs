@@ -1,7 +1,8 @@
 import { URL } from "node:url";
+import { cliNames } from "./registry-check.mjs";
 import { platforms } from "./distribution-platforms.mjs";
 
-export const npmPackages = ["@kiramei/baasx", ...platforms.map(({ name }) => name)];
+export const npmPackages = [cliNames.npm, ...platforms.map(({ name }) => name)];
 
 // Only exchange credentials: this does not check direct-publish permission or publish a version.
 export async function checkNpmAuth({ environment = process.env, request = globalThis.fetch, log = console.log } = {}) {

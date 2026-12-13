@@ -52,7 +52,19 @@ In a table or compound row editor, **saving a child editor first updates the loc
 
 Submission prompts initially select Yes. Enter confirms; `n` or the arrow keys select cancellation. Mouse buttons are also available. Wait for successful save feedback; returning to a list or closing a prompt alone does not establish success.
 
+## Gotify
+
+In BAASX 0.1.9 or later, select a profile with `/profiles`, then open `/config` → **Push**. If the following fields are missing, update the script backend and reopen the configuration.
+
+1. Set `push_gotify_url` to a base URL the backend can reach, such as `https://push.example.com/gotify`, without `/message`. Press Enter and confirm.
+2. Enter the application token from Gotify **Apps** in `push_gotify_token` and confirm. The workbench masks the token. Use the editor to keep it out of shell history.
+3. Enable `push_after_error`, `push_after_completion` or both. Confirm each field separately.
+
+Saving does not send a test message. Clear either the URL or the token to disable only Gotify. For HTTP errors, see [Gotify delivery troubleshooting](../features/maintenance#gotify).
+
 ## Reorder Crafting and Student Preferences
+
+The crafting count (`createTime`) accepts integers from 1 to 999. It controls the number of attempts, not the order in which materials are used.
 
 Ordered fields, including crafting priorities, café preferences and preferred lesson students, display the saved order with `1.`, `2.` and `3.` ranks. Higher entries have higher priority. Unselected candidates follow the selected list.
 

@@ -17,7 +17,7 @@ Native workflows, file replacement, cancellation and trust boundaries are covere
 
 | Target          | Display / action                                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Backend scripts | Local/latest commit, shortened to six characters with full detail in the tooltip; check uses channel and SHA lookup preference, with native lookup fallbacks |
+| Backend scripts | Local and latest commits, shortened to six characters with full detail in the tooltip. Desktop checks the selected channel and update source. |
 | Native client   | Current/latest client version and check/error/update state; an available-update action becomes Install                   |
 | WebUI           | Backend information is available; no native client installation action                                                   |
 
@@ -45,7 +45,9 @@ The list identifies remote, local, or cached data and warns when it is stale or 
 
 ## Sources and Channel
 
-These are shared backend setup fields, not per-profile game strategies:
+On desktop, choose **Automatic** or a specific source under **Update Source**. Automatic reuses the working installation source and probes other sources on first use or when it becomes unavailable. Manual and idle updates use the source and commit returned by the check. A specific Git source supplies both the version and the download. If it is unavailable, the check reports an error.
+
+Android and WebUI use the legacy backend fields below.
 
 | Field          | Meaning                                                           |
 | -------------- | ----------------------------------------------------------------- |
@@ -53,12 +55,13 @@ These are shared backend setup fields, not per-profile game strategies:
 | `channel`      | `stable` or `dev`, resolved using the configured repository refs  |
 | `shaMethod`    | SHA lookup preference; maps to the same `general.get_remote_sha_method` |
 
-The two controls share one persisted field and cannot retain independent values. When both occur in one patch, `updateMethod` is written last. Native Git downloads select among repository URLs separately and persist successful sources; this field does not pin their URL. The source control, SHA probes and actual download path require separate interpretation.
+The two legacy controls share a persisted field. When both appear in a patch, the backend writes `updateMethod` last. The Android installer selects its repository independently.
 
 Source choices in this client are:
 
 | Name                                           | Identifier                                               |
 | ---------------------------------------------- | -------------------------------------------------------- |
+| Automatic (desktop)                            | `auto`                                                   |
 | GitHub                                         | `github`                                                 |
 | CNB                                            | `cnb`                                                    |
 | Gitee                                          | `gitee`                                                  |
@@ -73,9 +76,9 @@ A listed mirror is not a promise of reachability, freshness or matching channel 
 
 ## MirrorC Key
 
-On desktop or Android, select the stable channel in **Preferences → Updates**, enter your own CDK and choose **Verify**. The native client checks the key with MirrorChyan and stores it in this device’s private directory after a successful check. The result includes expiry when available and distinguishes expired, mismatched, exhausted and blocked keys. Selecting another download source while MirrorChyan is active clears the saved key; switching to Development keeps it stored for a later return to Stable.
+On desktop or Android, select Stable in **Preferences → Updates**, enter your CDK and choose **Verify**. The native client stores a verified key in this device’s private directory. Results include expiry when available and distinguish expired, mismatched, exhausted and blocked keys. On desktop, select MirrorChyan under **Update Source** after verification. The saved key remains available when changing sources. On Android, a configured Stable CDK activates MirrorChyan and switching to a Git source clears the key.
 
-A configured CDK selects MirrorChyan archives for the stable main backend. Without a CDK, the stable backend uses Git. The updater verifies SHA-256 before applying an archive; desktop supports full or incremental packages, while Android requests a full package because its Python tree contains device-specific patches. The development backend and platform-specific OCR use Git. Polling requests public version metadata. The native client sends the user’s key to MirrorChyan when requesting validation or download authorization. WebUI has no local credential input.
+When MirrorChyan is selected, desktop uses that source’s public version to decide whether to update. If it matches the installed version, the updater skips download authorization and installation. The updater verifies SHA-256 before applying an archive. Desktop supports full or incremental packages. Android requests a full package because its Python tree contains device-specific patches. The development backend and platform-specific OCR use Git. The native client uses the CDK for verification and download authorization.
 
 ## SHA Diagnostics
 
@@ -85,7 +88,7 @@ A configured CDK selects MirrorChyan archives for the stable main backend. Witho
   alt="Current SHA method selector and expandable connectivity result table"
 />
 
-Select the metadata method explicitly; Test All tests the listed methods, **not just the selected one**, and does not automatically select the fastest. Results can be expanded/collapsed independently of testing.
+**Test All** probes the listed sources. On desktop, **Update Source** controls which source the updater uses. You can expand or collapse the results independently of testing.
 
 Each row reports method, pending/testing/success/error, elapsed seconds and a shortened SHA with full tooltip. The desktop runs native probes; WebUI receives streamed results. The UI uses a ten-second deadline and ignores late results from an older run. Errors/timeouts do not establish the installed backend's correctness or whether the download source works.
 

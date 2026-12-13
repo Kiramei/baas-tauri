@@ -238,12 +238,13 @@ export function StageEditor({
                 ) : null}
               </fieldset>
             </ConfigurationRow>
-            <div className="stage-task-actions">
+            <div className="stage-task-actions stage-story-actions">
               {renderAction("start_main_story", t("stage.story.main"), {
                 blocked: Boolean(storyError),
               })}
               {renderAction("start_group_story", t("stage.story.group"))}
               {renderAction("start_mini_story", t("stage.story.mini"))}
+              {renderAction("start_event_recap_story", t("stage.story.eventRecap"))}
             </div>
           </ConfigurationGroup>
           {children}
