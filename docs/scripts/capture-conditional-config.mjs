@@ -375,7 +375,7 @@ async function crafting() {
   check("priority keyboard preview does not persist; Escape cancels it; committed reorder and undo restore exact labels");
   await tab("artifact.global");
   const count = page.getByRole("spinbutton", { name: t("artifact.createTime"), exact: true });
-  await count.fill("1000");
+  await count.fill("11");
   await page.waitForTimeout(800);
   assert.equal(await count.getAttribute("aria-invalid"), "true");
   assert.equal((await config()).createTime, "1");
