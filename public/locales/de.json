@@ -1006,7 +1006,7 @@
     "arenaOpponent": "Gegner 1, 2 oder 3 in der Liste wählen.",
     "arenaRefresh": "Maximale Listenaktualisierungen bei der Gegnersuche.",
     "arenaStopAtFirstPlace": "Bei Rang 1 nur Arena-Belohnungen abholen, ohne Herausforderungstickets zu verbrauchen.",
-    "artifactCreateTimes": "1–10 Herstellungen pro Aufgabe.",
+    "artifactCreateTimes": "1–999 Herstellungen pro Aufgabe.",
     "artifactMaterialRule": "Seltenheiten der Materialien für diesen Knoten.",
     "artifactPhases": "Anzahl der Herstellungsknoten wählen und Prioritäten festlegen.",
     "artifactRecommendedPriority": "Empfohlene Reihenfolge einer Schülerin für Knoten 2 übernehmen.",

@@ -10,15 +10,17 @@ Edits save automatically; the Crafting scheduler task must be enabled separately
 <img
   className="baas-screenshot"
   src="/media/desktop/en/config-artifact.webp"
-  alt="Current crafting global controls for acceleration tickets, count and stages"
+  alt="Previous crafting global controls for acceleration tickets, count and stages"
 />
+
+The screenshots show the previous limit of 10. The current client accepts whole numbers from 1 to 999.
 
 ## Global Controls
 
 | Control              | Values and effect                                                                                  | Exported field            |
 | -------------------- | -------------------------------------------------------------------------------------------------- | ------------------------- |
 | Acceleration tickets | Allow ticket use in the crafting flow; it does not create tickets                                  | `use_acceleration_ticket` |
-| Crafting count       | Integer 1–10; empty, fractional or out-of-range drafts are not saved. Exported as a numeric string | `createTime`              |
+| Crafting count       | Whole numbers from 1 to 999, exported as numeric strings. Invalid or empty drafts are not saved. | `createTime`              |
 | Stage count          | 1, 2 or 3; displays the corresponding stage tabs                                                   | `create_phase`            |
 
 Reducing stage count hides later tabs rather than deleting their stored rules.

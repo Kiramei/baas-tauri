@@ -1006,7 +1006,7 @@
     "arenaOpponent": "Choisissez le 1er, 2e ou 3e adversaire de la liste.",
     "arenaRefresh": "Nombre maximal d'actualisations lors de la recherche d'un adversaire.",
     "arenaStopAtFirstPlace": "À la 1re place, récupérer les récompenses d’arène sans dépenser de tickets de défi.",
-    "artifactCreateTimes": "De 1 à 10 fabrications par tâche.",
+    "artifactCreateTimes": "De 1 à 999 fabrications par tâche.",
     "artifactMaterialRule": "Raretés des matériaux à utiliser pour ce nœud.",
     "artifactPhases": "Choisissez le nombre de nœuds à fabriquer et leurs priorités.",
     "artifactRecommendedPriority": "Appliquez l'ordre recommandé d'une élève au nœud 2.",

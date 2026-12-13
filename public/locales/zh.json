@@ -1006,7 +1006,7 @@
     "arenaOpponent": "选择列表中的第 1、2 或 3 个对手。",
     "arenaRefresh": "寻找合适对手时，最多刷新列表的次数。",
     "arenaStopAtFirstPlace": "排名第一时只领取竞技场奖励，保留挑战券。",
-    "artifactCreateTimes": "每次任务制造 1–10 次。",
+    "artifactCreateTimes": "每次任务制造 1–999 次。",
     "artifactMaterialRule": "选择本节点投入的材料稀有度。",
     "artifactPhases": "选择制造到第几个节点，并分别设置优先级。",
     "artifactRecommendedPriority": "选择学生，应用其第二节点推荐顺序。",

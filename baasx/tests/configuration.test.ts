@@ -277,13 +277,17 @@ describe("desktop configuration contract", () => {
 
   test("numbers enforce bounds and preserve desktop string/number storage", () => {
     expect(parseConfigurationValue(field("/screenshot_interval"), "0.125")).toBe("0.125");
-    expect(parseConfigurationValue(field("/createTime"), 4)).toBe("4");
+    for (const count of [1, 10, 11, 99, 999])
+      expect(parseConfigurationValue(field("/createTime"), count)).toBe(String(count));
     expect(parseConfigurationValue(field("/ArenaLevelDiff"), "-89")).toBe(-89);
     expect(parseConfigurationValue(field("/cafe_reward_interaction_shot_delay"), 0.01)).toBe(0.01);
     for (const [path, input] of [
       ["/ArenaLevelDiff", 90],
       ["/maxArenaRefreshTimes", 1.5],
       ["/createTime", 0],
+      ["/createTime", ""],
+      ["/createTime", 1.5],
+      ["/createTime", 1000],
       ["/CommonShopRefreshTime", 6],
       ["/screenshot_interval", 0.01],
       ["/cafe_reward_interaction_shot_delay", -1],

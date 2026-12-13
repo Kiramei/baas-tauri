@@ -1006,7 +1006,7 @@
     "arenaOpponent": "一覧の 1～3 番目から対戦相手を選びます。",
     "arenaRefresh": "対戦相手を探す際のリスト更新回数の上限です。",
     "arenaStopAtFirstPlace": "1位の場合は挑戦券を使わず、戦術対抗戦の報酬のみ受け取ります。",
-    "artifactCreateTimes": "1 回のタスクで 1～10 回製造します。",
+    "artifactCreateTimes": "1 回のタスクで 1～999 回製造します。",
     "artifactMaterialRule": "このノードに投入する素材のレアリティです。",
     "artifactPhases": "何次ノードまで製造するかを選び、それぞれ優先度を設定します。",
     "artifactRecommendedPriority": "生徒を選び、二次ノードのおすすめ順を適用します。",

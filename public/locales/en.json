@@ -1006,7 +1006,7 @@
     "arenaOpponent": "Choose opponent 1, 2, or 3 in the list.",
     "arenaRefresh": "Maximum list refreshes while finding an opponent.",
     "arenaStopAtFirstPlace": "At rank 1, collect arena rewards without spending challenge tickets.",
-    "artifactCreateTimes": "Craft 1–10 times per task.",
+    "artifactCreateTimes": "Craft 1–999 times per task.",
     "artifactMaterialRule": "Material rarities to use for this node.",
     "artifactPhases": "Choose how many nodes to craft and set their priorities.",
     "artifactRecommendedPriority": "Apply a student's recommended Node 2 order.",
