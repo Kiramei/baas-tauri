@@ -10,8 +10,8 @@ import {
   ConfigurationHistory,
   serializeConfigurationDraft,
   type ConfigurationSerializer,
+  type ConfigurationHistorySection,
 } from "./ConfigurationHistory";
-import type { ConfigurationSection } from "./ConfigurationSections";
 
 export const configurationHistory = new ConfigurationHistory({
   persist: (profileId, patch) => useWebSocketStore.getState().modify(`${profileId}::config`, patch),
@@ -20,7 +20,7 @@ export const configurationHistory = new ConfigurationHistory({
 /** Local drafts and undo snapshots are window state; only serialized edits reach the script. */
 export function useConfigurationDraft<T>(
   profileId: string | undefined,
-  section: ConfigurationSection,
+  section: ConfigurationHistorySection,
   initial: T,
   options?: { serialize?: ConfigurationSerializer<T> }
 ): readonly [T, Dispatch<SetStateAction<T>>, () => void] {

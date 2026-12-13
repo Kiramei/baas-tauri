@@ -1,0 +1,100 @@
+.plugin-workspace {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 760px;
+  margin-inline: auto;
+  flex-direction: column;
+  gap: 24px;
+  padding-block: 8px 16px;
+}
+
+.plugin-detail-scroll {
+  width: 100%;
+  min-width: 0;
+}
+
+.plugin-fieldset {
+  min-width: 0;
+  padding-block: 12px;
+}
+
+.plugin-fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-fieldset > legend + * {
+  clear: both;
+}
+
+.settings-card > .plugin-fieldset:not(:last-child),
+.plugin-array-entry:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+
+.plugin-array-entry {
+  padding-block: 8px;
+}
+
+.plugin-array-entry .plugin-fieldset {
+  padding-inline-start: 12px;
+}
+
+.plugin-record-row {
+  display: grid;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 5px;
+}
+
+.plugin-record-cell {
+  min-width: 0;
+}
+
+.plugin-record-heading,
+.plugin-record-label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plugin-record-label {
+  display: none;
+}
+
+.plugin-record-cell [data-slot="select-trigger"] {
+  height: 32px;
+  font-size: 12px;
+}
+
+@media (max-width: 639px) {
+  .plugin-record-heading {
+    display: none;
+  }
+
+  .plugin-record-label {
+    display: block;
+    margin-bottom: 4px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .app-page-scroll[data-page="plugins"] > .plugin-workspace {
+    height: 100%;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .app-page-scroll[data-page="plugins"] .plugin-detail-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 16px;
+    scrollbar-gutter: stable;
+  }
+}

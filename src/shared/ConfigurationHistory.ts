@@ -1,5 +1,7 @@
 import type { ConfigurationSection } from "./ConfigurationSections";
 
+export type ConfigurationHistorySection = ConfigurationSection | "stage";
+
 export type ConfigurationValues = Record<string, unknown>;
 export type ConfigurationSerializer<T> = (draft: T) => ConfigurationValues | null;
 export type ConfigurationDraftUpdate<T> = T | ((previous: T) => T);
@@ -19,7 +21,7 @@ interface DraftEntry {
 }
 
 interface Change {
-  section: ConfigurationSection;
+  section: ConfigurationHistorySection;
   before: unknown;
   after: unknown;
   beforeValues: ConfigurationValues | null;
@@ -28,7 +30,7 @@ interface Change {
 }
 
 interface ProfileHistory {
-  entries: Map<ConfigurationSection, DraftEntry>;
+  entries: Map<ConfigurationHistorySection, DraftEntry>;
   past: Change[];
   future: Change[];
   pending: Change | null;
@@ -143,7 +145,7 @@ export class ConfigurationHistory {
   /** Registering an editor never sends its initial values to the backend. */
   ensure<T>(
     profileId: string,
-    section: ConfigurationSection,
+    section: ConfigurationHistorySection,
     initial: T,
     serialize: ConfigurationSerializer<T> = serializeConfigurationDraft
   ): void {
@@ -165,13 +167,13 @@ export class ConfigurationHistory {
     profile.entries.set(section, entry);
   }
 
-  getDraft<T>(profileId: string, section: ConfigurationSection, fallback: T): T {
+  getDraft<T>(profileId: string, section: ConfigurationHistorySection, fallback: T): T {
     const entry = this.profiles.get(profileId)?.entries.get(section);
     return entry ? (entry.draft as T) : fallback;
   }
 
   /** Adopt external updates only when this editor has no uncommitted local value. */
-  syncSource<T>(profileId: string, section: ConfigurationSection, initial: T): void {
+  syncSource<T>(profileId: string, section: ConfigurationHistorySection, initial: T): void {
     const profile = this.profiles.get(profileId);
     const entry = profile?.entries.get(section);
     if (!profile || !entry || equal(entry.source, initial)) return;
@@ -222,7 +224,7 @@ export class ConfigurationHistory {
     this.publish(profile);
   }
 
-  update<T>(profileId: string, section: ConfigurationSection, update: ConfigurationDraftUpdate<T>) {
+  update<T>(profileId: string, section: ConfigurationHistorySection, update: ConfigurationDraftUpdate<T>) {
     const profile = this.profiles.get(profileId);
     const entry = profile?.entries.get(section);
     if (!profile || !entry) return;
@@ -249,7 +251,7 @@ export class ConfigurationHistory {
     this.publish(profile);
   }
 
-  flush(profileId: string, section?: ConfigurationSection): void {
+  flush(profileId: string, section?: ConfigurationHistorySection): void {
     const profile = this.profiles.get(profileId);
     const change = profile?.pending;
     if (!profile || !change || (section && change.section !== section)) return;
@@ -263,7 +265,7 @@ export class ConfigurationHistory {
     this.publish(profile);
   }
 
-  undo(profileId: string): ConfigurationSection | undefined {
+  undo(profileId: string): ConfigurationHistorySection | undefined {
     const profile = this.profiles.get(profileId);
     const change = profile?.pending ?? profile?.past.pop();
     if (!profile || !change) return;
@@ -277,7 +279,7 @@ export class ConfigurationHistory {
     return change.section;
   }
 
-  redo(profileId: string): ConfigurationSection | undefined {
+  redo(profileId: string): ConfigurationHistorySection | undefined {
     this.flush(profileId);
     const profile = this.profiles.get(profileId);
     const change = profile?.future.pop();

@@ -25,7 +25,13 @@ import { useWebSocketStore } from "../../src/store/WebsocketStore";
 import type { EventConfig } from "../../src/types/event";
 import type { PageKey, StatusItem } from "../../src/types/app";
 import { mergeExecutionStatus } from "../../src/shared/ExecutionOutcome";
-import type { PluginDescriptor } from "../../src/shared/Plugins";
+import {
+  pluginDefaults,
+  requestPluginOpen,
+  type PluginDescriptor,
+  type PluginSettings,
+} from "../../src/shared/Plugins";
+import { pluginFixtures, savedAutoPushValues } from "./plugin-fixtures";
 import { unzipSync } from "fflate";
 import "../../src/styles/index.css";
 
@@ -35,7 +41,8 @@ if (!import.meta.env.DEV || (!__WITH_WEBUI__ && !__WITH_ANDROID__) || __WITH_TAU
 const AppMain = __WITH_ANDROID__ ? AndroidMain : DesktopMain;
 
 const query = new URLSearchParams(location.search);
-const profileFeatures = query.get("profileFeatures") === "1";
+const pluginPreview = query.get("pluginPreview") === "1";
+const profileFeatures = query.get("profileFeatures") === "1" || pluginPreview;
 // Synthetic overflow and archive data for the real profile and plugin workflows.
 const fixturePlugins: PluginDescriptor[] = Array.from({ length: 24 }, (_, index) => ({
   schema_version: 1,
@@ -62,7 +69,7 @@ const fixturePlugins: PluginDescriptor[] = Array.from({ length: 24 }, (_, index)
   },
 }));
 const schedulerPreview = query.get("scheduler") === "1";
-const configurationPreview = query.get("configuration") === "1";
+const configurationPreview = query.get("configuration") === "1" || pluginPreview;
 const logSamples = [
   ["DEBUG", "Matched main_page feature in 42 ms"],
   ["INFO", "咖啡厅任务开始，正在检查学生互动状态。"],
@@ -182,7 +189,8 @@ const configurationProfile = (secondary: boolean) => ({
   cafe_reward_invite2_starred_student_position: 2,
   favorStudent1: [secondary ? "Example Student B" : "示例学生 A"],
   favorStudent2: [],
-  patStyle: "普通",
+  patStyle: pluginPreview ? "拖动礼物" : "普通",
+  cafe_reward_interaction_shot_delay: 1,
   lesson_enableInviteFavorStudent: !secondary,
   lesson_favorStudent: [],
   lesson_relationship_first: secondary,
@@ -244,6 +252,8 @@ const configurationProfile = (secondary: boolean) => ({
   emulatorMultiInstanceNumber: secondary ? 1 : 0,
   multiEmulatorName: secondary ? "mumu_global" : "mumu",
   manual_boss: secondary,
+  explore_task_use_simple_mode: !secondary,
+  main_story_regions: "3,1",
   explore_normal_task_list: secondary ? "12-1" : "10-1",
   explore_hard_task_list: secondary ? "12-1" : "10-1",
   choose_team_method: secondary ? "side" : "preset",
@@ -337,6 +347,7 @@ const configurationStatic = {
     ["14-1", "示例学生 A"],
   ],
   explore_normal_task_region_range: [4, 30],
+  main_story_available_episodes: { CN: [1, 2, 3, 4], Global: [1, 2, 3, 4] },
   explore_hard_task_region_range: [1, 30],
   total_assault_difficulties: Object.fromEntries(
     ["CN", "Global", "JP"].map((server) => [server, ["NORMAL", "HARD", "VERYHARD", "HARDCORE"]])
@@ -346,7 +357,7 @@ const configurationStatic = {
       server,
       query.get("activity") === "1"
         ? {
-            activity_name: "Preview event",
+            activity_name: pluginPreview ? "示例活动" : "Preview event",
             story: { "Story 1": "burst", "Story 2": "pierce" },
             mission: Object.fromEntries(
               Array.from({ length: 12 }, (_, index) => [
@@ -437,6 +448,29 @@ const fixtureTasks = schedulerPreview
   ? schedulerTasks
   : ["cafe_reward", "collect_daily_power", "create", "collect_reward"].map((name) => task(name));
 const commands: string[] = [];
+const previewCommands: { command: string; configId: string | undefined; payload: unknown }[] = [];
+const previewPluginSettings = new Map<string, PluginSettings>();
+const previewPluginStatus = new Map<string, PluginDescriptor>();
+const previewRemovedPlugins = new Set<string>();
+const previewPlugins =
+  query.get("untrustedPlugin") === "1"
+    ? pluginFixtures.map((plugin) =>
+        plugin.id === "baas.home-editor"
+          ? { ...plugin, source: "external" as const, enabled: false, trusted: false }
+          : plugin
+      )
+    : pluginFixtures;
+if (query.get("legacyStageInput") === "1") {
+  const autoPush = previewPlugins.find(({ id }) => id === "baas.auto-push");
+  for (const action of autoPush?.actions ?? []) action.input_schema = { type: "object" };
+}
+if (pluginPreview) {
+  window.addEventListener("fixture:plugin-commands", (event) => {
+    const reply = (event as CustomEvent).detail;
+    if (typeof reply === "function") reply(previewCommands);
+  });
+}
+
 const importedArchives: {
   root: string;
   filename: unknown;
@@ -463,6 +497,129 @@ const blocked = async () => {
 };
 const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (payload, callback) => {
   commands.push(payload.command);
+  if (pluginPreview) {
+    previewCommands.push({
+      command: payload.command,
+      configId: payload.config_id,
+      payload: payload.payload,
+    });
+    const configId = payload.config_id ?? "";
+    const pluginId = String(payload.payload?.plugin_id ?? "");
+    if (payload.command === "get_plugin_catalog") {
+      if (query.get("legacyPlugins") === "1") {
+        callback?.({ status: "error", message: "Unknown command" });
+        return;
+      }
+      callback?.({
+        status: "ok",
+        data: {
+          api_version: 1,
+          plugins: previewPlugins
+            .filter(({ id }) => !previewRemovedPlugins.has(id))
+            .map((plugin) => previewPluginStatus.get(`${configId}:${plugin.id}`) ?? plugin),
+          capabilities: ["install", "uninstall"],
+          errors: [],
+        },
+      });
+      return;
+    }
+    if (payload.command === "set_plugin_enabled") {
+      const key = `${configId}:${pluginId}`;
+      const plugin =
+        previewPluginStatus.get(key) ?? previewPlugins.find(({ id }) => id === pluginId);
+      if (!plugin) throw new Error("Missing fixture plugin");
+      const enabled = payload.payload?.enabled === true;
+      const trusted = plugin.trusted || payload.payload?.trust_code === true;
+      if (plugin.source === "external" && enabled && !trusted) {
+        callback?.({ status: "error", code: "trust_required", error: "Plugin trust is required" });
+        return;
+      }
+      const next = { ...plugin, enabled, trusted };
+      const respond = () => {
+        previewPluginStatus.set(key, next);
+        callback?.({ status: "ok", data: next });
+      };
+      const delay = Number(query.get("toggleDelay"));
+      if (delay > 0) setTimeout(respond, delay);
+      else respond();
+      return;
+    }
+    if (payload.command === "uninstall_plugin") {
+      previewRemovedPlugins.add(pluginId);
+      callback?.({ status: "ok", data: {} });
+      return;
+    }
+    if (payload.command === "get_plugin_settings" || payload.command === "update_plugin_settings") {
+      const plugin = pluginFixtures.find(({ id }) => id === pluginId);
+      if (!plugin) throw new Error("Missing fixture plugin");
+      const key = `${configId}:${pluginId}`;
+      const teamPreview = query.get("teamPreview") === "1";
+      const saved =
+        pluginId === "baas.auto-push" &&
+        (configId === "beta" || query.get("savedPlugin") === "1" || teamPreview);
+      const initial = previewPluginSettings.get(key) ?? {
+        config_id: configId,
+        plugin_id: pluginId,
+        revision: saved ? 3 : 0,
+        values: saved
+          ? { ...savedAutoPushValues, team_method: teamPreview ? "preset" : "profile" }
+          : (pluginDefaults(plugin.settings_schema) as PluginSettings["values"]),
+      };
+      if (
+        payload.command === "update_plugin_settings" &&
+        payload.payload?.revision !== initial.revision
+      ) {
+        callback?.({
+          status: "error",
+          code: "revision_conflict",
+          error: "Settings revision changed",
+        });
+        return;
+      }
+      const next =
+        payload.command === "update_plugin_settings"
+          ? {
+              ...initial,
+              revision: initial.revision + 1,
+              values: payload.payload?.values as PluginSettings["values"],
+            }
+          : initial;
+      const respond = () => {
+        previewPluginSettings.set(key, next);
+        if (payload.command === "update_plugin_settings")
+          previewCommands.push({
+            command: "plugin_settings_saved",
+            configId,
+            payload: next.revision,
+          });
+        callback?.({ status: "ok", data: next });
+      };
+      const delay = Number(query.get("saveDelay"));
+      if (payload.command === "update_plugin_settings" && delay > 0) setTimeout(respond, delay);
+      else respond();
+      return;
+    }
+    if (payload.command === "run_plugin_action") {
+      const timestamp = Date.now();
+      callback?.({
+        status: "ok",
+        data: {
+          id: "preview-job",
+          plugin_id: pluginId,
+          action_id: payload.payload?.action_id,
+          config_id: configId,
+          state: "succeeded",
+          created_at: timestamp,
+          updated_at: timestamp,
+        },
+      });
+      return;
+    }
+    if (payload.command === "solve") {
+      callback?.({ status: "ok", data: { status: "ok" } });
+      return;
+    }
+  }
   if (profileFeatures && payload.command === "get_plugin_catalog") {
     callback?.({
       status: "ok",
@@ -563,11 +720,17 @@ useWebSocketStore.setState({
   transportMode: "websocket",
   _auth_phase: "authenticated",
   _all_data_initialized: true,
+  _client_data_ready: true,
   _server_initialized: true,
   _server_verified: true,
   _initiating: false,
   _heartbeat_time: Date.now(),
-  connections: profileFeatures ? { trigger: { readyState: 1 } as WebSocket } : {},
+  connections: profileFeatures
+    ? {
+        trigger: { readyState: 1 } as WebSocket,
+        ...(pluginPreview ? { sync: { readyState: 1 } as WebSocket } : {}),
+      }
+    : {},
   ...(profileFeatures ? { _session: { sessionId: "isolated-profile-features" } as never } : {}),
   configStore: query.get("profiles") === "0" ? {} : profiles,
   _receivedSnapshots: { config_list: true },
@@ -710,6 +873,10 @@ if (query.get("logFollow") === "1") {
 
 /** Navigate through the real Sidebar button; Main retains its actual cache and no-profile guard. */
 function navigate(page: PageKey) {
+  if (pluginPreview && page === "plugins") {
+    requestPluginOpen(query.get("plugin") || "baas.auto-push");
+    return;
+  }
   const label = i18n.t(`nav.${page}`);
   const button = Array.from(
     document.querySelectorAll<HTMLButtonElement>("[data-fixture-workspace] button[aria-label]")
@@ -740,7 +907,13 @@ function Fixture() {
     if (!ready) return;
     const page =
       query.get("page") ??
-      (configurationPreview ? "configuration" : schedulerPreview ? "scheduler" : null);
+      (pluginPreview
+        ? "plugins"
+        : configurationPreview
+          ? "configuration"
+          : schedulerPreview
+            ? "scheduler"
+            : null);
     if (
       page === "settings" ||
       page === "scheduler" ||
@@ -768,53 +941,59 @@ function Fixture() {
               className="relative z-[1000] flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-sidebar px-2 text-xs"
               data-fixture-controls
             >
-              <span className="shrink-0 px-1 text-muted-foreground">Isolated fixture</span>
+              <span className="shrink-0 px-1 text-muted-foreground">
+                {pluginPreview ? "本地预览 · 示例数据" : "Isolated fixture"}
+              </span>
               <TitlebarMenus />
-              <button
-                className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
-                onClick={() => navigate("home")}
-              >
-                Home
-              </button>
-              <button
-                className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
-                onClick={() => navigate("settings")}
-              >
-                Settings
-              </button>
-              <button
-                className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
-                onClick={() => setShowEditors((visible) => !visible)}
-                aria-expanded={showEditors}
-              >
-                Editors
-              </button>
-              <button
-                data-fixture-action="toggle-profiles"
-                className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
-                onClick={() =>
-                  useWebSocketStore.setState({ configStore: hasProfiles ? {} : profiles })
-                }
-              >
-                {hasProfiles ? "Remove profiles" : "Restore profiles"}
-              </button>
-              <button
-                className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
-                onClick={() => {
-                  const next = theme === "dark" ? "light" : "dark";
-                  setTheme(next);
-                  setUiSettings((settings) => ({ ...settings, theme: next }));
-                }}
-              >
-                Theme
-              </button>
-              <LanguageSelect
-                handleLanguageChange={(lang) => {
-                  void loadLocale(lang).then(() =>
-                    setUiSettings((settings) => ({ ...settings, lang }))
-                  );
-                }}
-              />
+              {!pluginPreview && (
+                <>
+                  <button
+                    className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
+                    onClick={() => navigate("home")}
+                  >
+                    Home
+                  </button>
+                  <button
+                    className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
+                    onClick={() => navigate("settings")}
+                  >
+                    Settings
+                  </button>
+                  <button
+                    className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
+                    onClick={() => setShowEditors((visible) => !visible)}
+                    aria-expanded={showEditors}
+                  >
+                    Editors
+                  </button>
+                  <button
+                    data-fixture-action="toggle-profiles"
+                    className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
+                    onClick={() =>
+                      useWebSocketStore.setState({ configStore: hasProfiles ? {} : profiles })
+                    }
+                  >
+                    {hasProfiles ? "Remove profiles" : "Restore profiles"}
+                  </button>
+                  <button
+                    className="shrink-0 rounded px-2 py-1 hover:bg-sidebar-accent"
+                    onClick={() => {
+                      const next = theme === "dark" ? "light" : "dark";
+                      setTheme(next);
+                      setUiSettings((settings) => ({ ...settings, theme: next }));
+                    }}
+                  >
+                    Theme
+                  </button>
+                  <LanguageSelect
+                    handleLanguageChange={(lang) => {
+                      void loadLocale(lang).then(() =>
+                        setUiSettings((settings) => ({ ...settings, lang }))
+                      );
+                    }}
+                  />
+                </>
+              )}
             </header>
             {showEditors && (
               <section
