@@ -10,7 +10,11 @@ Scheduler manages daily tasks. You can search tasks, sort by default order or ti
 
 ## Configuration
 
-Configuration is split into Feature Settings and General Settings. Feature Settings include Cafe, Lessons, Shop, Crafting, Arena, Daily, Total Assault, Joint Drill, and Friend Whitelist. General Settings include Server, Script, Emulator, Stage, Team, Push, and Other.
+Configuration is split into Feature Settings and General Settings. Feature Settings include Cafe, Lessons, Shop, Crafting, Arena, Daily, Total Assault, Final Restriction Release, Joint Drill, and Friend Whitelist. General Settings include Server, Script, Emulator, Team, and Push.
+
+## Plugins
+
+Open Plugins for Auto push and Restore original artwork. On desktop, choose a plugin below the profiles and use the power button beside its name to enable or disable it.
 
 ## Settings
 
