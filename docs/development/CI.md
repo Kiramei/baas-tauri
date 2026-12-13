@@ -30,6 +30,8 @@ An unknown top-level source path fails the routing step and names the unassigned
 
 ## Release recovery
 
+If Docker Hub and GHCR already published matching digests but the build job failed **after** the push (for example, exporting cache), do not rerun the build. Use [mirror-only recovery](RELEASING.md#仅补同步-webui-镜像) from `main` with the original release tag. This skips font generation and image builds. Only cache export is best-effort; build and push errors still fail the job.
+
 Use the same tag and the original workflow attempt. In GitHub Actions choose **Re-run failed jobs**, or `gh run rerun RUN_ID --failed`. CNB and QQ are separate downstream jobs; a failed mirror does not rebuild platform binaries, and a failed QQ delivery does not republish packages. Docker image mirroring is a separate job after Docker Hub/GHCR publication. The baasx registry verifier compares integrity before reusing an existing version. If a previously missing historical package is backfilled, npm and GitHub Packages publish it with the historical tag so a newer latest or next remains selected. The full CLI release workflow pins the Bun compiler and full revision; root builds use their own supported Bun version.
 
 Automatic CNB sync validates the product’s full published asset list and checks readiness once. A manual Source Dispatch run can wait for a release that has not finished. Select the exact tag and use the required artifacts from the original publication; check GitHub and CNB checksums before retrying an interrupted manual transfer. Notifications are HMAC signed and run after the original app mirror/Winget or baasx mirror/registry dependencies. No notification or release is sent by any PR or Code Quality dispatch.

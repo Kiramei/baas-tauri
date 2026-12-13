@@ -215,12 +215,12 @@ shellTest("Docker recovery resolves existing main-ancestor tags and keeps defaul
     const mainSha = git("rev-parse", "HEAD");
     git("clone", "--bare", source, path.join(root, "remote.git"));
     git("remote", "add", "origin", path.join(root, "remote.git"));
-    const run = (ref: string, input = "", event = "workflow_dispatch") => {
+    const run = (ref: string, input = "", event = "workflow_dispatch", mirrorOnly = false) => {
       const output = path.join(root, "output");
       fs.writeFileSync(output, "");
       const result = Bun.spawnSync(["bash", "-c", script], {
         cwd: source,
-        env: { ...process.env, INPUT_RELEASE_TAG: input, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REF_NAME: ref.replace(/^refs\/(tags|heads)\//, ""), GITHUB_OUTPUT: output },
+        env: { ...process.env, INPUT_RELEASE_TAG: input, MIRROR_ONLY: String(mirrorOnly), GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REF_NAME: ref.replace(/^refs\/(tags|heads)\//, ""), GITHUB_OUTPUT: output },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -249,6 +249,8 @@ shellTest("Docker recovery resolves existing main-ancestor tags and keeps defaul
       expect(output).toEqual({});
     }
     expect(fs.existsSync(path.join(source, "injected"))).toBe(false);
+    expect(run("refs/heads/main", "", "workflow_dispatch", true).result.exitCode).not.toBe(0);
+    expect(run("refs/heads/main", "0.0.10", "workflow_dispatch", true).result.exitCode).toBe(0);
     expect(run("refs/heads/dev", "0.0.10").result.exitCode).not.toBe(0);
     expect(run("refs/tags/0.0.10", "0.0.10", "push").result.exitCode).not.toBe(0);
   } finally {
@@ -274,8 +276,72 @@ test("Docker recovery pins validated source and runtime for build, version metad
     expect(tags).not.toContain("startsWith(github.ref");
   }
   expect(step(docker, "build-and-push", "Extract GitHub Container Registry metadata").with!.labels).toContain("org.opencontainers.image.revision=${{ needs.prepare.outputs.source-sha }}");
-  expect(step(docker, "mirror", "Mirror Docker Hub image to CNB").env!.IMAGE_VERSION).toBe("${{ needs.build-and-push.outputs.image-version }}");
+  expect(step(docker, "mirror", "Mirror Docker Hub image to CNB").env!.IMAGE_VERSION).toBe("${{ needs.prepare.outputs.image-version }}");
+  expect(step(docker, "build-and-push", "Build and publish Docker image").with!["cache-to"]).toContain("ignore-error=true");
 });
+
+test("mirror-only dispatch skips builds and requires a validated release from main", () => {
+  const github = { event_name: "workflow_dispatch", ref: "refs/heads/main" };
+  const inputs = { "mirror-only": true };
+  const needs = {
+    prepare: { result: "success", outputs: { "publish-image": "true", "release-tag": "0.0.14" } },
+    "build-and-push": { result: "skipped" },
+  };
+  const mirror = docker.jobs.mirror.if;
+  expect(releaseJobAllowed(docker.jobs["build-and-push"].if, github, {}, inputs)).toBe(false);
+  expect(releaseJobAllowed(step(docker, "prepare", "Generate font assets").if, github, {}, inputs)).toBe(false);
+  expect(releaseJobAllowed(mirror, github, needs, inputs)).toBe(true);
+  expect(releaseJobAllowed(mirror, github, needs, inputs, true)).toBe(false);
+  expect(releaseJobAllowed(mirror, { ...github, ref: "refs/heads/dev" }, needs, inputs)).toBe(false);
+  expect(releaseJobAllowed(mirror, github, needs)).toBe(false);
+  needs["build-and-push"].result = "failure";
+  expect(releaseJobAllowed(mirror, github, needs, inputs)).toBe(false);
+  needs["build-and-push"].result = "success";
+  expect(releaseJobAllowed(mirror, { event_name: "push" }, needs)).toBe(true);
+});
+
+const mirrorTest = test.skipIf(process.platform === "win32" && (!Bun.which("bash") || !Bun.which("jq")));
+mirrorTest("CNB recovery pins the source digest, skips duplicates and refuses revision and tag conflicts", () => {
+  const script = step(docker, "mirror", "Mirror Docker Hub image to CNB").run!;
+  const digest = "sha256:" + "a".repeat(64);
+  const other = "sha256:" + "b".repeat(64);
+  const fake = `
+    skopeo() {
+      case "$1:\${!#}" in
+        list-tags:*) printf '%s\\n' "$TAGS" ;;
+        inspect:docker://docker.io/*:latest) echo "$LATEST" ;;
+        inspect:docker://docker.io/*) echo "$IMAGE" ;;
+        inspect:docker://docker.cnb.cool/*) echo "$PRIOR" ;;
+        copy:*) echo "copy $3 $4" ;;
+        *) exit 88 ;;
+      esac
+    }
+  `;
+  const run = (overrides: Record<string, string> = {}) => {
+    const result = Bun.spawnSync(["bash", "-c", fake + script], {
+      env: {
+        ...process.env, MIRROR_ONLY: "true", RELEASE_TAG: "0.0.14", IMAGE_VERSION: "0.0.14", SOURCE_SHA: "abc",
+        PUBLISH_LATEST: "true", DOCKERHUB_USERNAME: "test", DOCKERHUB_TOKEN: "fixture",
+        CNB_DOCKER_TOKEN: "fixture", CNB_IMAGE_NAME: "docker.cnb.cool/test/webui",
+        TAGS: '{"Tags":["latest"]}', PRIOR: other, LATEST: digest,
+        IMAGE: JSON.stringify({ Digest: digest, Labels: {
+          "org.opencontainers.image.version": "0.0.14", "org.opencontainers.image.revision": "abc",
+        } }),
+        ...overrides,
+      },
+    });
+    return { code: result.exitCode, copies: result.stdout.toString().split(/\r?\n/).filter(line => line.startsWith("copy ")) };
+  };
+  const copy = `copy docker://docker.io/test/baas-webui@${digest} docker://docker.cnb.cool/test/webui:`;
+  expect(run()).toEqual({ code: 0, copies: [copy + "0.0.14", copy + "latest"] });
+  expect(run({ LATEST: other })).toEqual({ code: 0, copies: [copy + "0.0.14"] });
+  const TAGS = '{"Tags":["0.0.14","latest"]}';
+  expect(run({ TAGS, PRIOR: digest })).toEqual({ code: 0, copies: [] });
+  const conflicts: Record<string, string>[] = [{ TAGS }, { SOURCE_SHA: "bad" }, { IMAGE_VERSION: "0.0.15" }];
+  for (const args of conflicts) {
+    expect(run(args)).toEqual({ code: 1, copies: [] });
+  }
+}, 20_000);
 
 shellTest("Docker promotion preserves monotonic latest and identifies each failed stage without a pipeline", () => {
   const script = step(docker, "build-and-push", "Avoid promoting an older stable version").run!;
@@ -400,7 +466,7 @@ function releaseJobAllowed(
   cancelled = false
 ): boolean {
   const expression = (condition?.replace(/^\$\{\{\s*|\s*\}\}$/g, "") || "true")
-    .replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    .replace(/\b(needs|inputs|outputs)\.([\w-]+)/g, '$1["$2"]');
   // Actions adds success() unless a status function is explicitly used.
   if (
     !/\b(always|cancelled|failure|success)\(/.test(expression) &&
