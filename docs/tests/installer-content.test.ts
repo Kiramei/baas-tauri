@@ -5,6 +5,7 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import captures from "../public/media/desktop/installer-manifest.json";
 import privacyReview from "../evidence/privacy-review.json";
+import baasxScreenshots from "../evidence/baasx-screenshots.json";
 import macosPrivacyReview from "../evidence/macos-gatekeeper-privacy-review.json";
 import legacyBlur from "../evidence/legacy-media-blur.json";
 import { readPublishedMedia } from "../scripts/published-media.mjs";
@@ -84,8 +85,7 @@ test("privacy review covers the current image inventory without publishing OCR t
   const inventory = files
     .map((file) => ({ file, sha256: digest(readFileSync(new URL(file, directory))) }))
     .sort((left, right) => left.file.localeCompare(right.file));
-  // Keep the original full Windows OCR review intact and bind only the three
-  // independently OCR- and visually-reviewed additions to their own evidence.
+  // Keep the historical OCR review intact. Later captures have separate evidence.
   const additions = macosPrivacyReview.files;
   const expectedAdditions = ["blocked", "open-anyway", "privacy-security"].map(
     (name) => `media/desktop/zh/macos-gatekeeper-${name}.webp`
@@ -104,7 +104,24 @@ test("privacy review covers the current image inventory without publishing OCR t
     expect(addition.unresolvedPatternFindings).toBe(0);
     expect(addition.visualReview).toBeTruthy();
   }
-  const addedNames = new Set(additions.map((file) => file.file));
+  const demoFiles = ["zh", "en"].flatMap((locale) =>
+    ["quickstart", "configuration", "scheduler", "packs"].map(
+      (name) => `media/baasx/${locale}/${name}.webp`
+    )
+  );
+  expect(baasxScreenshots.files.map((file) => file.file).sort()).toEqual(demoFiles.sort());
+  expect(baasxScreenshots.checkedAt).toBeTruthy();
+  expect(baasxScreenshots.sourceRevision).toMatch(/^[a-f0-9]{40}$/);
+  expect(baasxScreenshots.method).toContain("--demo");
+  for (const capture of baasxScreenshots.files) {
+    const published = publication.files.find((item) => item.file === capture.file);
+    expect(inventory.find((item) => item.file === capture.file)?.sha256).toBe(capture.sha256);
+    expect(published?.sha256).toBe(capture.sha256);
+    expect(published?.frames).toBe(1);
+    expect(capture.frames).toBe(1);
+    expect(capture.visualReview).toBeTruthy();
+  }
+  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles]);
   const baselineInventory = inventory.filter((file) => !addedNames.has(file.file));
   const baselinePublication = {
     ...publication,

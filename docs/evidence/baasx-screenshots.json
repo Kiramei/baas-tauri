@@ -1,0 +1,60 @@
+{
+  "sourceRevision": "b9ec131877d28d99abd4d668e6677062344913e9",
+  "version": "0.1.9",
+  "checkedAt": "2026-12-13T20:21:29.198Z",
+  "method": "BAASX --demo in isolated local terminals with empty configuration directories. Checked the ANSI output for private data and visually reviewed all eight captures. The profile and tasks come from the bundled sample data. No live backend or device was used.",
+  "terminal": {
+    "columns": 88,
+    "rows": 24
+  },
+  "files": [
+    {
+      "file": "media/baasx/zh/quickstart.webp",
+      "sha256": "3a4eb8cbd1a30213d1c56392e5de3f35c2367901bd23760f3cda881d0019cead",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/zh/configuration.webp",
+      "sha256": "225e3ab36fe1ea52b30834bf0e399fa72979fe98309e21ddc3db9e2fa0145fb3",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/zh/scheduler.webp",
+      "sha256": "1d184259bc1575d97d236a9e9b35d2b1dca55b02f5cbd1a4a4071f35b86fdc5e",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/zh/packs.webp",
+      "sha256": "7d51b97006727a58185076a6902256d7385acc5fe8389d8a0350e8b838834388",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/en/quickstart.webp",
+      "sha256": "1de2065507f56e9983e87029ffdd9c78d0912e34780a76767659a825c5e3fbac",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/en/configuration.webp",
+      "sha256": "822a2209e4594bf199d834e5f7ef20131d063af010aa172d9250ec8e6d5fa5ba",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/en/scheduler.webp",
+      "sha256": "4ef349e1aa48055825ec60de5f55463c5c61fc58d36956af9fb514a2f037779f",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    },
+    {
+      "file": "media/baasx/en/packs.webp",
+      "sha256": "759b6fa16f46f12471737b14fe062193908c0fdb8c6d75dc29820d65eaf2d633",
+      "frames": 1,
+      "visualReview": "Only bundled demo data and workbench controls are visible."
+    }
+  ]
+}

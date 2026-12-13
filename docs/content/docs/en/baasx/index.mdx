@@ -1,19 +1,25 @@
 ---
 title: BAASX manual
-description: Try the browser terminal, install BAASX, connect a backend, choose a profile, and run your first task.
+description: Preview the local workbench, install BAASX, connect a backend and run your first task.
 ---
 
 **BAASX** is the independent BAAS terminal workbench. Use its keyboard and mouse interface to manage profiles, tasks, schedules, devices, and logs, or invoke individual commands from scripts. The executable is `baasx`; the registry package is `baasx-cli`.
 
 BAASX and the desktop client use the same profiles when connected to the same backend. BAASX stores its connection preferences, language, and local-runtime settings separately.
 
-## Try it in your browser
+## Workbench preview
 
-Click a walkthrough button or enter a command below. Refresh the page to reset the sample data.
+Run `baasx --demo --lang en` in your terminal to explore sample data without connecting a device. Type `/` to list commands. Use ↑ or ↓ to select a command, then Tab to complete it or Enter to run it.
 
-<BaasxTerminalDemo locale="en" scenario="quickstart" />
+<img
+  className="baas-screenshot"
+  src="/media/baasx/en/quickstart.webp"
+  alt="BAASX workbench showing commands and keyboard shortcuts after typing a slash"
+  width="1646"
+  height="1008"
+/>
 
-Start with `/help`, then try `/tasks`, `/start`, `/logs`, and `/stop`. The configuration, scheduler, and command-pack chapters include more exercises. See the [command reference](./cli) for the complete interface.
+Open `/tasks` to see the task list. Try `/start`, `/logs` and `/stop`, or see the [command reference](./cli).
 
 ## Find your starting point
 
@@ -21,7 +27,7 @@ Start with `/help`, then try `/tasks`, `/start`, `/logs`, and `/stop`. The confi
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | First installation, without an existing runtime                            | [Installation and connection](./installation), using local installation   |
 | Connect an existing service, locally or remotely                           | [Connect an existing service](./installation#connect-an-existing-service) |
-| Explore without connecting the game                                        | Run `baasx --demo` or use the browser terminal above                      |
+| Explore without connecting the game                                        | Run `baasx --demo` in your terminal                      |
 | Learn navigation, shortcuts, and split logs                                | [The workbench](./workbench)                                              |
 | Edit crafting order, student preferences, lesson counts, or shop purchases | [Configuration](./configuration)                                          |
 | Schedule daily tasks or run an event story once                            | [Scheduling and task execution](./scheduler)                              |

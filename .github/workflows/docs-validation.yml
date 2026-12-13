@@ -114,7 +114,7 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
           DOCS_BROWSER_CHANNEL: chromium
         run: node docs/scripts/check-showcase.mjs
-      - name: Check BAASX interactive terminal tutorials
+      - name: Check BAASX screenshots and installation commands
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
         run: node docs/scripts/check-baasx.mjs
