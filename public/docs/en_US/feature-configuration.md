@@ -7,7 +7,7 @@
 - Script: configure screenshot method, control method, screenshot interval, auto-start, and completion action.
 - Stage: configure normal, hard, story, mission, challenge, and event stages.
 - Team: form teams by sidebar order, preset, or sidebar attributes.
-- Push: configure JSON push and ServerChan.
+- Push supports JSON, ServerChan, Feishu, WeCom, Gotify and Telegram. For Gotify, enter the server URL and application token and enable error or completion notifications.
 
 ## Daily and combat modules
 

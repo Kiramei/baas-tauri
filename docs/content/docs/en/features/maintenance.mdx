@@ -51,17 +51,25 @@ Each accepted code appears as a chip. Its remove icon removes whitelist protecti
 | ServerChan            | `push_serverchan`: SendKey, not the full endpoint URL                        |
 | Feishu | `push_feishu`: group-bot Webhook URL |
 | WeCom | `push_wecom`: group-bot Webhook URL |
+| Gotify server URL | `push_gotify_url`, e.g. `https://push.example.com/gotify` |
+| Gotify application token | `push_gotify_token`, issued when you create an application under Apps in Gotify |
 | Telegram Bot Token | `push_telegram_bot_token`: Token issued by BotFather |
 | Telegram Chat ID | `push_telegram_chat_id`: destination chat or group ID, including negative group IDs |
 | Telegram proxy | `push_telegram_proxy`: optional HTTP/HTTPS proxy used by the backend |
 | Telegram API address | `push_telegram_api`: optional API base address; blank uses `https://api.telegram.org` |
 
-Webhook URLs, ServerChan SendKey, Telegram Token and proxy are hidden by default;
-the eye control reveals one value locally. Chat ID and API address remain
+Webhook URLs, ServerChan SendKey, the Gotify application token, Telegram Token and proxy are hidden by default.
+The eye control reveals one value locally. Chat ID and API address remain
 visible. The frontend does not test network reachability or send a test push.
 Keep keys and signed URLs out of screenshots, shared profiles and public logs.
 Empty endpoint/key values disable the corresponding destination, while other
 configured channels can continue to receive notifications.
+
+To use [Gotify](https://gotify.net/docs/pushmsg), create an application for BAAS under Apps and copy its application token.
+Enter a server URL the backend can reach. Include the reverse proxy base path and omit `/message` and query parameters.
+Enter the token in its own field and enable the desired triggers. The backend sends the token in the
+`X-Gotify-Key` header and uses the application's default priority. You can save either field independently.
+Gotify needs both to send notifications. Clear either field to disable it. In baasx, open `/config` and select **Push** to edit these fields.
 
 Telegram notifications require both Token and Chat ID. Filling only one shows
 an incomplete-credentials hint while still saving the current values; clearing

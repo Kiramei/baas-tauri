@@ -48,6 +48,8 @@ export interface DynamicConfig {
   push_serverchan: string;
   push_feishu: string;
   push_wecom: string;
+  push_gotify_url: string;
+  push_gotify_token: string;
   push_telegram_bot_token: string;
   push_telegram_chat_id: string;
   push_telegram_proxy: string;
