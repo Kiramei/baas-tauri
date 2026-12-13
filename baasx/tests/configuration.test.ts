@@ -577,6 +577,29 @@ describe("desktop configuration contract", () => {
     expect(() => parseConfigurationValue(absent, ["1"])).toThrow();
   });
 
+  test("Gotify fields follow the backend snapshot and mask the application token", () => {
+    const legacy = snapshot();
+    for (const path of ["/push_gotify_url", "/push_gotify_token"]) {
+      expect(getConfigurationField(legacy, path, options)).toBeUndefined();
+      expect(() => validateConfigurationChange(legacy, path, "value", options)).toThrow();
+    }
+    const config = {
+      ...legacy,
+      push_gotify_url: "https://push.invalid/gotify",
+      push_gotify_token: "app-token",
+    };
+    const url = field("/push_gotify_url", config);
+    expect(url.section).toBe("push");
+    expect(formatConfigurationValue(url)).toBe(config.push_gotify_url);
+    const token = field("/push_gotify_token", config);
+    expect(token.section).toBe("push");
+    expect(token.sensitive).toBe(true);
+    expect(formatConfigurationValue(token)).toBe("[REDACTED]");
+    expect(() => parseConfigurationValue(token, "[REDACTED]")).toThrow();
+    expect(parseConfigurationValue(token, "00123")).toBe("00123");
+    expect(parseConfigurationValue(token, "")).toBe("");
+  });
+
   test("secrets stay masked in display and redacted placeholders cannot be written", () => {
     const secret = field("/push_telegram_bot_token");
     expect(secret.sensitive).toBe(true);

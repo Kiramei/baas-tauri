@@ -25,6 +25,7 @@ export function isSensitiveField(field: string): boolean {
       "pushserverchan",
       "pushfeishu",
       "pushwecom",
+      "xgotifykey",
       "pushtelegramchatid",
     ].includes(name)
   );

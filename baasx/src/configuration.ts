@@ -973,6 +973,8 @@ export function configurationFields(
     ["push_serverchan", "push.serverchan", "pushServerchan", true],
     ["push_feishu", "push.feishu", "pushFeishu", true],
     ["push_wecom", "push.wecom", "pushWecom", true],
+    ["push_gotify_url", "push.gotifyUrl", "pushGotifyUrl", false],
+    ["push_gotify_token", "push.gotifyToken", "pushGotifyToken", true],
     ["push_telegram_bot_token", "push.telegramToken", "pushTelegramToken", true],
     ["push_telegram_chat_id", "push.telegramChatId", "pushTelegramChatId", false],
     ["push_telegram_proxy", "push.telegramProxy", "pushTelegramProxy", true],
