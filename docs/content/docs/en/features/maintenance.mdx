@@ -51,17 +51,30 @@ Each accepted code appears as a chip. Its remove icon removes whitelist protecti
 | ServerChan            | `push_serverchan`: SendKey, not the full endpoint URL                        |
 | Feishu | `push_feishu`: group-bot Webhook URL |
 | WeCom | `push_wecom`: group-bot Webhook URL |
+| Gotify server URL | `push_gotify_url`, e.g. `https://push.example.com/gotify` |
+| Gotify application token | `push_gotify_token`, issued when you create an application under Apps in Gotify |
 | Telegram Bot Token | `push_telegram_bot_token`: Token issued by BotFather |
 | Telegram Chat ID | `push_telegram_chat_id`: destination chat or group ID, including negative group IDs |
 | Telegram proxy | `push_telegram_proxy`: optional HTTP/HTTPS proxy used by the backend |
 | Telegram API address | `push_telegram_api`: optional API base address; blank uses `https://api.telegram.org` |
 
-Webhook URLs, ServerChan SendKey, Telegram Token and proxy are hidden by default;
-the eye control reveals one value locally. Chat ID and API address remain
+Webhook URLs, ServerChan SendKey, the Gotify application token, Telegram Token and proxy are hidden by default.
+The eye control reveals one value locally. Chat ID and API address remain
 visible. The frontend does not test network reachability or send a test push.
 Keep keys and signed URLs out of screenshots, shared profiles and public logs.
 Empty endpoint/key values disable the corresponding destination, while other
 configured channels can continue to receive notifications.
+
+### Gotify
+
+1. Update the script backend and select the profile to monitor. Open **Configuration → Push** on desktop, WebUI or Android. For the terminal, see [BAASX configuration](../baasx/configuration#gotify). If the backend lacks these fields, the graphical client disables them and BAASX omits them.
+2. Create an application for BAAS under **Apps** in [Gotify](https://gotify.net/docs/pushmsg). Enter the **application token** in its own field, not in the server URL or the generic JSON destination.
+3. Enter the final base URL the backend can reach. For example, use `https://push.example.com/gotify` to keep the proxy prefix, omitting `/message` and query parameters. The backend appends `/message`, sends the token in `X-Gotify-Key` and uses the application's default priority.
+4. Enable notifications for errors, completion or both. The graphical client saves each field automatically. Delivery requires both fields. Clear either one to disable only Gotify.
+
+**No notification?** Saving does not send a test message. After the next trigger, look for `[ Gotify ]` in the backend logs. `push success` means the server returned a message ID. For a 3xx response, enter the final URL directly because the backend does not follow redirects. For 401/403, check the application token. On Docker and Android, check connectivity from the container or phone.
+
+### Telegram
 
 Telegram notifications require both Token and Chat ID. Filling only one shows
 an incomplete-credentials hint while still saving the current values; clearing
@@ -74,6 +87,8 @@ The optional proxy runs on the script backend. In Docker, `127.0.0.1` means the
 container; on Android it means the phone, rather than the browser's computer.
 Newer channel controls are disabled with an update-backend message when their
 fields are absent from the connected backend snapshot.
+
+### Generic JSON and Delivery Results
 
 The generic JSON destination receives a POST with `Content-Type: application/json`. Example error payload:
 

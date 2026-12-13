@@ -50,6 +50,8 @@ for (const name of ["config.json", "event.json", "switch.json"]) {
       program_address: "",
       push_json: "",
       push_serverchan: "",
+      push_gotify_url: "",
+      push_gotify_token: "",
     });
   if (name === "event.json") for (const event of value) event.enabled = false;
   writeFileSync(path.join(profile, name), `${JSON.stringify(value, null, 2)}\n`);

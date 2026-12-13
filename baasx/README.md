@@ -100,7 +100,9 @@ Lesson counts and area-level priorities appear in separate tables, covering the 
 
 Sweep and progression plans use rows for chapters, stages, counts, and related values. Allowlists support adding and removing entries; team attributes use the desktop client's existing editable cells. In ordinary row editors, use `+` to add a row and Backspace/Delete to remove one. Single-value editors save with Enter. Cancellation, validation errors, and concurrent-edit conflicts do not submit changes; failures retain the current draft. Command-line and command-pack `config_set` actions use the same field allowlist, types, options, and conditional validation.
 
-Open One-off tasks from `/tasks`, or use `/oneoff`, to run normal/hard progression, main/group/mini stories, and event stories, missions, and challenges. These operations use the existing single-task confirmation and are not added to the daily `/start` schedule. Direct commands such as `/run start_explore_activity_story` use the same backend task IDs.
+For Gotify, update your script backend, then open `/config` → **Push**. Save the base URL (without `/message`) and application token separately, then enable error or completion notifications. Enter the token in the workbench to keep it out of shell history. See [Gotify configuration](https://baas.wiki/docs/en/baasx/configuration/#gotify).
+
+Open One-off tasks from `/tasks`, or use `/oneoff`, to run normal/hard progression, main/group/mini stories, Event Recap, and current event stories, missions, and challenges. These operations use the existing single-task confirmation and are not added to the daily `/start` schedule. Use `/run start_event_recap_story` for past events and `/run start_explore_activity_story` for the current one.
 
 `/scheduler` edits the current profile's actual task schedule. It also supports enabling or disabling all tasks, resetting execution times, and choosing the default state for newly added tasks: `on`, `off`, or `default`. Each task exposes these fields:
 

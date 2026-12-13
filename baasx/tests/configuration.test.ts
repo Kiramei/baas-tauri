@@ -277,13 +277,17 @@ describe("desktop configuration contract", () => {
 
   test("numbers enforce bounds and preserve desktop string/number storage", () => {
     expect(parseConfigurationValue(field("/screenshot_interval"), "0.125")).toBe("0.125");
-    expect(parseConfigurationValue(field("/createTime"), 4)).toBe("4");
+    for (const count of [1, 10, 11, 99, 999])
+      expect(parseConfigurationValue(field("/createTime"), count)).toBe(String(count));
     expect(parseConfigurationValue(field("/ArenaLevelDiff"), "-89")).toBe(-89);
     expect(parseConfigurationValue(field("/cafe_reward_interaction_shot_delay"), 0.01)).toBe(0.01);
     for (const [path, input] of [
       ["/ArenaLevelDiff", 90],
       ["/maxArenaRefreshTimes", 1.5],
       ["/createTime", 0],
+      ["/createTime", ""],
+      ["/createTime", 1.5],
+      ["/createTime", 1000],
       ["/CommonShopRefreshTime", 6],
       ["/screenshot_interval", 0.01],
       ["/cafe_reward_interaction_shot_delay", -1],
@@ -571,6 +575,29 @@ describe("desktop configuration contract", () => {
     expect(() => parseConfigurationValue(episodes, ["1", "1"])).toThrow();
     const absent = getConfigurationField(snapshot(), "/main_story_regions", { language: "en" })!;
     expect(() => parseConfigurationValue(absent, ["1"])).toThrow();
+  });
+
+  test("Gotify fields follow the backend snapshot and mask the application token", () => {
+    const legacy = snapshot();
+    for (const path of ["/push_gotify_url", "/push_gotify_token"]) {
+      expect(getConfigurationField(legacy, path, options)).toBeUndefined();
+      expect(() => validateConfigurationChange(legacy, path, "value", options)).toThrow();
+    }
+    const config = {
+      ...legacy,
+      push_gotify_url: "https://push.invalid/gotify",
+      push_gotify_token: "app-token",
+    };
+    const url = field("/push_gotify_url", config);
+    expect(url.section).toBe("push");
+    expect(formatConfigurationValue(url)).toBe(config.push_gotify_url);
+    const token = field("/push_gotify_token", config);
+    expect(token.section).toBe("push");
+    expect(token.sensitive).toBe(true);
+    expect(formatConfigurationValue(token)).toBe("[REDACTED]");
+    expect(() => parseConfigurationValue(token, "[REDACTED]")).toThrow();
+    expect(parseConfigurationValue(token, "00123")).toBe("00123");
+    expect(parseConfigurationValue(token, "")).toBe("");
   });
 
   test("secrets stay masked in display and redacted placeholders cannot be written", () => {

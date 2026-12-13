@@ -5,6 +5,7 @@ import ko from "../../public/locales/ko.json";
 import de from "../../public/locales/de.json";
 import fr from "../../public/locales/fr.json";
 import ru from "../../public/locales/ru.json";
+import { MAX_CRAFTING_COUNT, MIN_CRAFTING_COUNT } from "../../src/shared/CraftingCount";
 import { parseSweepPlan, serializeSweepPlan, sweepPlanAllowsMax } from "../../src/shared/SweepPlan";
 import { createExplorePlanEntry, parseExplorePlan } from "../../src/shared/ExplorePlan";
 import {
@@ -620,8 +621,8 @@ export function configurationFields(
     "artifact",
     "artifact.createTime",
     "configurationHelp.artifactCreateTimes",
-    1,
-    10,
+    MIN_CRAFTING_COUNT,
+    MAX_CRAFTING_COUNT,
     { storage: "string" }
   );
   select(
@@ -972,6 +973,8 @@ export function configurationFields(
     ["push_serverchan", "push.serverchan", "pushServerchan", true],
     ["push_feishu", "push.feishu", "pushFeishu", true],
     ["push_wecom", "push.wecom", "pushWecom", true],
+    ["push_gotify_url", "push.gotifyUrl", "pushGotifyUrl", false],
+    ["push_gotify_token", "push.gotifyToken", "pushGotifyToken", true],
     ["push_telegram_bot_token", "push.telegramToken", "pushTelegramToken", true],
     ["push_telegram_chat_id", "push.telegramChatId", "pushTelegramChatId", false],
     ["push_telegram_proxy", "push.telegramProxy", "pushTelegramProxy", true],

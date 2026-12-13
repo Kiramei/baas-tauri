@@ -5,6 +5,8 @@ export interface PushConfigValues {
   push_serverchan: string;
   push_feishu: string;
   push_wecom: string;
+  push_gotify_url: string;
+  push_gotify_token: string;
   push_telegram_bot_token: string;
   push_telegram_chat_id: string;
   push_telegram_proxy: string;
@@ -14,6 +16,8 @@ export interface PushConfigValues {
 const EXTENDED_PUSH_FIELDS = [
   "push_feishu",
   "push_wecom",
+  "push_gotify_url",
+  "push_gotify_token",
   "push_telegram_bot_token",
   "push_telegram_chat_id",
   "push_telegram_proxy",
@@ -52,11 +56,19 @@ export function normalizePushConfig(settings?: Partial<PushConfigValues>): PushC
     push_serverchan: settings?.push_serverchan ?? "",
     push_feishu: settings?.push_feishu ?? "",
     push_wecom: settings?.push_wecom ?? "",
+    push_gotify_url: settings?.push_gotify_url ?? "",
+    push_gotify_token: settings?.push_gotify_token ?? "",
     push_telegram_bot_token: settings?.push_telegram_bot_token ?? "",
     push_telegram_chat_id: settings?.push_telegram_chat_id ?? "",
     push_telegram_proxy: settings?.push_telegram_proxy ?? "",
     push_telegram_api: settings?.push_telegram_api ?? "",
   };
+}
+
+export function hasIncompleteGotifyCredentials(
+  settings: Pick<PushConfigValues, "push_gotify_url" | "push_gotify_token">
+): boolean {
+  return Boolean(settings.push_gotify_url.trim()) !== Boolean(settings.push_gotify_token.trim());
 }
 
 /** This describes saved credentials only; it makes no claim about network connectivity. */

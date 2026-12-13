@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  hasIncompleteGotifyCredentials,
   hasIncompleteTelegramCredentials,
   normalizePushConfig,
   serializePushConfig,
@@ -35,6 +36,8 @@ describe("notification channel configuration", () => {
     for (const key of [
       "push_feishu",
       "push_wecom",
+      "push_gotify_url",
+      "push_gotify_token",
       "push_telegram_bot_token",
       "push_telegram_chat_id",
       "push_telegram_proxy",
@@ -46,6 +49,8 @@ describe("notification channel configuration", () => {
     history.update("legacy", "push", {
       ...initial,
       push_after_error: false,
+      push_gotify_url: "https://push.invalid",
+      push_gotify_token: "unsupported-token",
       push_telegram_bot_token: "unsupported-token-fixture",
       push_feishu: "https://feishu.invalid/unsupported",
     });
@@ -96,6 +101,8 @@ describe("notification channel configuration", () => {
       ...source,
       push_feishu: "https://feishu.invalid/new",
       push_wecom: "https://wecom.invalid/new",
+      push_gotify_url: "https://push.invalid/gotify/",
+      push_gotify_token: "app-token",
       push_telegram_bot_token: "123456:test-only-token",
       push_telegram_chat_id: "-1000000000001",
       push_telegram_proxy: "",
@@ -110,6 +117,8 @@ describe("notification channel configuration", () => {
     const values = normalizePushConfig(legacy);
     expect(values.push_feishu).toBe("");
     expect(values.push_wecom).toBe("");
+    expect(values.push_gotify_url).toBe("");
+    expect(values.push_gotify_token).toBe("");
     expect(values.push_telegram_bot_token).toBe("");
     expect(values.push_telegram_chat_id).toBe("");
     expect(values.push_telegram_proxy).toBe("");
@@ -158,6 +167,30 @@ describe("notification channel configuration", () => {
       ...initial,
       push_wecom: "https://wecom.invalid/updated",
     });
+  });
+
+  test("Gotify saves each field independently and ignores blank credentials for readiness", () => {
+    const { history, writes } = fixture();
+    const initial = normalizePushConfig({ push_telegram_chat_id: "-1000" });
+    const url = "https://push.invalid/gotify/";
+    const partial = { ...initial, push_gotify_url: url };
+    const complete = { ...partial, push_gotify_token: "00123" };
+    expect(hasIncompleteGotifyCredentials(initial)).toBe(false);
+    expect(hasIncompleteGotifyCredentials(partial)).toBe(true);
+    expect(hasIncompleteGotifyCredentials({ ...complete, push_gotify_url: " " })).toBe(true);
+    expect(hasIncompleteGotifyCredentials(complete)).toBe(false);
+    history.ensure("profile", "push", initial, (value) => serializePushConfig(value, initial));
+    for (const draft of [partial, complete, { ...complete, push_gotify_token: "" }]) {
+      history.update("profile", "push", draft);
+      history.flush("profile");
+    }
+    expect(writes.map(({ patch }) => patch)).toEqual([
+      { push_gotify_url: url },
+      { push_gotify_token: "00123" },
+      { push_gotify_token: "" },
+    ]);
+    history.undo("profile");
+    expect(history.getDraft("profile", "push", initial)).toEqual(complete);
   });
 
   test("partial Telegram credentials can be saved and clearing a field disables the channel", () => {
