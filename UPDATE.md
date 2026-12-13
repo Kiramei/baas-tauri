@@ -1,3 +1,12 @@
+## 0.0.14.post1
+
+> Stage and story tasks now share one place in Plugins.
+
+- Open **Plugins → Auto push** for normal and hard missions, stories, Event Recap and current events. Changes save automatically. Auto push loads existing profile settings on first use and keeps previously saved plugin settings.
+- Find **Restore original artwork** in Plugins. The duplicate Stage and Other sections have been removed from Configuration.
+- On desktop, select plugins below the profile list and use the power button beside each supported plugin to enable or disable it. Team selection, equipment requests and inventory item sizes now take up less space.
+- Dragging Home sections no longer opens profile import. The Reload button now matches adjacent controls, and the Cafe advanced settings align with the other options.
+
 ## 0.0.14
 
 > Gotify notifications, past event stories, and more reliable desktop updates.
