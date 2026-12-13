@@ -32,7 +32,21 @@ BAAS Tauri 的 QQ 中文摘要放在 `release-notes/<公开版本>.md`。QQ 最�
 
 BAASX 的版本写入 `baasx/package.json`，并同步 `bun.lock` 的工作区版本。发行说明放在 `baasx/release-notes/<版本>.md`。
 
-将准备提交通过 PR 推广到 `main`，再在 `main` 上的发布提交创建对应标签。发布工作流会校验标签来源和版本清单。
+## 合并与发布
+
+仅发布一个产品时，只准备该产品的版本和说明。两个产品一起发布时可共用准备 PR 和同一个 `main` 提交，但仍分别创建标签、验证产物。
+
+1. 从最新 `dev` 准备改动。分别对比上次客户端和 BAASX 标签，确认新增功能所依赖的脚本后端已提供相应字段或任务。更新版本历史（[中文](../content/docs/zh/reference/release-history.mdx)、[英文](../content/docs/en/reference/release-history.mdx)）和受影响的使用指南。
+2. 按[分支规范](BRANCHES.md)提交准备 PR，质量和文档检查通过后 squash 到 `dev`。再由本仓库的 `dev` 向 `main` 提交 PR，使用合并提交。由 Source Dispatch 在条件满足时快进 `dev`，不要手动强推。
+3. 核对合并提交的文件树和版本清单。先检查远端标签、GitHub Releases（包括草稿），BAASX 还要检查 npm 上的 `baasx-cli`。如有同版本记录，先核实已有发布进度，不要移动标签或覆盖资产。
+4. 在已核对的 `main` 提交上创建并推送所需标签。只推本次标签，不用 `git push --tags`。正常标签推送会自动触发构建，无需再手动启动工作流。
+
+| 标签示例 | 触发的发布 | 正式版核验 |
+| --- | --- | --- |
+| `0.0.14` | Release App、Release WebUI Docker Image | 客户端为 GitHub Latest；检查各平台安装包、签名、稳定通道 `updater/update.json` 和 Docker 版本标签 |
+| `baasx-0.1.9` | Release baasx | 检查平台包与 `SHA256SUMS`、npm 的 `baasx-cli`、GitHub Packages；BAASX 不替换客户端 Latest |
+
+还要确认 CNB 同步、通知入队和涉及的 Wiki 部署结果。发布只完成一部分时，先查明失败环节，再按 [CI 恢复说明](CI.md)处理。
 
 ## 原生版本与公开版本
 
