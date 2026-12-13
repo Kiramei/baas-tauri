@@ -1,16 +1,16 @@
 {
-  "checkedAt": "2026-11-14T11:48:48.479Z",
+  "checkedAt": "2026-12-13T20:41:34.239Z",
   "basePath": "",
   "cases": 48,
   "failures": 0,
   "dataSha256": "aaff3a99b4075d86fe3038b47b2f58af2aeff587b27c4324d925b039c5b80703",
   "summarySha256": "46760d1928c90f8b4fade27ec2efd880f386e2305b4727ac57161992413c0bf1",
-  "exportIndexSha256": "5055c2f3297e3fa4f2c7e49b047d0e660ebb5976d7ebe21d06f8641644c71caf",
+  "exportIndexSha256": "4452a58ecee86cad7f950ff9f92f299b53ea0212ffa9835b6c7666efe5d87492",
   "testedSources": {
     "docs/components/NativePayloadBenchmark.tsx": "b40d2fe2f07afe90a583ef6936595d25527925cdc5c12e1363a6ac14ff43dad7",
-    "docs/content/docs/zh/reference/performance.mdx": "e7f2bc4a1abe17f57d9a3bacdcbc97e147fd2a7219e619cde5216433d4bac5f4",
-    "docs/content/docs/en/reference/performance.mdx": "5c42daddc98d3e6551df2677275b2d65bd5dbc93837eef2345e09448125eee24",
-    "docs/mdx-components.tsx": "4b02d7dc5151174f782fdd4ebb659464c95b531490fd1b0edab0368e9e2a9957",
+    "docs/content/docs/zh/reference/performance.mdx": "163500bc98646fc5aa26720bf644022ed55533c97364ec8f283ef8cb35bb881b",
+    "docs/content/docs/en/reference/performance.mdx": "9f95311d44a7b52099d57a620044df34dc9a84b700730ae36949e740bd650020",
+    "docs/mdx-components.tsx": "bd27de07bae249aaae9c24032f5b84e0cde14ca836da557f4cf237a0c455de67",
     "docs/app/global.css": "71b3eae41e838097e91487ce7db01657ca1e4cfa3d9c5f1c8c6c255818ad833f",
     "docs/scripts/check-native-payload.mjs": "ca101fd82536d4439e3e8821197ac562b9e5252242eba2afbefe1d93a22fce27"
   },
