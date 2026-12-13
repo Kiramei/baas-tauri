@@ -29,7 +29,7 @@ Browser checks require Playwright. Set `PLAYWRIGHT_MODULE` when it is installed 
 
 The documentation workflow can be run manually with `full`, `site`, or `readme` mode. The site mode builds the export and runs the browser and documentation-contract checks; the readme mode checks Markdown diffs and README links without a site build. Pull requests invoke these checks only for documentation changes. A source-only change therefore does not automatically recheck source-bound documentation contracts: run the site mode when a source change may affect examples, screenshots, or documented behavior. GitHub Pages deploys after changes to site inputs on `main`, or by manual dispatch.
 
-After changing the BAASX tutorials, run `node docs/scripts/check-baasx.mjs` against the static export. It checks all four terminal scenarios in both languages, themes, and viewport sizes, including typed commands, confirmation, reload, and keyboard focus. Its screenshots and report stay under `.cache/baasx-docs/`. The browser terminal is an offline teaching model; keep its supported operations aligned with `baasx/src` and label simplified behavior explicitly.
+After changing the BAASX guides, run `node docs/scripts/check-baasx.mjs` against the static export. It verifies installation commands and the localized screenshots on desktop and mobile in both themes. Capture replacement screens using `baasx --demo` with an isolated configuration directory. Record the reviewed captures in `evidence/baasx-screenshots.json` and the lossless conversion results in `evidence/webp-publication.json`.
 
 ## Content and Media
 

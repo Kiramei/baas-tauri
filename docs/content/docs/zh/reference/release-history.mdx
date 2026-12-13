@@ -5,6 +5,15 @@ description: BAAS Tauri 各版本更新内容、影响范围、升级建议和�
 
 本页记录 BAAS Tauri 桌面端、Android 端、更新器、文档站和运行时相关的版本变化。遇到升级后的异常时，先确认当前版本，再对照对应版本的“影响范围”和“升级建议”排查。
 
+## 客户端 0.0.14.post1
+
+[下载 0.0.14.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post1)
+
+- 在[插件 → 自动推图](../features/stages)设置并执行普通、困难、剧情、活动剧情回顾和当前活动。修改后自动保存。首次使用会带入配置档里的推图设置，已有插件设置的配置档会继续用原值，可按需导入。
+- [反和谐](../features/maintenance#反和谐)移到插件页。配置页移除了「推图」和「其他」。桌面端在配置档下方选择插件，点击名称右侧的电源按钮启停。
+- 编队、装备需求和棋盘备品的编辑更紧凑。拖动主页板块排序不再触发配置导入，重载按钮高度和摸头高级设置的缩进也已调整。
+- [BAASX 使用手册](../baasx)改用本地工作台截图。可在终端运行 `baasx --demo` 体验示例数据。
+
 ## 客户端 0.0.14 与 BAASX 0.1.9
 
 两个产品分别更新：[客户端安装包](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14) · [BAASX 独立包](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.9)。通过 npm 安装 BAASX 请使用 `npm install -g baasx-cli@0.1.9`。
