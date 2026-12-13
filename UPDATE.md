@@ -1,3 +1,13 @@
+## 0.0.14
+
+> Gotify notifications, past event stories, and more reliable desktop updates.
+
+- On desktop, WebUI and Android, open **Configuration → Push** to receive errors, completion notifications, or both via Gotify. Enter the server base URL and an application token. Update the script backend first if the fields are disabled.
+- Run **Event Recap** for past events separately from the current event's story. This task requires a compatible backend.
+- Crafting now accepts 1–999 attempts instead of 1–10. Available materials and slots still limit how many crafts can run.
+- Switching profiles brings the latest log entries into view and follows new entries. Closing the desktop window now honors the tray preference.
+- Desktop script updates verify that the managed backend has stopped before replacing files. Local Git reset failures now show the underlying error instead of switching mirrors unnecessarily.
+
 ## 0.0.13
 
 > Desktop startup and script updates, Android landscape controls, and configuration improvements.

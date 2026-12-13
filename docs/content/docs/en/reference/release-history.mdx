@@ -5,6 +5,27 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.14 and BAASX 0.1.9
+
+The two products update independently: [client downloads](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14) · [standalone BAASX](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.9). For npm, run `npm install -g baasx-cli@0.1.9`.
+
+- **Gotify notifications**: Update the script backend first. Open [Configuration → Push](../features/maintenance#gotify) on desktop, WebUI or Android, or [`/config` → Push](../baasx/configuration#gotify) in BAASX. Enter the server URL and application token, then select errors, completion or both.
+- **Event Recap**: Run past stories from [stage exploration](../features/stages) or `/oneoff` in BAASX. Use the separate event story task for the current event.
+- **Crafting**: The [crafting count](../features/crafting) now accepts 1–999 instead of 1–10. Available slots and materials still limit the actual number of crafts.
+- **Desktop and logs**: Logs follow new entries after switching profiles. Closing the main window respects the tray preference. Desktop updates verify that the managed backend has stopped and report local Git reset errors without blaming the mirror.
+
+## 0.0.13
+
+[Client 0.0.13](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.13) supports client updates during setup and shows full logs on failure. New desktop installations default to WebSocket and start profiles marked for autostart after connecting. Android adds start and stop buttons in landscape mode.
+
+## 0.0.12.post1
+
+[Client 0.0.12.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.12.post1) restores automated taps and fullscreen touch on Android 17, fixes macOS disk image packaging, and improves backend updates and source diagnostics in Docker WebUI.
+
+## 0.0.11 and 0.0.11.post1
+
+[0.0.11](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11) adds migration from the legacy PyQt interface and signed Linux AppImages. [0.0.11.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11.post1) keeps desktop setup available when the old installation folder is inaccessible.
+
 ## 0.0.10
 
 This version adds signed Android client updates, stable backend defaults and device-local MirrorChyan CDK management, alongside client interaction and release-workflow improvements. See the [0.0.10 release page](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.10) for packages and publication status.

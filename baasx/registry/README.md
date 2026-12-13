@@ -39,6 +39,8 @@ baasx --server ws://127.0.0.1:8190 --lang en
 | In the workbench | What you can do |
 | --- | --- |
 | `/profiles` | Select the profile you want to manage. |
+| `/config` | [Set up Gotify](https://baas.wiki/docs/en/baasx/configuration/#gotify) for errors or completion on a compatible backend. |
+| `/oneoff` | Run Event Recap without adding it to the daily schedule. |
 | `/tasks` | Browse daily tasks and open the one-off task list. |
 | `/scheduler` | Set task priorities, enable tasks, and edit execution times. |
 | `/logs` | Follow runtime logs for the selected profile. |
@@ -49,4 +51,4 @@ For a script-friendly example, run `baasx --demo --json status` to print sample 
 
 使用 `npm install -g baasx-cli` 安装，然后运行 `baasx --demo --lang zh` 体验中文工作台。若已全局安装旧包，请先运行 `npm uninstall -g @kiramei/baasx`。安装后仍通过 `baasx` 启动。
 
-[中文安装与连接指南](https://baas.wiki/docs/zh/baasx/installation/) · [中文命令参考](https://baas.wiki/docs/zh/baasx/cli/)
+[中文安装与连接指南](https://baas.wiki/docs/zh/baasx/installation/) · [Gotify 通知配置](https://baas.wiki/docs/zh/baasx/configuration/#gotify) · [中文命令参考](https://baas.wiki/docs/zh/baasx/cli/)

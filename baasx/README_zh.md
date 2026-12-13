@@ -102,7 +102,9 @@ bun run baasx --help
 
 扫荡与推图计划使用章、关、次数等行字段；白名单提供条目增删；队伍属性按桌面已有单元格修改。普通行编辑使用 `+` 添加、Backspace/Delete 删除；单值编辑按 Enter 保存。取消、校验失败或并发冲突不会提交修改；失败时保留当前编辑草稿。命令行和指令包的 `config_set` 也遵守同一字段白名单、类型、选项和条件校验。
 
-`/tasks` 的“一次性任务”入口或 `/oneoff` 可运行普通/困难推图、主线/社团/小故事，以及活动剧情、任务和挑战。选定后仍使用单任务运行确认；这些操作不加入 `/start` 的日常调度。也可使用 `/run start_explore_activity_story` 等真实后端任务 ID。
+使用 Gotify 时，先更新脚本后端，在 `/config` →「推送通知」中分别保存服务器基址（不加 `/message`）和应用令牌，再开启错误或完成通知。建议在工作台输入令牌，避免留在命令历史中。详见 [Gotify 配置](https://baas.wiki/docs/zh/baasx/configuration/#gotify)。
+
+`/tasks` 的“一次性任务”入口或 `/oneoff` 可运行普通/困难推图、主线/社团/小故事、活动剧情回顾，以及当前活动剧情、任务和挑战。选定后仍使用单任务运行确认；这些操作不加入 `/start` 的日常调度。往期剧情使用 `/run start_event_recap_story`，当前活动剧情使用 `/run start_explore_activity_story`。
 
 `/scheduler` 编辑当前配置档的真实任务调度，同时支持全部启用/禁用、重置执行时间，以及新增任务默认状态 `on` / `off` / `default`。每项任务可编辑：
 
