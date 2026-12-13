@@ -274,6 +274,16 @@ function launchFixture(
 }
 
 describe("save-confirmed stage execution", () => {
+  test("a one-shot command with no settings changes needs only the command channel", async () => {
+    const fixture = launchFixture();
+    delete fixture.state.connections.sync;
+    await expect(
+      runStageTaskAfterSave(fixture.getState, "first", "start_fhx", {}, fixture.flush)
+    ).resolves.toBe("started");
+    expect(fixture.commands.map(({ task }) => task)).toEqual(["start_fhx"]);
+    expect(fixture.writes).toEqual([]);
+  });
+
   test("a task reads the saved order only after this write's real ACK", async () => {
     const f = launchFixture();
     const patch = serializeStageConfig({ ...stage, main_story_regions: "3,1" }, [1, 2, 3]);

@@ -2,7 +2,7 @@
 
 A terminal workbench for Blue Archive Auto Script. Switch profiles, schedule daily tasks, and follow live logs from your terminal. Scripts can use the same CLI to read status as JSON.
 
-[Guide and interactive demo](https://baas.wiki/docs/en/baasx/) · [CLI reference](https://baas.wiki/docs/en/baasx/cli/) · [Standalone downloads](https://github.com/Kiramei/baas-tauri/releases?q=baasx-) · [中文指南](https://baas.wiki/docs/zh/baasx/)
+[Guide and workbench screenshots](https://baas.wiki/docs/en/baasx/) · [CLI reference](https://baas.wiki/docs/en/baasx/cli/) · [Standalone downloads](https://github.com/Kiramei/baas-tauri/releases?q=baasx-) · [中文指南](https://baas.wiki/docs/zh/baasx/)
 
 ## Install and try the demo
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,6 +6,15 @@ import PluginSchemaForm, {
   pluginArrayEntryDefault,
 } from "../../src/components/plugins/PluginSchemaForm";
 import { validatePluginValue, type PluginSchema } from "../../src/shared/Plugins";
+
+const platformFlag = Object.getOwnPropertyDescriptor(globalThis, "__WITH_ANDROID__");
+beforeEach(() => {
+  Object.defineProperty(globalThis, "__WITH_ANDROID__", { configurable: true, value: false });
+});
+afterEach(() => {
+  if (platformFlag) Object.defineProperty(globalThis, "__WITH_ANDROID__", platformFlag);
+  else Reflect.deleteProperty(globalThis, "__WITH_ANDROID__");
+});
 
 async function render(
   schema: PluginSchema,
@@ -60,7 +69,7 @@ describe("repeatable host-owned plugin forms", () => {
     );
     expect(markup).toContain("Equipment targets");
     expect(markup).toContain("Your equipment needs");
-    expect(markup).toContain("<select");
+    expect(markup).toContain('role="combobox"');
     expect(markup).toContain('type="number"');
     expect(markup).toContain('min="1"');
     expect(markup).toContain("1 / 2 entries");

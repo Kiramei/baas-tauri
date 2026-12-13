@@ -1,3 +1,4 @@
+/* global document, getComputedStyle, innerWidth */
 // Run against `bun run dev:webui --host 127.0.0.1 --port 8317` with Playwright installed.
 // PLAYWRIGHT_MODULE may point to an external installation; no backend/device is contacted.
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -55,7 +56,7 @@ try {
   await page.locator("[data-plugin-detail] input").first().waitFor({ timeout: 120000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(600);
-  const search = page.getByRole("textbox", { name: "搜索插件" });
+  const search = page.getByRole("searchbox", { name: "搜索插件" });
   const searchY = (await search.boundingBox()).y;
   const list = page.locator("[data-plugin-list-scroll]");
   await list.hover();
@@ -84,11 +85,12 @@ try {
   await page.waitForTimeout(200);
   m = await metrics();
   assert.equal(m['[data-page="plugins"]'].overflow, "auto");
-  assert.equal(m["[data-plugin-list-scroll]"].overflow, "visible");
+  assert.equal(m["[data-plugin-list-scroll]"].overflow, "auto");
+  assert(await page.locator("#desktop-profile-pane [data-plugin-list-scroll]").isVisible());
   await page.locator("[data-plugin-detail] input").last().scrollIntoViewIfNeeded();
   assert(await page.locator("[data-plugin-detail] input").last().isVisible());
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  console.log("PASS 1280px two columns; 1024px single scroll with last settings reachable");
+  console.log("PASS 1280px independent scroll and 1024px sidebar with reachable settings");
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.getByRole("button", { name: "新增配置", exact: true }).click();
   const dialog = page.getByRole("dialog");

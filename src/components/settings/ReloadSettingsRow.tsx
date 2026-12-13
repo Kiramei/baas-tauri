@@ -10,7 +10,7 @@ export function ReloadSettingsRow() {
       <CButton
         type="button"
         variant="secondary"
-        className="min-h-11 shrink-0"
+        className="h-8 shrink-0 px-3 py-0"
         aria-label={t("settings.ui.reloadInterface")}
         onClick={reloadWithoutPrompt}
       >

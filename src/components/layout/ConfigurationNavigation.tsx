@@ -8,11 +8,9 @@ import {
   Database,
   Dices,
   FileCode2,
-  Map,
   Puzzle,
   ScrollText,
   Server,
-  Settings2,
   Shield,
   ShoppingCart,
   Sword,
@@ -22,6 +20,7 @@ import {
 } from "lucide-react";
 import { FormSelect } from "@/components/ui/FormSelect";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { WorkspaceNavigationItem } from "./WorkspaceNavigationItem";
 import {
   filterConfigurationSections,
   type ConfigurationPlatform,
@@ -43,10 +42,8 @@ const sectionIcons = {
   server: Server,
   script: FileCode2,
   emulator: Database,
-  stage: Map,
   team: Users2Icon,
   push: ArrowUpFromLine,
-  other: Settings2,
   plugins: Puzzle,
 };
 
@@ -137,25 +134,16 @@ export default function ConfigurationNavigation({
                   {group === "feature" ? t("settings.feature") : t("settings.general")}
                 </h3>
                 <div className="space-y-1">
-                  {groupSections.map(({ id, title }) => {
-                    const Icon = sectionIcons[id];
-                    const active = selected === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-current={active ? "page" : undefined}
-                        disabled={disabled}
-                        onClick={() => onSelect(id)}
-                        className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 disabled:opacity-40 ${active ? "bg-sidebar-accent" : "enabled:hover:bg-sidebar-accent/70"}`}
-                      >
-                        <Icon size={16} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 truncate" title={t(i18nKey(title))}>
-                          {t(i18nKey(title))}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {groupSections.map(({ id, title }) => (
+                    <WorkspaceNavigationItem
+                      key={id}
+                      icon={sectionIcons[id]}
+                      label={t(i18nKey(title))}
+                      active={selected === id}
+                      disabled={disabled}
+                      onClick={() => onSelect(id)}
+                    />
+                  ))}
                 </div>
               </section>
             );

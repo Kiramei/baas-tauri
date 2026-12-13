@@ -38,7 +38,7 @@ describe("host-owned plugin rendering", () => {
     );
     expect(markup).toContain("数量");
     expect(markup).toContain("计算数量");
-    expect(markup).toContain("for=");
+    expect(markup).toContain('aria-label="数量"');
     expect(markup).toContain("&lt;script&gt;bad()&lt;/script&gt;");
     expect(markup).not.toContain("<script>");
   });
