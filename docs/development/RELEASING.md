@@ -48,6 +48,16 @@ BAASX 的版本写入 `baasx/package.json`，并同步 `bun.lock` 的工作区�
 
 还要确认 CNB 同步、通知入队和涉及的 Wiki 部署结果。发布只完成一部分时，先查明失败环节，再按 [CI 恢复说明](CI.md)处理。
 
+### 仅补同步 WebUI 镜像
+
+如果 Docker Hub 和 GHCR 都已推送成功，但后续缓存导出失败导致 CNB 同步被跳过，先核对两个仓库的版本标签、镜像摘要和提交。确认一致后，从 `main` 启动 **Release WebUI Docker Image**，填写原标签并勾选 `mirror-only`，例如：
+
+```sh
+gh workflow run release-docker.yml --ref main -f release-tag=0.0.14 -f mirror-only=true
+```
+
+此模式跳过构建，按 Docker Hub 的摘要复制所有架构。版本或提交不符、CNB 已有同名但摘要不同的版本时会停止。只有正式版或修订版的摘要仍与 Docker Hub 的 `latest` 一致时才同步 `latest`。完成后核对 CNB 的摘要。若仅 CNB 任务失败，直接重试原工作流的失败任务即可。
+
 ## 原生版本与公开版本
 
 `.rcN`、`.postN` 不是 SemVer，所以原生清单与公开名称分开保存：
