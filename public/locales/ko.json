@@ -1006,7 +1006,7 @@
     "arenaOpponent": "목록의 1·2·3번째 상대 중 선택합니다.",
     "arenaRefresh": "적절한 상대를 찾을 때 목록을 새로고침할 최대 횟수입니다.",
     "arenaStopAtFirstPlace": "1위일 때는 도전권을 사용하지 않고 전술 대회 보상만 수령합니다.",
-    "artifactCreateTimes": "작업당 1~10회 제조합니다.",
+    "artifactCreateTimes": "작업당 1~999회 제조합니다.",
     "artifactMaterialRule": "이 노드에 투입할 재료 희귀도입니다.",
     "artifactPhases": "제조할 노드 수를 선택하고 각 우선순위를 설정합니다.",
     "artifactRecommendedPriority": "학생을 선택하면 2차 노드 추천 순서를 적용합니다.",
