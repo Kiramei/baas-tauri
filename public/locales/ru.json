@@ -846,17 +846,13 @@
     }
   },
   "androidSetup": {
-    "authStatus": "Аутентификация: {{status}}",
     "awaitingConfirmation": "Ожидание подтверждения",
-    "backendStatus": "Серверная часть Python: {{status}}",
     "channelDev": "Development",
     "channelStable": "Stable",
     "channelTitle": "Choose the update channel",
     "clientAuth": "Authenticate session",
     "clientConnect": "Connect to local service",
     "clientSync": "Sync configuration",
-    "clientTitle": "App connection",
-    "configStatus": "Синхронизация конфигурации: {{status}}",
     "confirmInstall": "Подтвердить и установить",
     "continueLocal": "Продолжить с проверенными локальными ресурсами",
     "copied": "Copied",

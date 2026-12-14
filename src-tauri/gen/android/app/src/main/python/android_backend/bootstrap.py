@@ -4,6 +4,7 @@ import http.client
 import hashlib
 import types
 import os
+import re
 import shutil
 import socket
 import sys
@@ -137,7 +138,7 @@ def restart(files_dir=None, storage_root_or_port=None, port=None, native_library
 
 
 # Performs the start operation.
-def start(files_dir, storage_root_or_port, port=None, native_library_dir=None):
+def start(files_dir, storage_root_or_port, port=None, native_library_dir=None, elapsed_ms=0):
     global _BOOTSTRAP_CLAIMED
 
     # The normal service blocks, but its diagnostic HTTP server runs on a
@@ -148,12 +149,26 @@ def start(files_dir, storage_root_or_port, port=None, native_library_dir=None):
         if _BOOTSTRAP_CLAIMED:
             return dict(_BOOTSTRAP_STATUS)
         _BOOTSTRAP_CLAIMED = True
-    return _start_once(files_dir, storage_root_or_port, port, native_library_dir)
+    return _start_once(files_dir, storage_root_or_port, port, native_library_dir, elapsed_ms)
+
+
+def _startup_offset(ms):
+    seconds, fraction = divmod(ms, 1000)
+    return f"+{seconds}.{fraction:03d}s".rjust(9)
+
+
+# The installer and service also have their own clocks. Keep those in their
+# respective files, but show one time base in the combined startup stream.
+_SOURCE_TIMESTAMP = re.compile(
+    r"^(?:\[\+\s*\d+(?:\.\d+)?s\] |\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d+)? +(?=\[))"
+)
 
 
 class _StartupLogSink:
-    def __init__(self, path, max_bytes=4 * 1_048_576):
+    def __init__(self, path, max_bytes=4 * 1_048_576, started_ns=None):
         self.path = path
+        self.started_ns = time.monotonic_ns() if started_ns is None else started_ns
+        self.line_start = True
         self.max_bytes = max_bytes
         self.written = 0
         self.lock = threading.RLock()
@@ -164,6 +179,8 @@ class _StartupLogSink:
         # per-stream handle can be closed by the other stream during rotation,
         # losing the original error just when the startup log is most useful.
         with self.lock:
+            if not text:
+                return
             if self.written > self.max_bytes:
                 self.handle.close()
                 try:
@@ -174,8 +191,17 @@ class _StartupLogSink:
                 else:
                     self.handle = self.path.open("w", encoding="utf-8", buffering=1)
                     self.written = 0
-            self.handle.write(text)
-            self.written += len(text.encode("utf-8"))
+                    self.line_start = True
+            # A single print can span writes, and tracebacks can span lines.
+            # Keep stdout/stderr on one monotonic clock, even across rotation.
+            elapsed = (time.monotonic_ns() - self.started_ns) // 1_000_000
+            prefix = _startup_offset(elapsed) + " "
+            for line in text.splitlines(keepends=True):
+                if self.line_start and line not in ("\n", "\r", "\r\n"):
+                    line = prefix + _SOURCE_TIMESTAMP.sub("", line, count=1)
+                self.line_start = line.endswith(("\n", "\r"))
+                self.handle.write(line)
+                self.written += len(line.encode("utf-8"))
 
     def flush(self):
         with self.lock:
@@ -203,8 +229,10 @@ class _StartupOutput:
         return getattr(self.original, name)
 
 
-def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=None):
+def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=None, elapsed_ms=0):
     global _BOOTSTRAP_STATUS
+    started_ns = time.monotonic_ns() - elapsed_ms * 1_000_000
+    started_at = time.time() - elapsed_ms / 1000
 
     if port is None:
         port = storage_root_or_port
@@ -215,7 +243,7 @@ def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=N
     root.mkdir(parents=True, exist_ok=True)
     startup_log_path = Path(files_dir).parent / "cache" / "android-startup.log"
     startup_log_path.parent.mkdir(parents=True, exist_ok=True)
-    startup_log = _StartupLogSink(startup_log_path)
+    startup_log = _StartupLogSink(startup_log_path, started_ns=started_ns)
     sys.stdout = _StartupOutput(sys.stdout, startup_log)
     sys.stderr = _StartupOutput(sys.stderr, startup_log)
     if str(root) not in sys.path:
@@ -229,7 +257,7 @@ def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=N
         "root": str(root),
         "storageRoot": str(storage_root),
         "source": "runtime-repository",
-        "startedAt": time.time(),
+        "startedAt": started_at,
         "steps": _initial_steps(),
         "updatedAt": time.time(),
         "resourcesReady": False,
@@ -1477,6 +1505,7 @@ def _patch_android_ocr_module_injection(root):
 # virtual-display bridge.
 def _patch_android_native_capture_runtime(root):
     # Applied last: legacy scrcpy/ADB patches must not select a second device path.
+    _patch_legacy_device_init(root)
     target = root / "service" / "android_local_device.py"
     if target.parent.exists():
         # Chaquopy may store modules as bytecode in a zip. Import the APK-owned
@@ -1520,6 +1549,40 @@ def _patch_android_native_capture_runtime(root):
         "    # BAAS_ANDROID_NATIVE_CAPTURE_INJECTION_V1\n"
         "    if os.getenv('BAAS_ANDROID_NATIVE_CAPTURE') == '1':\n"
         "        return False\n",
+    )
+
+
+def _patch_legacy_device_init(root):
+    """Bridge backends which still probe the fixed ATX port during task startup."""
+    utils = root / "core/utils.py"
+    if not utils.is_file() or "def is_android_native_capture(" in utils.read_text(encoding="utf-8"):
+        return
+    fixed_serial = '    return os.getenv("BAAS_ANDROID_U2_SERIAL", ANDROID_DEFAULT_U2_SERIAL).strip() or ANDROID_DEFAULT_U2_SERIAL\n'
+    _replace_once(
+        utils, "from android_backend.native_device import local_device_port", fixed_serial,
+        '    if is_android_runtime() and env_enabled("BAAS_ANDROID_NATIVE_CAPTURE"):\n'
+        '        from android_backend.native_device import local_device_port\n'
+        '        return "127.0.0.1:" + local_device_port()\n' + fixed_serial,
+    )
+    probe = "    check_atx(baas)\n    baas.last_refresh_u2_time = time.time()\n"
+    _replace_once(
+        root / "core/device/resolution.py", "from android_backend.native_device import game_resolution", probe,
+        '    if utils.is_android_runtime() and utils.env_enabled("BAAS_ANDROID_NATIVE_CAPTURE"):\n'
+        '        from android_backend.native_device import game_resolution\n'
+        '        return game_resolution(baas)\n' + probe,
+    )
+    _replace_once(
+        root / "core/Baas_thread.py", "BAAS_ANDROID_NATIVE_CAPTURE",
+        "                    if time.time() - self.last_refresh_u2_time > 10800:\n",
+        '                    if not utils.env_enabled("BAAS_ANDROID_NATIVE_CAPTURE") and time.time() - self.last_refresh_u2_time > 10800:\n',
+    )
+    _replace_once(
+        root / "module/refresh_uiautomator2.py", "BAAS_ANDROID_NATIVE_CAPTURE",
+        "    if not self.is_android_device:\n",
+        "    from core import utils\n"
+        '    if utils.is_android_runtime() and utils.env_enabled("BAAS_ANDROID_NATIVE_CAPTURE"):\n'
+        "        return True\n"
+        "    if not self.is_android_device:\n",
     )
 
 

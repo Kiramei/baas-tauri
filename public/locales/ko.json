@@ -846,17 +846,13 @@
     }
   },
   "androidSetup": {
-    "authStatus": "인증: {{status}}",
     "awaitingConfirmation": "확인 대기",
-    "backendStatus": "Python 백엔드: {{status}}",
     "channelDev": "Development",
     "channelStable": "Stable",
     "channelTitle": "Choose the update channel",
     "clientAuth": "Authenticate session",
     "clientConnect": "Connect to local service",
     "clientSync": "Sync configuration",
-    "clientTitle": "App connection",
-    "configStatus": "설정 동기화: {{status}}",
     "confirmInstall": "확인 후 설치",
     "continueLocal": "검증된 로컬 리소스로 계속",
     "copied": "Copied",

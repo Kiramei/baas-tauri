@@ -846,17 +846,13 @@
     }
   },
   "androidSetup": {
-    "authStatus": "身份认证：{{status}}",
     "awaitingConfirmation": "等待确认",
-    "backendStatus": "Python 后端：{{status}}",
     "channelDev": "开发版",
     "channelStable": "稳定版",
     "channelTitle": "选择更新通道",
     "clientAuth": "验证会话",
     "clientConnect": "连接本地服务",
     "clientSync": "同步配置",
-    "clientTitle": "应用连接",
-    "configStatus": "配置同步：{{status}}",
     "confirmInstall": "确认并安装",
     "continueLocal": "使用已验证的本地资源继续",
     "copied": "已复制",

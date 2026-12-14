@@ -846,17 +846,13 @@
     }
   },
   "androidSetup": {
-    "authStatus": "Authentification : {{status}}",
     "awaitingConfirmation": "En attente de confirmation",
-    "backendStatus": "Backend Python : {{status}}",
     "channelDev": "Development",
     "channelStable": "Stable",
     "channelTitle": "Choose the update channel",
     "clientAuth": "Authenticate session",
     "clientConnect": "Connect to local service",
     "clientSync": "Sync configuration",
-    "clientTitle": "App connection",
-    "configStatus": "Synchronisation de la configuration : {{status}}",
     "confirmInstall": "Confirmer et installer",
     "continueLocal": "Continuer avec les ressources locales vérifiées",
     "copied": "Copied",

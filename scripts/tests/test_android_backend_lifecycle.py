@@ -216,7 +216,7 @@ class AndroidBackendLifecycleTest(unittest.TestCase):
             fresh_process = load_bootstrap()
             with patch.object(fresh_process, "_start_once", return_value={"ok": False, "stage": "starting"}) as start:
                 fresh_process.start(files, root, port)
-                start.assert_called_once_with(files, root, port, None)
+                start.assert_called_once_with(files, root, port, None, 0)
 
 
 if __name__ == "__main__":

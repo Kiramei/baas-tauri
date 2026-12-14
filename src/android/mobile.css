@@ -449,3 +449,35 @@ html[data-app-platform="android"][data-android-keyboard-visible="true"] {
     display: none;
   }
 }
+
+/* Keep the current action and the log visible on short landscape displays. */
+[data-android-setup] .android-setup-body {
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.android-setup-summary {
+  max-height: 65%;
+}
+
+@media (min-width: 740px), (min-aspect-ratio: 6/5) and (min-width: 560px) {
+  [data-android-setup] .android-setup-body {
+    flex-direction: row;
+  }
+
+  .android-setup-summary {
+    width: clamp(230px, 35%, 340px);
+    max-height: 100%;
+  }
+}
+
+@media (min-width: 740px) and (min-height: 660px) {
+  [data-android-setup] .android-setup-body {
+    gap: clamp(20px, 3vw, 36px);
+    padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  }
+  .android-setup-summary {
+    width: clamp(284px, 34%, 340px);
+  }
+}

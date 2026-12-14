@@ -313,6 +313,16 @@ const checkBackendUpdater = async () => {
   );
 };
 
+/** Join the Android poller without making script readiness wait on APK metadata. */
+export function checkAndroidClientAlongsideBackend(manual = false) {
+  if (!__WITH_ANDROID__ || !__WITH_TAURI__) return;
+  const state = useWebSocketStore.getState();
+  const apk = state.versionStore.tauri;
+  const fresh = apk?.lastChecked && Date.now() - apk.lastChecked < UPDATE_CHECK_INTERVAL_MS;
+  if (apk?.checking || (!manual && fresh)) return;
+  void state.checkTauriUpdater();
+}
+
 export function refreshDesktopBackendVersion() {
   nativeBackendVersionCheck = null;
   useWebSocketStore.setState((state) => ({
@@ -786,7 +796,8 @@ export const useWebSocketStore = create<WebSocketState>()(
         }));
 
         if (update.updateAvailable && update.version) {
-          if (notify && (visible || tauriUpdaterNotifiedVersion !== update.version)) {
+          // Android presents its own single actionable notification once the UI is ready.
+          if (!__WITH_ANDROID__ && notify && (visible || tauriUpdaterNotifiedVersion !== update.version)) {
             toast.info(t("update.tauriAvailable"), { description: update.version });
             tauriUpdaterNotifiedVersion = update.version;
           }
