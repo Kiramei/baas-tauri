@@ -238,7 +238,9 @@ try {
   }
   assert.ok(currentDisplay.active && currentDisplay.displayId > 0);
   report.displayId = currentDisplay.displayId;
-  adb(["forward", "tcp:12093", "tcp:7912"]);
+  const devicePort = Number(runAs(["cat", "files/android-local-device-port"]).toString().trim());
+  assert.ok(Number.isInteger(devicePort) && devicePort > 0 && devicePort <= 65535);
+  adb(["forward", "tcp:12093", `tcp:${devicePort}`]);
   token = runAs(["cat", "files/android-local-device-token"]).toString().trim();
   assert.equal(await (await fetch("http://127.0.0.1:12093/version")).text(), "baas-shizuku-display-1");
   assert.equal((await fetch("http://127.0.0.1:12093/info")).status, 403);

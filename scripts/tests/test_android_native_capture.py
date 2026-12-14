@@ -53,17 +53,65 @@ class NativeCaptureTest(unittest.TestCase):
             first = manager.read_text()
             bootstrap._patch_android_native_capture_runtime(root)
             self.assertEqual(first, manager.read_text())
+            # The first launch after an APK upgrade can retain the old V1 block.
+            manager.write_text(first.replace(
+                "            from android_backend.native_device import local_device_port\n"
+                "            normalized['adbPort'] = local_device_port()",
+                "            normalized['adbPort'] = '7912'"), encoding="utf-8")
+            bootstrap._patch_android_native_capture_runtime(root)
+            self.assertEqual(first, manager.read_text())
             namespace = {}
             exec(first, namespace)
-            with patch.dict(os.environ, {"BAAS_ANDROID_NATIVE_CAPTURE": "1"}):
+            (root / "android-local-device-port").write_text("39201")
+            with patch.dict(os.environ, {"BAAS_ANDROID_NATIVE_CAPTURE": "1",
+                                         "BAAS_ANDROID_INTERNAL_FILES_DIR": directory}), \
+                    patch.dict(sys.modules, {"android_backend.native_device": load("native_device")}):
                 normalized = namespace["Manager"].normalize({"server": "JP", "custom": 7})
                 self.assertEqual(normalized["screenshot_method"], "android_local")
                 self.assertEqual(normalized["control_method"], "android_local")
-                self.assertEqual(normalized["adbPort"], "7912")
+                self.assertEqual(normalized["adbPort"], "39201")
                 self.assertEqual(normalized["custom"], 7)
                 exec(injection.read_text(), namespace)
                 self.assertFalse(namespace["_scrcpy_virtual_display_enabled"]())
             self.assertIn("from android_backend.native_device import", (root / "service/android_local_device.py").read_text())
+
+    def test_native_and_cached_compatibility_clients_follow_rebound_bridge(self):
+        native = load("native_device")
+        bootstrap = load("bootstrap")
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ), \
+                patch.dict(sys.modules, {"android_backend.native_device": native}):
+            root = Path(directory)
+            bootstrap._configure_environment(directory, 8190)
+            Path(os.environ["BAAS_ANDROID_LOCAL_TOKEN_FILE"]).write_text("test-token")
+            port_file = root / "android-local-device-port"
+            bootstrap._write_uiautomator2_stub(root)
+            spec = importlib.util.spec_from_file_location("uiautomator2", root / "uiautomator2/__init__.py")
+            stub = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = stub
+            spec.loader.exec_module(stub)
+            port_file.write_text("39201")
+            device = stub.connect("127.0.0.1:7912")
+            self.assertEqual(device.serial, "127.0.0.1:39201")
+            with patch.object(native, "urlopen") as send:
+                send.return_value.__enter__.return_value.read.return_value = b'{"result": true}'
+                for port in ("39201", "43820"):
+                    port_file.write_text(port)
+                    self.assertTrue(native._rpc("deviceInfo", []))
+                    request = send.call_args.args[0]
+                    self.assertEqual(request.full_url, f"http://127.0.0.1:{port}/jsonrpc/0")
+                    self.assertEqual(request.get_header("X-baas-token"), "test-token")
+                    self.assertEqual(device._url("/jsonrpc/0"), request.full_url)
+                send.reset_mock()
+                for invalid in (None, "0", "65536", "7912/other"):
+                    if invalid is None:
+                        port_file.unlink()
+                    else:
+                        port_file.write_text(invalid)
+                    with self.assertRaises(RuntimeError):
+                        native._rpc("deviceInfo", [])
+                    with self.assertRaises(RuntimeError):
+                        device._url("/jsonrpc/0")
+                send.assert_not_called()
 
     def test_control_uses_local_rpc_and_preserves_duration(self):
         native = load("native_device")

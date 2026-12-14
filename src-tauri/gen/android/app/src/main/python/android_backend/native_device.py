@@ -13,13 +13,25 @@ from urllib.request import Request, urlopen
 ANDROID_LOCAL_METHOD = "android_local"
 
 
+def local_device_port():
+    """The UI can restart and rebind while the Python service stays alive."""
+    try:
+        path = Path(os.environ["BAAS_ANDROID_INTERNAL_FILES_DIR"]) / "android-local-device-port"
+        port = int(path.read_text(encoding="ascii").strip())
+        if 0 < port <= 65535:
+            return str(port)
+    except (KeyError, OSError, ValueError) as error:
+        raise RuntimeError("Android local-device port is unavailable") from error
+    raise RuntimeError("Invalid Android local-device port")
+
+
 def _rpc(method, params):
     token_path = os.environ.get("BAAS_ANDROID_LOCAL_TOKEN_FILE", "")
     if not token_path:
         raise RuntimeError("Android local-device token is unavailable")
     token = Path(token_path).read_text(encoding="utf-8").strip()
     request = Request(
-        "http://127.0.0.1:7912/jsonrpc/0",
+        f"http://127.0.0.1:{local_device_port()}/jsonrpc/0",
         data=json.dumps({"jsonrpc": "2.0", "id": "native-device", "method": method, "params": params}).encode(),
         headers={"Content-Type": "application/json", "x-baas-token": token},
         method="POST",

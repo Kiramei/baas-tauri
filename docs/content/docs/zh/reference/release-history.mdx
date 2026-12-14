@@ -5,6 +5,14 @@ description: BAAS Tauri 各版本更新内容、影响范围、升级建议和�
 
 本页记录 BAAS Tauri 桌面端、Android 端、更新器、文档站和运行时相关的版本变化。遇到升级后的异常时，先确认当前版本，再对照对应版本的“影响范围”和“升级建议”排查。
 
+## 客户端 0.0.14.post2
+
+[下载 0.0.14.post2](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post2)
+
+- **Windows 更新**时，如果能确认原后端已退出或进程号已被复用，客户端会清理失效记录。仍无法确认归属时，更新会暂停并显示原因。请先退出旧后端，再重试更新。
+- **Android 截图**使用独立的本机端口，电脑端 uiautomator2 可以继续使用 7912。Android 界面重启后，后台服务会自动读取新端口。切换客户端前请先暂停游戏任务，避免同时操作。
+- **Android 启动**兼容新版脚本后端的 OCR 初始化流程。启动失败时保留原始错误，方便定位问题。
+
 ## 客户端 0.0.14.post1
 
 [下载 0.0.14.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post1)

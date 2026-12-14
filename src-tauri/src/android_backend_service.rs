@@ -123,6 +123,7 @@ struct ShizukuDisplayLaunchRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct ShizukuDisplayResult {
     display_id: i32,
+    local_device_port: u16,
 }
 
 struct AndroidBackendService<R: Runtime>(PluginHandle<R>);
@@ -307,7 +308,7 @@ pub fn start_shizuku_display<R: Runtime>(
     width: u32,
     height: u32,
     density: u32,
-) -> Result<i32, String> {
+) -> Result<(i32, u16), String> {
     app.state::<AndroidBackendService<R>>()
         .0
         .run_mobile_plugin::<ShizukuDisplayResult>(
@@ -318,7 +319,7 @@ pub fn start_shizuku_display<R: Runtime>(
                 density,
             },
         )
-        .map(|result| result.display_id)
+        .map(|result| (result.display_id, result.local_device_port))
         .map_err(|error| format!("failed to create Shizuku virtual display: {error}"))
 }
 

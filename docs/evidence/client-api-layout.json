@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-13T20:41:11.097Z",
+  "checkedAt": "2026-12-14T08:07:20.041Z",
   "cases": 8,
   "failures": 0,
   "nativeCommandsExecuted": false,
@@ -21,8 +21,8 @@
     "src-tauri/src/lib.rs": "cd1769ac461740e24c8904373b30997c8fc5011eaa2d98148102bbcc023e439c",
     "src-tauri/src/platform/desktop.rs": "f0fba252e86200f7c2da405be4acfa806bc4a3687364cdb3b6578a98ef5d37a1",
     "src-tauri/src/platform/android.rs": "6515c6faeecb99f27bc0c4553e83c00edd25342fd4cc74d83defa1c67e4a808e",
-    "src-tauri/src/commands.rs": "df837a2fa0067cf562b8f719b7226ab0288604bbe0df641db0cbb7dfb1080996",
-    "src-tauri/src/mobile_commands.rs": "c29d337da0d18e44e1c7b69792ae645ed5ed1d2a60d1379d314d2a209381272a",
+    "src-tauri/src/commands.rs": "e25465e8942b05f601c98bdc3cadb5f8977ef83ce73b7619e09f5966b13ce4e4",
+    "src-tauri/src/mobile_commands.rs": "0ed14397b82a2b1bf4f164be41dd0f4349875b35832d984d5d8c4f70756c75c6",
     ".github/workflows/docs-validation.yml": "b500e2781342209fe08e9e38c853c165f02405b572d8091570c1fc5fe3fb6c98",
     "docs/content/docs/en/reference/client-api.mdx": "59fba1c1755fe0716fe42c26718845411ab8b8f9bb5a4bda5498773ec360b94f",
     "docs/content/docs/zh/reference/client-api.mdx": "93e37556050f1b32626a0a51511ab6348dd849c81d4b1c857f7bf5839c37cd0c"

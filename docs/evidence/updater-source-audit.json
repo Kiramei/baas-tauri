@@ -1628,5 +1628,53 @@
       "README.md": "b51e09447677e5796e24939841d0abf65f1b0ba83d429329a101e986cbc013f9",
       "README_zh.md": "76e6d9044f17916011c8ea65e47d887fb4265b9a0b98cee6188c5dc59e9a6973"
     }
+  },
+  "androidBridgeAndBackendPidSupplement": {
+    "checkedAt": "2026-12-14T08:08:38Z",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Android loopback port discovery and coexistence with desktop atx-agent on port 7912",
+      "Embedded OCR startup probes and error reporting with current backends",
+      "Windows stale PID handling and backend ownership checks before replacement"
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "39e2a923dbcd0559c787e7647796d7249bcb36d5",
+        "sha256": "e25465e8942b05f601c98bdc3cadb5f8977ef83ce73b7619e09f5966b13ce4e4",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/mobile_commands.rs",
+        "revision": "39e2a923dbcd0559c787e7647796d7249bcb36d5",
+        "sha256": "0ed14397b82a2b1bf4f164be41dd0f4349875b35832d984d5d8c4f70756c75c6",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/bootstrap.py",
+        "revision": "39e2a923dbcd0559c787e7647796d7249bcb36d5",
+        "sha256": "ffabbc57458fd4e97c1e9c569a04797d2100139d0aa2fffc151b29d13020682c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/native_device.py",
+        "revision": "39e2a923dbcd0559c787e7647796d7249bcb36d5",
+        "sha256": "82af51de23e7f47b9539448d1d9670011ad157bc8019d3ca86d180b0aa90327b",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/resource_readiness.py",
+        "revision": "39e2a923dbcd0559c787e7647796d7249bcb36d5",
+        "sha256": "95975d19486d2a17401e1d69485d4d1e3c3bd4940c6d22826bfb02baadd6e94b",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/guide/android.mdx": "2f654b5092da34a3e44b21a22c5bf547dd818ce33bf92c44d57f94bd73f3d97d",
+      "docs/content/docs/en/android/updates.mdx": "5f8acd3fed4e6b954651f3c4154f21b66e6c4dcc2510d6a514a8babfd2a5895c",
+      "docs/content/docs/zh/guide/android.mdx": "281108daab25792fe9ef3d68a71963d31466ce3154b9c906733707e45d364162",
+      "docs/content/docs/zh/android/updates.mdx": "f8524ba3aa36701d48995b8001b78b6401986bcfc55dbb15446fc638f1935b32"
+    }
   }
 }

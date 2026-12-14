@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 /** Authenticated loopback adapter used by the embedded Python automation runtime. */
 object BaasLocalDeviceServer {
   private const val TAG = "BaasLocalDeviceServer"
-  private const val PORT = 7912
+  private const val PORT_FILE = "android-local-device-port"
   private const val TOKEN_HEADER = "x-baas-token"
   private const val TOKEN_FILE = "android-local-device-token"
   private val lock = Any()
@@ -35,27 +35,38 @@ object BaasLocalDeviceServer {
     Thread(runnable, "baas-local-device-client").apply { isDaemon = true }
   }
 
-  fun start(context: Context) {
-    if (serverSocket != null) return
+  fun start(context: Context): Int {
+    serverSocket?.let { return it.localPort }
     synchronized(lock) {
-      if (serverSocket != null) return
+      serverSocket?.let { return it.localPort }
       val appContext = context.applicationContext
       authToken = loadOrCreateToken(appContext)
-      val socket = ServerSocket().apply {
-        reuseAddress = true
-        bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT))
+      // Do not compete with the desktop atx-agent on 7912. The Python service
+      // can outlive the UI process, so publish each new binding atomically.
+      val socket = ServerSocket()
+      try {
+        socket.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+        val pending = File(appContext.filesDir, "$PORT_FILE.tmp")
+        pending.writeText(socket.localPort.toString())
+        if (!pending.renameTo(File(appContext.filesDir, PORT_FILE))) {
+          throw java.io.IOException("Could not publish the local device port")
+        }
+      } catch (error: Exception) {
+        socket.close()
+        throw error
       }
       serverSocket = socket
       Thread({ acceptLoop(appContext, socket) }, "baas-local-device-server").apply {
         isDaemon = true
         start()
       }
+      return socket.localPort
     }
   }
 
   fun videoStreamAccess(context: Context): Pair<String, String> {
-    start(context)
-    return "http://127.0.0.1:$PORT/game-stream" to authToken
+    val port = start(context)
+    return "http://127.0.0.1:$port/game-stream" to authToken
   }
 
   /** Establishes the Binder stream on the caller thread; HTTP workers only forward its bytes. */
