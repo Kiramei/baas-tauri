@@ -1,11 +1,11 @@
 {
-  "checkedAt": "2026-12-14T08:10:03.118Z",
+  "checkedAt": "2026-12-14T08:16:57.449Z",
   "basePath": "",
   "cases": 48,
   "failures": 0,
   "dataSha256": "aaff3a99b4075d86fe3038b47b2f58af2aeff587b27c4324d925b039c5b80703",
   "summarySha256": "46760d1928c90f8b4fade27ec2efd880f386e2305b4727ac57161992413c0bf1",
-  "exportIndexSha256": "25658afaee4a8152eff46612dfdb0ec693b498b569f80eeb453b44da030c6c72",
+  "exportIndexSha256": "cec3af7038b2a515e5ad693c15370ae6edb363cbb64b93186c53a8199807c8b6",
   "testedSources": {
     "docs/components/NativePayloadBenchmark.tsx": "b40d2fe2f07afe90a583ef6936595d25527925cdc5c12e1363a6ac14ff43dad7",
     "docs/content/docs/zh/reference/performance.mdx": "163500bc98646fc5aa26720bf644022ed55533c97364ec8f283ef8cb35bb881b",

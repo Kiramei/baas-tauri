@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-14T08:09:00.586Z",
+  "checkedAt": "2026-12-14T08:16:59.764Z",
   "basePath": "",
   "cases": 64,
   "failures": 0,
@@ -13,7 +13,7 @@
   },
   "dataSha256": "b10d06ee14a9c7e453a19c0890e83b59630fb733303e8f5c06b850c9cfff7510",
   "summarySha256": "b368d043a6645801f82862391a22297a494ecf23bea7477444faf4e3998e174b",
-  "exportIndexSha256": "25658afaee4a8152eff46612dfdb0ec693b498b569f80eeb453b44da030c6c72",
+  "exportIndexSha256": "cec3af7038b2a515e5ad693c15370ae6edb363cbb64b93186c53a8199807c8b6",
   "results": [
     {
       "locale": "zh",
