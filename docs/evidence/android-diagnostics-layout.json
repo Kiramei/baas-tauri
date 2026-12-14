@@ -1,11 +1,11 @@
 {
-  "checkedAt": "2026-12-13T20:41:23.087Z",
+  "checkedAt": "2026-12-14T08:07:30.554Z",
   "cases": 8,
   "failures": 0,
   "testedSources": {
-    "docs/content/docs/zh/guide/android.mdx": "474184e3b7f91a13f419a08a5995e4037a3809acc21cdd9673e489b3d76ed744",
+    "docs/content/docs/zh/guide/android.mdx": "281108daab25792fe9ef3d68a71963d31466ce3154b9c906733707e45d364162",
     "docs/content/docs/zh/reference/troubleshooting.mdx": "ec44fc7aa24b5bf0bba7658fadf041d0f03c6f2345783a6c6c65194c199b04d5",
-    "docs/content/docs/en/guide/android.mdx": "dd54818e002e78b4785f9bcc2e714343db720e8316dd6a50262174e106cd18c0",
+    "docs/content/docs/en/guide/android.mdx": "2f654b5092da34a3e44b21a22c5bf547dd818ce33bf92c44d57f94bd73f3d97d",
     "docs/content/docs/en/reference/troubleshooting.mdx": "bbd0dad5efe94c0c087430a973f38d3964289f055b230c38384c9ebb60aa3dfc"
   },
   "results": [

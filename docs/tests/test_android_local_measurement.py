@@ -1,4 +1,7 @@
 import importlib.util
+import io
+import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -25,6 +28,22 @@ def fixture_frame(token=31001, inputs=7, frame=95, duration=300):
 
 
 class AndroidLocalMeasurementTest(unittest.TestCase):
+    def test_guard_follows_the_local_bridge_across_ui_restarts(self):
+        measure = object.__new__(worker.Measurement)
+        measure.cancelled = lambda: None
+        measure.token = "fixture-token"
+        ports = iter(["39171", "39493"])
+        native = SimpleNamespace(local_device_port=lambda: next(ports))
+        info = {"currentPackageName": worker.TARGET, "displayWidth": 1280, "displayHeight": 720}
+        with patch.dict(sys.modules, {"android_backend.native_device": native}), \
+                patch.object(worker, "urlopen") as request:
+            for port in (39171, 39493):
+                request.return_value = io.BytesIO(json.dumps(info).encode())
+                measure.guard()
+                sent = request.call_args.args[0]
+                self.assertEqual(sent.full_url, f"http://127.0.0.1:{port}/info")
+                self.assertEqual(sent.get_header("X-baas-token"), measure.token)
+
     def test_probe_and_formal_plans_keep_distinct_sample_counts(self):
         for probe, capture, control in [(True, 8, 3), (False, 400, 216)]:
             plan = worker.measurement_plan(probe)

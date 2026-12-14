@@ -385,6 +385,7 @@ private class BackendActivitySession(
     background(invoke) {
       val context = activity.applicationContext
       ShizukuController.prebind(context)
+      val (videoStreamUrl, videoStreamToken) = BaasLocalDeviceServer.videoStreamAccess(context)
       val intent = Intent(context, BaasForegroundService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         context.startForegroundService(intent)
@@ -393,7 +394,6 @@ private class BackendActivitySession(
       }
       val result = JSObject()
       result.put("pipePath", File(context.filesDir, "baas-service.sock").absolutePath)
-      val (videoStreamUrl, videoStreamToken) = BaasLocalDeviceServer.videoStreamAccess(context)
       result.put("videoStreamUrl", videoStreamUrl)
       result.put("videoStreamToken", videoStreamToken)
       result
@@ -512,6 +512,7 @@ private class BackendActivitySession(
     val args = invoke.getArgs()
     background(invoke, changesSession = true) {
       val result = JSObject()
+      result.put("localDevicePort", BaasLocalDeviceServer.start(activity))
       result.put(
         "displayId",
         ShizukuController.startVirtualDisplay(

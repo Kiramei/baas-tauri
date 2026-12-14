@@ -5,6 +5,14 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.14.post2
+
+[Download 0.0.14.post2](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post2)
+
+- **Windows updates** discard stale process records when the original backend has verifiably exited or its PID has been reused. If ownership remains uncertain, the update stops and explains why. Close the old backend before retrying.
+- **Android screenshots** use a separate local port, leaving port 7912 available for desktop uiautomator2. The backend reads the new port when the Android interface restarts. Pause game tasks before switching clients to avoid conflicting input.
+- **Android startup** supports the OCR initialization flow used by newer script backends and preserves the original error if initialization fails.
+
 ## Client 0.0.14.post1
 
 [Download 0.0.14.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post1)

@@ -65,14 +65,29 @@ def install_runtime_readiness(runtime_class, report, timeout_seconds=600, valida
         runtime._android_resources_ready = False
         runtime._android_resource_error = None
 
+        def mark_not_ready(detail):
+            # Recent backends expose a read-only property backed by a status
+            # snapshot. Preserve any original stage, message and log path.
+            ready = getattr(type(runtime), "is_all_data_initialized", None)
+            if isinstance(ready, property) and ready.fset is None:
+                status = getattr(runtime, "_initialization", None)
+                if isinstance(status, dict) and status.get("status") != "failed":
+                    runtime._initialization = {"status": "failed", "stage": "resources", "message": detail}
+            else:
+                runtime.is_all_data_initialized = False
+
         def fail(error, trace=""):
             with lock:
-                if state["finished"] or state["failed"]:
+                if state["finished"]:
+                    return
+                if state["failed"]:
+                    # Late completion can overwrite a timeout in the backend.
+                    mark_not_ready(runtime._android_resource_error)
                     return
                 state["failed"] = True
                 detail = (type(error).__name__ + ": " + str(error)) if isinstance(error, BaseException) else str(error)
                 runtime._android_resource_error = detail
-                runtime.is_all_data_initialized = False
+                mark_not_ready(detail)
                 report("resources", "failed", detail, trace)
 
         def check_active():
@@ -132,13 +147,15 @@ def install_runtime_readiness(runtime_class, report, timeout_seconds=600, valida
             with lock:
                 check_active()
                 if not state["ocr"] or not state["static"] or not runtime.is_all_data_initialized:
+                    status = getattr(runtime, "_initialization", None)
+                    if isinstance(status, dict) and status.get("status") == "failed" and status.get("message"):
+                        raise RuntimeError(status["message"])
                     raise RuntimeError("The backend did not finish preparing the required Android script resources")
                 runtime._android_resources_ready = True
                 report("resources", "done", "All shared Android script resources are ready.", "")
                 state["finished"] = True
             return result
         except Exception as error:
-            runtime.is_all_data_initialized = False
             runtime._android_resources_ready = False
             fail(error, traceback.format_exc())
             raise

@@ -87,6 +87,31 @@ class AndroidResourceReadinessTest(unittest.TestCase):
             ("ocr", "done"), ("resources", "running"), ("resources", "done"),
         ])
 
+    def test_read_only_backend_preserves_ocr_error_and_reports_terminal_failure(self):
+        main = self.main
+
+        class Runtime:
+            _main = main
+            _initialization = {"status": "initializing"}
+
+            @property
+            def is_all_data_initialized(self):
+                return self._initialization["status"] == "ready"
+
+            def init_all_data(self):
+                self._initialization = {"status": "failed", "stage": "ocr",
+                                        "message": "OCR library missing", "log_path": "startup.log"}
+
+        self.runtime_class = Runtime
+        runtime = self.install()
+        with self.assertRaisesRegex(RuntimeError, "OCR library missing"):
+            runtime.init_all_data()
+        self.assertFalse(runtime.is_all_data_initialized)
+        self.assertEqual(runtime._initialization["stage"], "ocr")
+        self.assertEqual(runtime._initialization["log_path"], "startup.log")
+        self.assertEqual(self.events[-1][:2], ("resources", "failed"))
+        self.assertIn("OCR library missing", self.events[-1][2])
+
     def test_missing_ocr_is_failure_even_when_client_object_was_left_behind(self):
         self.main.init_ocr.return_value = False
         runtime = self.install()
