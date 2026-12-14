@@ -1,3 +1,11 @@
+## 0.0.14.post2
+
+> More reliable Windows script updates and Android startup.
+
+- Windows can now discard a stale backend PID when it can verify that the original process has exited or the PID has been reused. If ownership remains uncertain, the update stops and explains why.
+- Android uses a separate local port so desktop uiautomator2 screenshots can continue on port 7912. The embedded backend picks up the new port when the Android interface restarts.
+- Fixed OCR startup with newer script backends on Android. If initialization fails, the app preserves the original error.
+
 ## 0.0.14.post1
 
 > Stage and story tasks now share one place in Plugins.

@@ -56,7 +56,7 @@
           "y": 180
         }
       },
-      "bundleVersion": "2.45.3",
+      "bundleVersion": "2.45.4",
       "infoPlist": "packages/macos/release-version.plist"
     }
   }
