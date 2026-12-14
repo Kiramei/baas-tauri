@@ -130,7 +130,8 @@ class Measurement:
 
     def guard(self):
         self.cancelled()
-        request = Request("http://127.0.0.1:7912/info", headers={"x-baas-token": self.token})
+        from android_backend.native_device import local_device_port
+        request = Request(f"http://127.0.0.1:{local_device_port()}/info", headers={"x-baas-token": self.token})
         with urlopen(request, timeout=10) as response:
             info = json.load(response)
         if info.get("currentPackageName") != TARGET or info.get("displayWidth") != 1280 or info.get("displayHeight") != 720:
@@ -202,7 +203,7 @@ class Measurement:
             raise RuntimeError("not-the-owned-embedded-backend-process")
         if os.environ.get("BAAS_ANDROID_NATIVE_CAPTURE") != "1":
             raise RuntimeError("native-capture-not-selected")
-        from android_backend.native_device import AndroidLocalControl, AndroidLocalScreenshot
+        from android_backend.native_device import AndroidLocalControl, AndroidLocalScreenshot, local_device_port
         from service.injection import apply_service_injections
         apply_service_injections()
         from core.device.Screenshot import Screenshot
@@ -212,7 +213,7 @@ class Measurement:
         logger.handlers = [logging.NullHandler()]
         logger.propagate = False
         config = SimpleNamespace(screenshot_method="android_local", control_method="android_local", screenshot_interval=0.3)
-        connection = SimpleNamespace(serial="127.0.0.1:7912")
+        connection = SimpleNamespace(serial=f"127.0.0.1:{local_device_port()}")
         baas = SimpleNamespace(connection=connection, is_android_device=True,
                                get_config=lambda: SimpleNamespace(config=config), get_logger=lambda: logger)
         self.raw = AndroidLocalScreenshot(connection)

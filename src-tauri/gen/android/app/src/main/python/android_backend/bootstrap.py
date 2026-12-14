@@ -1047,6 +1047,7 @@ def _ensure_android_support_files(root):
         pass
     _apply_bundled_android_overlay(root)
     _patch_android_ocr_module_injection(root)
+    _patch_android_ocr_server_liveness(root)
     _patch_android_ocr_process_abi(root)
     _patch_android_plugin_worker_paths(root)
     _reuse_android_ocr_prebuild(root)
@@ -1368,6 +1369,21 @@ def _patch_android_ocr_session_readiness(root):
     )
 
 
+def _patch_android_ocr_server_liveness(root):
+    # start_server spawns a C++ thread and can return before the first HTTP
+    # probe. The Python launcher thread finishing is not a server exit. Keep
+    # the backend's bounded HTTP wait, cleanup and model probes intact.
+    for client in (root / "core/ocr/baas_ocr_client/android_client.py",
+                   root / "service/android_ocr_client.py"):
+        _replace_once(
+            client,
+            "BAAS_ANDROID_OCR_NATIVE_THREAD_V1",
+            "            return self._android_server_thread is None or self._android_server_thread.is_alive()\n",
+            "            # BAAS_ANDROID_OCR_NATIVE_THREAD_V1\n"
+            "            return self._android_server_lib is not None\n",
+        )
+
+
 def _patch_android_ocr_process_abi(root):
     # Some emulators report an ARM kernel while loading x86_64 app libraries.
     for relative in (
@@ -1470,6 +1486,18 @@ def _patch_android_native_capture_runtime(root):
             "    ANDROID_LOCAL_METHOD, AndroidLocalControl, AndroidLocalScreenshot,\n"
             ")\n", encoding="utf-8")
     manager = root / "service" / "conf" / "manager.py"
+    bridge_port = (
+        "            from android_backend.native_device import local_device_port\n"
+        "            normalized['adbPort'] = local_device_port()\n"
+    )
+    # Upgrade the previously injected block on installations retaining their
+    # backend tree across APK updates. Fresh installs use the same code below.
+    _replace_once(
+        manager,
+        "normalized['adbPort'] = local_device_port()",
+        "            normalized['adbPort'] = '7912'\n",
+        bridge_port,
+    )
     _replace_once(
         manager,
         "BAAS_ANDROID_NATIVE_CAPTURE_CONFIG_V1",
@@ -1480,8 +1508,8 @@ def _patch_android_native_capture_runtime(root):
         "            normalized['control_method'] = 'android_local'\n"
         "            normalized['screenshot_method'] = 'android_local'\n"
         "            normalized['adbIP'] = '127.0.0.1'\n"
-        "            normalized['adbPort'] = '7912'\n"
-        "            return normalized\n",
+        + bridge_port
+        + "            return normalized\n",
     )
     injection = root / "service" / "injection.py"
     _replace_once(
@@ -3440,7 +3468,25 @@ def _write_pygit2_stub(root):
         "    raise GitError('pygit2 is unavailable on Android; backend updates are disabled')\n\n",
         encoding="utf-8",
     )
+    # The shared OCR installer builds its desktop drift mask on import, even
+    # when Android will download an archive. Match libgit2's git_status_t.
     (package / "enums.py").write_text(
+        "from enum import IntFlag\n\n"
+        "class FileStatus(IntFlag):\n"
+        "    CURRENT = 0\n"
+        "    INDEX_NEW = 1 << 0\n"
+        "    INDEX_MODIFIED = 1 << 1\n"
+        "    INDEX_DELETED = 1 << 2\n"
+        "    INDEX_RENAMED = 1 << 3\n"
+        "    INDEX_TYPECHANGE = 1 << 4\n"
+        "    WT_NEW = 1 << 7\n"
+        "    WT_MODIFIED = 1 << 8\n"
+        "    WT_DELETED = 1 << 9\n"
+        "    WT_TYPECHANGE = 1 << 10\n"
+        "    WT_RENAMED = 1 << 11\n"
+        "    WT_UNREADABLE = 1 << 12\n"
+        "    IGNORED = 1 << 14\n"
+        "    CONFLICTED = 1 << 15\n\n"
         "class ResetMode:\n"
         "    SOFT = 1\n"
         "    MIXED = 2\n"
@@ -3474,6 +3520,8 @@ def _write_uiautomator2_stub(root):
         "    pass\n\n"
         "def _auth_headers(extra=None):\n"
         "    headers = dict(extra or {})\n"
+        "    if os.getenv('BAAS_ANDROID_NATIVE_CAPTURE') != '1':\n"
+        "        return headers\n"
         "    token_file = (os.getenv('BAAS_ANDROID_LOCAL_TOKEN_FILE') or '').strip()\n"
         "    if token_file:\n"
         "        try:\n"
@@ -3569,7 +3617,10 @@ def _write_uiautomator2_stub(root):
         "        with request.urlopen(req, timeout=timeout) as response:\n"
         "            return _HttpResponse(response.read())\n\n"
         "class Device:\n"
-        "    def __init__(self, serial='127.0.0.1:7912'):\n"
+        "    def __init__(self, serial=None):\n"
+        "        if os.getenv('BAAS_ANDROID_NATIVE_CAPTURE') == '1':\n"
+        "            from android_backend.native_device import local_device_port\n"
+        "            serial = '127.0.0.1:' + local_device_port()\n"
         "        serial = str(serial or '127.0.0.1:7912')\n"
         "        serial = serial.removeprefix('http://').removeprefix('https://')\n"
         "        self.serial = serial\n"
@@ -3579,6 +3630,9 @@ def _write_uiautomator2_stub(root):
         "        self.http = _HttpClient(self)\n"
         "        self._adb_device = _AdbDevice()\n\n"
         "    def _url(self, path):\n"
+        "        if os.getenv('BAAS_ANDROID_NATIVE_CAPTURE') == '1':\n"
+        "            from android_backend.native_device import local_device_port\n"
+        "            return 'http://127.0.0.1:' + local_device_port() + path\n"
         "        return self._base + path\n\n"
         "    def __call__(self, *_args, **_kwargs):\n"
         "        return self\n\n"
@@ -3726,10 +3780,10 @@ def _write_uiautomator2_stub(root):
         "        return self.jsonrpc.dumpWindowHierarchy(bool(compressed), None)\n\n"
         "    def implicitly_wait(self, seconds=None):\n"
         "        return 0\n\n"
-        "def connect(serial='127.0.0.1:7912'):\n"
+        "def connect(serial=None):\n"
         "    return Device(serial)\n\n"
         "def connect_usb(serial=None):\n"
-        "    return Device(serial or '127.0.0.1:7912')\n",
+        "    return Device(serial)\n",
         encoding="utf-8",
     )
 

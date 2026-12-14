@@ -742,7 +742,7 @@ fn prepare_scrcpy_virtual_display_with_shizuku(
         Some(activity) if !activity.is_empty() => activity.to_string(),
         _ => resolve_android_launcher_component_with_shizuku(app, &package_name)?,
     };
-    let display_id =
+    let (display_id, local_device_port) =
         crate::android_backend_service::start_shizuku_display(app, width, height, density)?;
     if display_id <= 0 {
         return Err("Shizuku did not return a valid virtual display id".to_string());
@@ -759,7 +759,7 @@ fn prepare_scrcpy_virtual_display_with_shizuku(
     finish_android_scrcpy_virtual_display(
         app,
         "shizuku",
-        "127.0.0.1:7912",
+        &format!("127.0.0.1:{local_device_port}"),
         request.config_id.as_deref(),
         AndroidDisplayLaunch {
             display_id,

@@ -18,6 +18,6 @@ Android 将后端更新准备前移到启动页，首页开放前先验证本地
 
 ## 与电脑端 uiautomator2 共用设备
 
-Android BAAS 的本机设备桥接监听**设备自身**的 `127.0.0.1:7912`，`/version` 返回 `baas-shizuku-display-1`。它供内嵌运行时使用，受私有令牌保护，接口也与标准 atx-agent 不同。电脑端普通 uiautomator2 经 ADB 转发访问同一端口时，可能收到 HTTP 403，继而报 `PIL.Image.open` 无法识别图片。
+Android BAAS 启动时会在设备的 `127.0.0.1` 上申请空闲端口，供内嵌运行时使用。电脑端 uiautomator2 可以继续通过 ADB 转发访问标准 atx-agent 的 `7912` 端口。两个客户端同时操作同一游戏可能互相干扰，切换前请先暂停任务。
 
-这类错误先检查端口对应的服务。不要关闭桥接认证或把应用私有令牌填入普通 atx-agent 客户端。需要切换到电脑端 uiautomator2 时，先停止任务，再通过系统应用信息停止 Android BAAS 的进程，确认原监听释放后准备标准 atx-agent；仅把界面切到后台不会停止其服务。反向切回 Android BAAS 前，同样处理另一服务的端口占用。停止进程会中断该客户端当前的后台任务。
+旧版 Android BAAS 固定监听 `7912`。如果启动时出现 `EADDRINUSE`，或电脑端截图收到 HTTP 403，请检查该端口的 `/version`。返回 `baas-shizuku-display-1` 表示连到了 BAAS 的本机设备桥接。请升级 Android BAAS，保留桥接认证，不要将应用私有令牌填入 atx-agent 客户端。

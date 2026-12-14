@@ -49,7 +49,12 @@ class MainActivity : TauriActivity() {
       }
     }
     ShizukuController.initialize(applicationContext)
-    BaasLocalDeviceServer.start(applicationContext)
+    try {
+      BaasLocalDeviceServer.start(applicationContext)
+    } catch (error: java.io.IOException) {
+      // ensureStarted retries and can report the failure to the startup UI.
+      android.util.Log.e("BAASStartup", "Local device bridge unavailable", error)
+    }
     scheduleForegroundServiceStart(250L)
   }
 

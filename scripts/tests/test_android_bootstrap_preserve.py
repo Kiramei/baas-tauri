@@ -34,6 +34,47 @@ def load_bootstrap():
 
 
 class AndroidBootstrapPreserveTest(unittest.TestCase):
+    def test_android_ocr_keeps_probing_after_native_launcher_returns(self):
+        bootstrap = load_bootstrap()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            client = root / "core/ocr/baas_ocr_client/android_client.py"
+            client.parent.mkdir(parents=True)
+            client.write_text(
+                "class Client:\n"
+                "    def _is_server_alive(self):\n"
+                "        if _is_android_runtime():\n"
+                "            return self._android_server_thread is None or self._android_server_thread.is_alive()\n"
+                "        return super()._is_server_alive()\n", encoding="utf-8")
+            bootstrap._patch_android_ocr_server_liveness(root)
+            first = client.read_text()
+            bootstrap._patch_android_ocr_server_liveness(root)
+            self.assertEqual(client.read_text(), first)
+            namespace = {"_is_android_runtime": lambda: True}
+            exec(first, namespace)
+            instance = namespace["Client"]()
+            instance._android_server_thread = types.SimpleNamespace(is_alive=lambda: False)
+            instance._android_server_lib = object()
+            self.assertTrue(instance._is_server_alive())
+            instance._android_server_lib = None
+            self.assertFalse(instance._is_server_alive())
+
+    def test_ocr_installer_can_build_its_git_status_mask_on_android(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            load_bootstrap()._write_pygit2_stub(root)
+            with patch.object(sys, "path", [directory, *sys.path]), patch.dict(sys.modules):
+                sys.modules.pop("pygit2.enums", None)
+                sys.modules.pop("pygit2", None)
+                from pygit2.enums import FileStatus, ResetMode
+                tracked = (FileStatus.INDEX_MODIFIED | FileStatus.INDEX_DELETED |
+                           FileStatus.INDEX_RENAMED | FileStatus.INDEX_TYPECHANGE |
+                           FileStatus.WT_MODIFIED | FileStatus.WT_DELETED |
+                           FileStatus.WT_TYPECHANGE | FileStatus.WT_RENAMED |
+                           FileStatus.WT_UNREADABLE | FileStatus.CONFLICTED)
+                self.assertEqual(int(tracked), 0x9F1E)
+                self.assertEqual(ResetMode.HARD, 3)
+
     def test_lightweight_apk_uses_downloaded_service_without_overlay_error(self):
         bootstrap = load_bootstrap()
         with tempfile.TemporaryDirectory() as tmp:
