@@ -2227,8 +2227,25 @@ fn stop_backend_pid_file(
     let Some(pid) = read_backend_pid(pid_file)? else {
         return Ok(());
     };
+    #[cfg(windows)]
+    {
+        // Every launcher writes backend.pid after spawning the child.
+        let recorded = fs::metadata(pid_file).and_then(|m| m.modified()).ok();
+        kill_backend_pid(pid, service_path, recorded)?;
+    }
+    #[cfg(not(windows))]
     kill_backend_pid(pid, service_path)?;
-    let _ = fs::remove_file(pid_file);
+    // The verification may take several seconds. Another client can have
+    // launched a replacement backend while we were waiting.
+    match read_backend_pid(pid_file)? {
+        Some(current) if current != pid => {
+            return Err("The backend restarted during shutdown. Retry the update.".into());
+        }
+        Some(_) => {
+            let _ = fs::remove_file(pid_file);
+        }
+        None => {}
+    }
     Ok(())
 }
 
@@ -2253,7 +2270,11 @@ fn read_backend_pid(pid_file: &Path) -> Result<Option<u32>, String> {
 
 /// Handles the kill backend pid workflow.
 #[cfg(target_os = "windows")]
-fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String> {
+fn kill_backend_pid(
+    pid: u32,
+    service_path: Option<&Path>,
+    recorded: Option<SystemTime>,
+) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
     // The pid file can reference a backend that already exited, or a recycled
@@ -2262,11 +2283,10 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     // is terminated. Before killing, the whole process tree is snapshotted
     // (pid, creation time, executable); afterwards every snapshotted process
     // must be verifiably gone — a same-pid process created later counts as
-    // pid reuse, not survival. Every process-table query is fail-closed: a
-    // query error, a truncated enumeration, or a tree beyond the snapshot cap
-    // aborts with exit code 2 instead of reporting a verified stop, so
-    // callers stop before replacing installation files.
-    let script = windows_backend_kill_script(pid, service_path);
+    // pid reuse, not survival. If CIM is unavailable, .NET can still prove
+    // the original PID is gone. Only CIM can authorize a stop. An incomplete
+    // tree or failed liveness query always aborts the update.
+    let script = windows_backend_kill_script(pid, service_path, recorded);
     let output = Command::new("powershell.exe")
         .args([
             "-NoLogo",
@@ -2278,10 +2298,13 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
         .creation_flags(0x08000000)
         .output()
         .map_err(|error| error.to_string())?;
+    let diagnostics = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if output.status.success() {
+        if diagnostics.starts_with("backend-stop: stale pid") {
+            system_log("INFO", "backend_process", diagnostics);
+        }
         return Ok(());
     }
-    let diagnostics = String::from_utf8_lossy(&output.stdout).trim().to_string();
     system_log(
         "WARNING",
         "backend_process",
@@ -2292,7 +2315,7 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     );
     if output.status.code() == Some(3) {
         return Err(format!(
-            "backend process {pid} ownership could not be verified. Close the old backend and retry the update"
+            "backend process {pid} ownership could not be verified ({diagnostics}). Close the old backend and retry the update"
         ));
     }
     if output.status.code() == Some(2) {
@@ -2312,16 +2335,43 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
 /// be regression-tested against a fake `Get-CimInstance` without touching the
 /// real process table.
 #[cfg(target_os = "windows")]
-fn windows_backend_kill_script(pid: u32, service_path: Option<&Path>) -> String {
+fn windows_backend_kill_script(
+    pid: u32,
+    service_path: Option<&Path>,
+    recorded: Option<SystemTime>,
+) -> String {
+    // Only discard ambiguous stale records. Timing never authorizes a kill.
+    // Allow two seconds for coarse filesystem timestamps and CIM rounding.
+    let recorded_ms = recorded
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_millis().to_string())
+        .unwrap_or_else(|| "$null".into());
+    let check_stale = r#"
+        function Exit-IfReused($created) {
+            if ($null -ne $recordedMs -and $created -is [datetime]) {
+                $createdMs = ([DateTimeOffset]$created).ToUnixTimeMilliseconds()
+                if ($createdMs -gt ($recordedMs + 2000)) {
+                    Write-Output "backend-stop: stale pid=$targetPid createdMs=$createdMs recordedMs=$recordedMs"
+                    exit 0
+                }
+            }
+        }
+    "#;
     let ownership = if let Some(path) = service_path {
         let expected = path.to_string_lossy().replace('\'', "''");
         format!(
-            r#"if ([string]::IsNullOrWhiteSpace($cmdline)) {{ Write-Output 'backend-stop: command line unavailable'; exit 3 }};
+            r#"if ([string]::IsNullOrWhiteSpace($cmdline)) {{
+                   Exit-IfReused $process.CreationDate;
+                   Write-Output 'backend-stop: command line unavailable'; exit 3
+               }};
                $parsed = [regex]::Match($cmdline, '^(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))\s+--host(?:\s|$)');
                if (-not $parsed.Success) {{ exit 0 }};
                $entry = $parsed.Groups['entry'].Value;
                if ([IO.Path]::GetFileName($entry) -ine 'main.service.py') {{ exit 0 }};
-               if ($entry -notmatch '^(?:[a-z]:[\\/]|[\\/]{{2}})') {{ Write-Output 'backend-stop: backend entry has a relative path'; exit 3 }};
+               if ($entry -notmatch '^(?:[a-z]:[\\/]|[\\/]{{2}})') {{
+                   Exit-IfReused $process.CreationDate;
+                   Write-Output 'backend-stop: backend entry has a relative path'; exit 3
+               }};
                try {{ $actual = [IO.Path]::GetFullPath($entry) }} catch {{ Write-Output $_.Exception.Message; exit 3 }};
                if (-not [string]::Equals($actual, [IO.Path]::GetFullPath('{expected}'), [StringComparison]::OrdinalIgnoreCase)) {{ exit 0 }};"#
         )
@@ -2330,11 +2380,20 @@ fn windows_backend_kill_script(pid: u32, service_path: Option<&Path>) -> String 
     };
     format!(
         "$targetPid = {pid}; \
+         $recordedMs = {recorded_ms}; \
          $ErrorActionPreference = 'Stop'; \
+         {check_stale} \
          try {{ \
              $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\"; \
          }} catch {{ \
-             Write-Output (\"backend-stop: process query failed: \" + $_.Exception.Message); \
+             $reason = $_.Exception.Message; \
+             try {{ \
+                 $candidate = [Diagnostics.Process]::GetProcessById($targetPid); \
+             }} catch [ArgumentException] {{ exit 0 }} catch {{ $candidate = $null }}; \
+             if ($null -ne $candidate) {{ \
+                 try {{ Exit-IfReused $candidate.StartTime }} catch {{}}; \
+             }}; \
+             Write-Output (\"backend-stop: process query failed: \" + $reason); \
              exit 2; \
          }}; \
          if ($null -eq $process) {{ exit 0 }}; \
@@ -2616,7 +2675,7 @@ mod tests {
             "dummy backend did not spawn a child process"
         );
 
-        let result = kill_backend_pid(pid, None);
+        let result = kill_backend_pid(pid, None, None);
         // Record the actual tree state BEFORE any fallback cleanup so the
         // cleanup cannot mask a failed kill.
         let survivors = tree_children_count(pid);
@@ -2651,6 +2710,9 @@ mod tests {
         let pid = child.id();
         let _ = child.wait();
         // The process is gone by now; the stop must still succeed.
+        #[cfg(windows)]
+        kill_backend_pid(pid, None, None).unwrap();
+        #[cfg(not(windows))]
         kill_backend_pid(pid, None).unwrap();
     }
 
@@ -2749,9 +2811,59 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn windows_stop_uses_live_start_time_when_cim_fails_without_killing() {
+        let fake = "function global:Get-CimInstance { throw 'CIM unavailable' }; \
+                    function global:taskkill.exe { exit 99 }; ";
+        let path = Path::new(r"C:\BAAS\main.service.py");
+        // The test process is alive. Only a record predating it can be discarded.
+        for (recorded, expected) in [(Some(UNIX_EPOCH), 0), (Some(SystemTime::now()), 2), (None, 2)] {
+            let script = windows_backend_kill_script(std::process::id(), Some(path), recorded);
+            let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+            assert_eq!(code, expected, "{output}");
+            assert_eq!(output.contains("stale pid="), expected == 0);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_discards_only_demonstrably_stale_ambiguous_pids() {
+        let service = Path::new(r"C:\BAAS\main.service.py");
+        let recorded = Some(UNIX_EPOCH + Duration::from_secs(1_700_000_000));
+        let relative = r"python .\main.service.py --host 127.0.0.1";
+        for (cmd, offset, timestamp, expected) in [
+            ("", Some(3), recorded, 0),
+            (relative, Some(60), recorded, 0),
+            ("", Some(2), recorded, 3),
+            (relative, Some(-1), recorded, 3),
+            ("", None, recorded, 3),
+            ("", Some(60), None, 3),
+        ] {
+            let created = offset
+                .map(|secs| {
+                    format!(
+                        "[DateTimeOffset]::FromUnixTimeSeconds({}).LocalDateTime",
+                        1_700_000_000 + secs
+                    )
+                })
+                .unwrap_or_else(|| "$null".into());
+            let fake = format!(
+                "function global:Get-CimInstance {{ \
+                    [PSCustomObject]@{{ ProcessId = 1092; CommandLine = '{cmd}'; CreationDate = {created} }} \
+                 }}; function global:taskkill.exe {{ exit 99 }}; "
+            );
+            let script = windows_backend_kill_script(1092, Some(service), timestamp);
+            let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+            assert_eq!(code, expected, "{cmd} {offset:?}: {output}");
+            assert_eq!(output.contains("stale pid=1092"), expected == 0);
+            assert!(!output.contains("tracked pid="));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn windows_stop_matches_the_full_service_entry() {
         let service_path = Path::new(r"C:\BAAS's Install\main.service.py");
-        let script = windows_backend_kill_script(424242, Some(service_path));
+        let script = windows_backend_kill_script(424242, Some(service_path), None);
         for (cmdline, expected_code, tracked) in [
             (r#""C:\Program Files\Python\python.exe" "c:/BAAS's Install/main.service.py" --host 127.0.0.1"#, 0, true),
             (r#"python "C:\BAAS's Install backup\main.service.py" --host 127.0.0.1"#, 0, false),
@@ -2783,7 +2895,7 @@ mod tests {
     #[test]
     fn kill_backend_script_exits_two_when_tree_enumeration_fails() {
         let pid = 424242_u32;
-        let script = windows_backend_kill_script(pid, None);
+        let script = windows_backend_kill_script(pid, None, None);
         let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; throw 'simulated enumeration failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
             .replace("__PID__", &pid.to_string());
         let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
@@ -2802,7 +2914,7 @@ mod tests {
     #[test]
     fn kill_backend_script_exits_two_when_liveness_query_fails() {
         let pid = 424242_u32;
-        let script = windows_backend_kill_script(pid, None);
+        let script = windows_backend_kill_script(pid, None, None);
         let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = __PID__; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = __PID__*') { return [PSCustomObject]@{ ProcessId = 434343; CommandLine = 'child'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/child.exe' }; }; if ($Filter -like '*ParentProcessId*') { return $null; }; throw 'simulated liveness query failure'; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; "
             .replace("__PID__", &pid.to_string());
         let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
@@ -2820,7 +2932,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn kill_backend_script_reports_incomplete_snapshot_at_cap() {
-        let script = windows_backend_kill_script(424242, None);
+        let script = windows_backend_kill_script(424242, None, None);
         let fake = "$script:queries = 0; function global:Get-CimInstance { param($ClassName, $Filter, $ErrorAction) $script:queries += 1; if ($script:queries -eq 1) { return [PSCustomObject]@{ ProcessId = 424242; CommandLine = 'python main.service.py'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/py.exe' }; }; if ($Filter -like '*ParentProcessId = 424242*') { return 500000..500299 | ForEach-Object { [PSCustomObject]@{ ProcessId = $_; CommandLine = 'c'; CreationDate = '20261208000000.000000+000'; ExecutablePath = 'C:/c.exe' } }; }; return $null; }; function global:taskkill.exe { Write-Output 'simulated-taskkill' }; ";
         let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
         assert_eq!(
