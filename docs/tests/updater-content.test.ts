@@ -71,7 +71,10 @@ test("updater documentation pins inspected sources without claiming a runtime up
   const desktopUpdateRecovery = audit.desktopUpdateRecoverySupplement;
   expect(desktopUpdateRecovery.verificationKind).toContain("code inspection");
   expect(desktopUpdateRecovery.runtimeUpdateExecuted).toBe(false);
-  const checkedSources = [...integration.sources, ...packaging.sources, ...devIntegration.sources, ...releasePolicy.sources, ...desktopFollowup.sources, ...audit.updateSourceFollowup.sources, ...desktopStartup.sources, ...desktopSetupTransport.sources, ...desktopBackendSources.sources, ...desktopUpdateRecovery.sources];
+  const bridgeAndPid = audit.androidBridgeAndBackendPidSupplement;
+  expect(bridgeAndPid.verificationKind).toContain("code inspection");
+  expect(bridgeAndPid.runtimeUpdateExecuted).toBe(false);
+  const checkedSources = [...integration.sources, ...packaging.sources, ...devIntegration.sources, ...releasePolicy.sources, ...desktopFollowup.sources, ...audit.updateSourceFollowup.sources, ...desktopStartup.sources, ...desktopSetupTransport.sources, ...desktopBackendSources.sources, ...desktopUpdateRecovery.sources, ...bridgeAndPid.sources];
   for (const source of new Map(checkedSources.map(source => [source.file, source])).values()) {
     expect(source.gitContentVerified).toBe(true);
     expect(source.revision).toMatch(/^[a-f0-9]{40}$/);
@@ -79,7 +82,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
   }
   // Preserve the historical pinned audit; later source inspections supersede
   // only the pages they reviewed.
-  for (const [file, expected] of Object.entries({ ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages, ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages, ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages, ...audit.baasxRegistrySupplement.testedPages }))
+  for (const [file, expected] of Object.entries({ ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages, ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages, ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages, ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");
   expect(audit.historySupplement.sources).toHaveLength(3);
