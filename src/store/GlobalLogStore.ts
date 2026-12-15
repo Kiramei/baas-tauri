@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { LogItem } from "@/types/app";
+import { archiveLogs } from "./LaunchLog";
 
 interface GlobalLogInterface {
   globalLogData: LogItem[];
@@ -11,6 +12,7 @@ interface GlobalLogInterface {
 export const useGlobalLogStore = create<GlobalLogInterface>((set) => ({
   globalLogData: [],
   appendGlobalLog: (log: LogItem) => {
+    archiveLogs([{ ...log, scope: "client" }]);
     set((state) => {
       return { globalLogData: [...state.globalLogData, log] };
     });

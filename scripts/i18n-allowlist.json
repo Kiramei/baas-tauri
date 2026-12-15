@@ -194,6 +194,7 @@
   ],
   "allowedUiLiterals": {
     "BAAS": "Product name.",
+    "APK": "Android application package file format.",
     "Blue Archive Auto Script": "Official product name.",
     "BAAS Raid": "Product name.",
     "Ctrl+Shift+K": "Literal keyboard shortcut example.",

@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -46,6 +47,7 @@ object BaasBackend {
             androidDataRoot.absolutePath,
             8190,
             appContext.applicationInfo.nativeLibraryDir,
+            SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime(),
           )
       } catch (error: Throwable) {
         Log.e(TAG, "Python backend bootstrap failed", error)

@@ -26,6 +26,7 @@ class MainActivity : TauriActivity() {
   private var gameFullscreen = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    BaasApplication.beginLaunch(this)
     android.util.Log.i("BAASStartup", "activity_enter uptime=${android.os.SystemClock.uptimeMillis()} wall=${System.currentTimeMillis()}")
     super.onCreate(savedInstanceState)
     TauriActivityResultCompat.onActivityCreate(this)

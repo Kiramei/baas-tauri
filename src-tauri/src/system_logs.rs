@@ -92,7 +92,7 @@ impl SystemLogState {
             timestamp_ms: now_ms(),
             level: normalize_level(level),
             target: target.to_string(),
-            message: truncate(message.into(), MAX_MESSAGE_CHARS),
+            message: message.into(),
             details,
         };
         self.append(entry);
@@ -115,7 +115,6 @@ impl SystemLogState {
                     "tauri".to_string()
                 };
                 entry.level = normalize_level(&entry.level);
-                entry.message = truncate(entry.message, MAX_MESSAGE_CHARS);
                 if entry.timestamp_ms == 0 {
                     entry.timestamp_ms = now_ms();
                 }
@@ -130,6 +129,14 @@ impl SystemLogState {
             .writer
             .lock()
             .map_err(|_| "system log writer lock poisoned".to_string())?;
+        crate::launch_log::system_entries(&batch);
+        let batch: Vec<_> = batch
+            .into_iter()
+            .map(|mut entry| {
+                entry.message = truncate(entry.message, MAX_MESSAGE_CHARS);
+                entry
+            })
+            .collect();
         {
             let mut entries = self
                 .inner
@@ -196,6 +203,15 @@ pub fn initialize_system_logs(app: &AppHandle) -> Result<SystemLogState, String>
         .path()
         .app_log_dir()
         .map_err(|error| error.to_string())?;
+    #[cfg(target_os = "android")]
+    crate::launch_log::initialize(
+        &app.path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("files/logs"),
+    );
+    #[cfg(not(target_os = "android"))]
+    crate::launch_log::initialize(&log_dir);
     let state = SystemLogState::new(log_dir.join(LOG_FILE_NAME))?;
     let _ = GLOBAL_LOG_STATE.set(state.clone());
     state.record(

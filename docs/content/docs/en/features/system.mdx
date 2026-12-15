@@ -131,6 +131,17 @@ This category separates backend commit state, native client version, source/chan
 
 ## Logs
 
+### Launch logs
+
+Each cold start of the desktop or Android app creates a local log for update checks, installation, service startup and runtime output. Restarting the backend within the app continues the same file. The prefix `+00:01:05.008` means 1 minute, 5 seconds and 8 milliseconds since launch. Hours continue past 24.
+
+- On desktop, go to **Preferences → Logs → Launch logs** and open the log folder.
+- On Android, open **Recent launches** in the same section and select a file by local time and size to open the system share sheet. Files live in the app's private `files/logs/launches/` directory.
+
+Each app keeps its last 10 launches in a fixed directory. When a file would exceed 100 MB, the app trims the oldest lines from the beginning of that file. Clearing system diagnostics leaves launch logs in place. Check for account details, device information and credentials before sharing.
+
+### System logs
+
 The automatic-scroll switch (`scrollToEnd`) is shared with Home's downward-arrow button. It affects task-log scrolling, not the independent follow-tail toggle in the system-log viewer.
 
 <img

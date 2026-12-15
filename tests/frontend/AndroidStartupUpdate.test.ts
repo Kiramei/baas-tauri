@@ -10,6 +10,17 @@ import {
 } from "../../src/shared/AndroidBackendUpdate";
 import type { UpdateResumeState } from "../../src/shared/IdleUpdateState";
 
+test("Android checks APK availability independently and reuses the current check", () => {
+  const result = Bun.spawnSync({
+    cmd: [process.execPath, `${import.meta.dir}/fixtures/AndroidClientCheck.ts`],
+    cwd: `${import.meta.dir}/../..`,
+    timeout: 10_000,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+}, 15_000);
+
 const idle = { running: true, current_task: null, waiting_tasks: [], run_mode: "scheduler" };
 function fixture() {
   const context: StartupUpdateContext = {

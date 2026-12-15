@@ -7,6 +7,8 @@ export interface BaasClientOptions {
   key?: string;
   serverSignPublicKey?: string;
   timeoutMs?: number;
+  /** Full provider replay, separate from live-only onLog subscriptions. */
+  onLogSnapshot?: (entries: readonly BaasLogEntry[]) => void;
 }
 
 export interface BaasLogEntry {
@@ -254,6 +256,11 @@ export class BaasClient {
     if (channel === "provider") {
       if (message.type === "logs_full" && Array.isArray(message.entries)) {
         this.logEntries = clone(message.entries.slice(-10_000));
+        try {
+          this.options.onLogSnapshot?.(message.entries);
+        } catch {
+          /* Diagnostics do not participate in the provider protocol. */
+        }
       } else if (message.type === "log" && message.entry) {
         this.logEntries.push(clone(message.entry));
         if (this.logEntries.length > 10_000)

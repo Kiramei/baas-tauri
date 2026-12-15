@@ -1,4 +1,7 @@
 import { execFile, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { writeLaunchLog } from "./launch-log";
+import { createRedactor } from "./redaction";
 import { createHash } from "node:crypto";
 import {
   createReadStream,
@@ -270,6 +273,7 @@ export async function checkSelfUpdate(
     }
   }
   if (!latest) throw new Error("No stable BAASX release found");
+  writeLaunchLog("self-update", `current=${manifest.version} latest=${latest}`);
   return {
     current: manifest.version,
     latest,
@@ -396,6 +400,7 @@ export async function replaceNative(
 
 export async function applySelfUpdate(update: SelfUpdate, signal: AbortSignal) {
   if (!update.available || !newerStable(update.latest, manifest.version)) return false;
+  writeLaunchLog("self-update", "Installing " + update.latest);
   if (update.install.kind === "native")
     await replaceNative(
       update.latest,
@@ -422,16 +427,21 @@ export async function applySelfUpdate(update: SelfUpdate, signal: AbortSignal) {
         }
       );
       let tail = "";
-      const capture = (chunk: Buffer) => {
-        tail = (tail + chunk.toString()).slice(-2000);
-      };
-      child.stdout.on("data", capture);
-      child.stderr.on("data", capture);
+      const redactor = createRedactor([process.env.BAAS_KEY]);
+      for (const output of [child.stdout, child.stderr]) {
+        // Decode whole lines so a split token never reaches either log.
+        createInterface({ input: output, crlfDelay: Infinity }).on("line", (line) => {
+          const text = redactor.text(line);
+          tail = (tail + text + "\n").slice(-2000);
+          writeLaunchLog("self-update", text);
+        });
+      }
       child.once("error", reject);
       child.once("close", (status) =>
         status === 0 ? resolve() : reject(new Error(`${program} exited (${status}): ${tail}`))
       );
     });
   } else throw new Error("Unsupported BAASX installation");
+  writeLaunchLog("self-update", "Installed " + update.latest);
   return true;
 }

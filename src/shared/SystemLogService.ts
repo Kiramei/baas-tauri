@@ -96,15 +96,18 @@ export const recordFrontendSystemLog = (
   frontendEntries.push(entry);
   if (frontendEntries.length > MAX_FRONTEND_ENTRIES) frontendEntries.shift();
   if (__WITH_TAURI__) {
-    pendingEntries.push(entry);
-    if (pendingEntries.length > MAX_PENDING_ENTRIES) pendingEntries.shift();
-    scheduleFlush();
+    // A synchronous burst may exceed the on-screen buffer in one tick.
+    // Drain complete batches promptly and only bound retries after IPC errors.
+    pendingEntries.push(message === entry.message ? entry : { ...entry, message });
+    if (pendingEntries.length >= 250) void flushFrontendLogs();
+    else scheduleFlush();
   }
 };
 
 export const installFrontendSystemLogging = () => {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  window.addEventListener("pagehide", () => void flushFrontendLogs());
 
   const levels: Array<
     [keyof Pick<Console, "debug" | "info" | "log" | "warn" | "error">, SystemLogLevel]
@@ -266,16 +269,19 @@ const scheduleFlush = () => {
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushFrontendLogs();
-  }, 1000);
+  }, 250);
 };
 
 const flushFrontendLogs = async () => {
   if (!__WITH_TAURI__ || flushing || pendingEntries.length === 0) return;
   flushing = true;
-  const batch = pendingEntries.splice(0, 250);
+  let batch: SystemLogEntry[] = [];
   try {
     const { invoke } = await import("@/shared/TauriInvoke");
-    await invoke("system_logs_ingest_frontend", { request: { entries: batch } });
+    while (pendingEntries.length) {
+      batch = pendingEntries.splice(0, 250);
+      await invoke("system_logs_ingest_frontend", { request: { entries: batch } });
+    }
   } catch {
     pendingEntries = [...batch, ...pendingEntries].slice(-MAX_PENDING_ENTRIES);
   } finally {
