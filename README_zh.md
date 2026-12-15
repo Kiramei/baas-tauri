@@ -4,6 +4,7 @@
   <a href="README.md"><kbd>English README</kbd></a>
   <a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>下载最新版</kbd></a>
   <a href="https://baas.wiki/docs/zh/"><kbd>文档站</kbd></a>
+  <a href="PRIVACY_zh.md"><kbd>隐私政策</kbd></a>
   <a href="LICENSE"><kbd>GPL-3.0-only</kbd></a>
 </p>
 
