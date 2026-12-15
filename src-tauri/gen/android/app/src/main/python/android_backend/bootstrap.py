@@ -83,6 +83,7 @@ _HOT_RESTART_DONE = False
 _SERVER_LOCK = threading.RLock()
 _STATUS_WRITE_LOCK = threading.RLock()
 _BOOTSTRAP_CLAIMED = False
+_LAUNCH_LOG = None
 _BOOTSTRAP_STATUS = {"ok": False, "stage": "starting"}
 _BOOTSTRAP_HTTP_SERVER = None
 _BOOTSTRAP_HTTP_THREAD = None
@@ -153,8 +154,10 @@ def start(files_dir, storage_root_or_port, port=None, native_library_dir=None, e
 
 
 def _startup_offset(ms):
-    seconds, fraction = divmod(ms, 1000)
-    return f"+{seconds}.{fraction:03d}s".rjust(9)
+    seconds, fraction = divmod(max(0, ms), 1000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"+{hours:02d}:{minutes:02d}:{seconds:02d}.{fraction:03d}"
 
 
 # The installer and service also have their own clocks. Keep those in their
@@ -165,8 +168,9 @@ _SOURCE_TIMESTAMP = re.compile(
 
 
 class _StartupLogSink:
-    def __init__(self, path, max_bytes=4 * 1_048_576, started_ns=None):
+    def __init__(self, path, max_bytes=4 * 1_048_576, started_ns=None, archive=None):
         self.path = path
+        self.archive = archive
         self.started_ns = time.monotonic_ns() if started_ns is None else started_ns
         self.line_start = True
         self.max_bytes = max_bytes
@@ -196,19 +200,31 @@ class _StartupLogSink:
             # Keep stdout/stderr on one monotonic clock, even across rotation.
             elapsed = (time.monotonic_ns() - self.started_ns) // 1_000_000
             prefix = _startup_offset(elapsed) + " "
+            archived = []
             for line in text.splitlines(keepends=True):
                 if self.line_start and line not in ("\n", "\r", "\r\n"):
-                    line = prefix + _SOURCE_TIMESTAMP.sub("", line, count=1)
+                    line = _SOURCE_TIMESTAMP.sub("", line, count=1)
+                    if self.archive is not None:
+                        archived.append(line)
+                    line = prefix + line
+                elif self.archive is not None:
+                    archived.append(line)
                 self.line_start = line.endswith(("\n", "\r"))
                 self.handle.write(line)
                 self.written += len(line.encode("utf-8"))
+            if archived:
+                self.archive.output("".join(archived))
 
     def flush(self):
         with self.lock:
             self.handle.flush()
+            if self.archive is not None:
+                self.archive.flush_output()
 
     def close(self):
         with self.lock:
+            if self.archive is not None:
+                self.archive.flush_output()
             self.handle.close()
 
 
@@ -230,7 +246,7 @@ class _StartupOutput:
 
 
 def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=None, elapsed_ms=0):
-    global _BOOTSTRAP_STATUS
+    global _BOOTSTRAP_STATUS, _LAUNCH_LOG
     started_ns = time.monotonic_ns() - elapsed_ms * 1_000_000
     started_at = time.time() - elapsed_ms / 1000
 
@@ -243,7 +259,12 @@ def _start_once(files_dir, storage_root_or_port, port=None, native_library_dir=N
     root.mkdir(parents=True, exist_ok=True)
     startup_log_path = Path(files_dir).parent / "cache" / "android-startup.log"
     startup_log_path.parent.mkdir(parents=True, exist_ok=True)
-    startup_log = _StartupLogSink(startup_log_path, started_ns=started_ns)
+    # The cache is a small, rapidly polled UI tail. The launch archive lives
+    # outside the backend checkout and survives updates and backend restarts.
+    if (Path(files_dir) / "logs/.active-launch").is_file():
+        from android_backend.launch_log import LaunchLog
+        _LAUNCH_LOG = LaunchLog(files_dir, _startup_offset)
+    startup_log = _StartupLogSink(startup_log_path, started_ns=started_ns, archive=_LAUNCH_LOG)
     sys.stdout = _StartupOutput(sys.stdout, startup_log)
     sys.stderr = _StartupOutput(sys.stderr, startup_log)
     if str(root) not in sys.path:
@@ -3964,6 +3985,12 @@ def _run_baas_service(root, port):
 
         android_runtime_injection.install()
         set_log_format()
+        if _LAUNCH_LOG is not None:
+            try:
+                from service.utils.logging import LogManager
+                _LAUNCH_LOG.attach(LogManager)
+            except (ImportError, AttributeError) as exc:
+                print(f"[WARN] Task log capture unavailable: {exc}", flush=True)
         app = _build_baas_asgi_app(root, port)
         config = uvicorn.Config(
             app,

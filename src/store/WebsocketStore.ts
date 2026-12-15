@@ -13,6 +13,8 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { getTimestampMs, isPlainObject } from "@/shared/GlobalUtilities.ts";
 import { useGlobalLogStore } from "@/store/GlobalLogStore";
 import { appendLogGroups, createLogBatch, groupLogEntries } from "@/store/LogBatch";
+import { createTaskArchive } from "../../baasx/packages/baas-client/src/logHistory";
+import { archiveLogs } from "@/store/LaunchLog";
 import { t } from "i18next";
 import {
   LogItem,
@@ -68,6 +70,8 @@ export const resolveHttpBase = () => {
 };
 
 const { appendGlobalLog, appendGlobalLogs } = useGlobalLogStore.getState();
+// Android persists tasks in its service, including while the WebView is gone.
+const archiveTasks = __WITH_TAURI__ && !__WITH_ANDROID__ ? createTaskArchive(archiveLogs) : null;
 const DESKTOP_AUTOSTART_KEY = "baas:desktop-autostart";
 let desktopAutostartHandled = false;
 
@@ -1130,6 +1134,7 @@ export const useWebSocketStore = create<WebSocketState>()(
         const logBatch = createLogBatch((entries) => {
           if (connectionGeneration !== transportGeneration) return;
           const groups = groupLogEntries(entries);
+          if (name === "provider") archiveTasks?.(entries);
           set((state) => ({ logStore: appendLogGroups(state.logStore, groups) }));
           appendGlobalLogs(groups.global ?? []);
         });
@@ -1248,6 +1253,7 @@ export const useWebSocketStore = create<WebSocketState>()(
             // A new snapshot supersedes any rows buffered from the previous snapshot.
             logBatch.clear();
             const scopes = message.scopes ?? [];
+            if (name === "provider") archiveTasks?.(message.entries ?? [], true);
             const logSnapshot: { [key: string]: LogItem[] } = {
               ...Object.fromEntries(scopes.map((id) => [id, []])),
               ...groupLogEntries(message.entries ?? []),

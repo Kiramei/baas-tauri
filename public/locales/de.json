@@ -177,9 +177,12 @@
       "export": "导出日志",
       "exportFailed": "Protokolle konnten nicht exportiert werden.",
       "followTail": "跟随末尾",
+      "launches": "Startprotokolle",
       "level": "日志级别",
       "open": "查看系统日志",
+      "recent": "Letzte Starts",
       "refresh": "刷新日志",
+      "retention": "Update- und Laufzeitprotokolle der letzten 10 Starts werden automatisch gespeichert, bis zu 100 MB pro Start.",
       "search": "搜索消息、模块或异常堆栈",
       "source": "日志来源",
       "title": "系统日志"

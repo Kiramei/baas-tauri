@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
-import { BaasClient } from "@baas/client";
+import { BaasClient, type BaasLogEntry } from "@baas/client";
+import { createTaskArchive } from "../packages/baas-client/src/logHistory";
+import { startLaunchLog, writeLaunchLog, writeTaskLog } from "./launch-log";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
 import type { RuntimeManager } from "./runtime";
@@ -93,6 +95,7 @@ async function main() {
       noColor,
     };
     if (worker) {
+      startLaunchLog(manifest.version);
       delete process.env.BAASX_SESSION_WORKER;
       await hostSession(worker, workspaceOptions, async (io) => {
         const { launchWorkspace } = await loadWorkspace();
@@ -107,6 +110,7 @@ async function main() {
   }
   if (!options.positionals.length)
     throw new Error("请指定 baasx 命令；使用 --help 查看帮助。管道输入不会自动执行任务。");
+  startLaunchLog(manifest.version);
   const preferences = await loadSettings(directory);
   const settings = { ...preferences };
   settings.url = normalizeEndpoint(
@@ -169,6 +173,9 @@ async function main() {
   let key = process.env.BAAS_KEY;
   const secrets = new Set(key ? [key] : []);
   let redactor = createRedactor([...secrets]);
+  const archive = createTaskArchive((entries) => {
+    for (const entry of entries) writeTaskLog(redactor.value(entry) as BaasLogEntry);
+  });
   let controller: AbortController | undefined;
   const onSignal = () => {
     if (controller) controller.abort();
@@ -218,8 +225,10 @@ async function main() {
               ...(settings.pipe ? { pipe: settings.pipe } : { url: settings.url }),
               key,
               timeoutMs: options.timeout,
+              onLogSnapshot: (entries) => archive(entries, true),
               serverSignPublicKey: values["server-key"] || process.env.BAAS_SERVER_SIGN_PUBLIC_KEY,
             });
+        client.onLog((entry) => archive([entry]));
       }
       await client.connect();
       signal?.throwIfAborted();
@@ -239,6 +248,7 @@ async function main() {
   let streaming = false;
   const monitorEvent = (event: MonitorEvent) => {
     const safe = redactor.value(event) as MonitorEvent;
+    if (safe.type !== "live-log") writeLaunchLog(safe.type, JSON.stringify(safe));
     if (!values.json || streaming) ui.event(safe);
     else if (safe.type === "connection") ui.info(safe.message);
   };
@@ -268,6 +278,8 @@ async function main() {
     withOperation(() => executeAction(name, args, context, approved));
   const show = (name: string, value: unknown) => {
     const result = name === "config_set" ? redactor.value(value) : value;
+    if (["task_run", "start", "stop", "status", "wait_run"].includes(name))
+      writeLaunchLog(name, JSON.stringify(redactor.value(result)));
     const record = result && typeof result === "object" ? (result as Record<string, any>) : {};
     if (
       (record.accepted === false && record.reason === "already-running") ||
@@ -741,6 +753,8 @@ async function main() {
     }
   };
   try {
+    // Never persist raw command arguments, prompts, or configuration values.
+    writeLaunchLog("cli", redactor.text(options.positionals[0]));
     await execute(options.positionals);
   } catch (error) {
     if (ownedRuntime && error instanceof MonitorError && error.code === "wait_timeout")
@@ -768,6 +782,7 @@ async function main() {
 main().catch((error) => {
   const safe = createRedactor([process.env.BAAS_KEY]);
   const message = safe.text((error as Error).message);
+  writeLaunchLog("error", message);
   const details =
     error instanceof MonitorError
       ? {

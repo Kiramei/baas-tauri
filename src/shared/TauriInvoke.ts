@@ -51,7 +51,7 @@ export const invoke = async <T>(
   options?: InvokeOptions
 ): Promise<T> => {
   installDiagnostics();
-  if (command === "system_logs_ingest_frontend") {
+  if (command === "system_logs_ingest_frontend" || command === "launch_logs_record") {
     return tauriInvoke<T>(command, args, options);
   }
 

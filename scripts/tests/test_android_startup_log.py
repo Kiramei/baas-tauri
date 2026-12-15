@@ -33,9 +33,9 @@ class StartupLogTest(unittest.TestCase):
                 service = "2026-12-14 21:02:39  [INFO]  installed in 6s\n"
                 with patch.object(module.time, "monotonic_ns", return_value=62_315_000_000):
                     stream.write(native + service + "  at 2026-12-14 21:02:39\n")
-                self.assertEqual(path.read_text(), " +62.315s [probe] source selected\n"
-                                 " +62.315s [INFO]  installed in 6s\n"
-                                 " +62.315s   at 2026-12-14 21:02:39\n")
+                self.assertEqual(path.read_text(), "+00:01:02.315 [probe] source selected\n"
+                                 "+00:01:02.315 [INFO]  installed in 6s\n"
+                                 "+00:01:02.315   at 2026-12-14 21:02:39\n")
                 self.assertTrue(original.getvalue().startswith(native + service))
             finally:
                 sink.close()
@@ -43,7 +43,7 @@ class StartupLogTest(unittest.TestCase):
     def test_elapsed_seconds_align_with_millisecond_precision(self):
         offset = load()._startup_offset
         self.assertEqual([offset(x) for x in (83, 1000, 1240, 62315, 120000)],
-                         ["  +0.083s", "  +1.000s", "  +1.240s", " +62.315s", "+120.000s"])
+                         ["+00:00:00.083", "+00:00:01.000", "+00:00:01.240", "+00:01:02.315", "+00:02:00.000"])
 
     def test_monotonic_prefix_is_shared_across_partial_and_multiline_writes(self):
         module = load()
@@ -55,8 +55,8 @@ class StartupLogTest(unittest.TestCase):
                     sink.write("loading ")
                     sink.write("config\nnext\n")
                     sink.write("trace\n  cause\n")
-                self.assertEqual(path.read_text(), "  +0.000s loading config\n  +0.011s next\n"
-                                 "+100.001s trace\n+100.001s   cause\n")
+                self.assertEqual(path.read_text(), "+00:00:00.000 loading config\n+00:00:00.011 next\n"
+                                 "+00:01:40.001 trace\n+00:01:40.001   cause\n")
             finally:
                 sink.close()
 
@@ -100,8 +100,8 @@ class StartupLogTest(unittest.TestCase):
                 self.assertEqual(stderr.write("original failure\n"), 17)
                 stdout.flush()
                 stderr.flush()
-                self.assertRegex(path.read_text(), r"^ *\+\d+\.\d{3}s original failure\n$")
-                self.assertRegex(path.with_name(path.name + ".1").read_text(), r"^ *\+\d+\.\d{3}s download complete\n$")
+                self.assertRegex(path.read_text(), r"^\+\d{2}:\d{2}:\d{2}\.\d{3} original failure\n$")
+                self.assertRegex(path.with_name(path.name + ".1").read_text(), r"^\+\d{2}:\d{2}:\d{2}\.\d{3} download complete\n$")
                 self.assertEqual(stdout_original.getvalue(), "download progress\ndownload complete\n")
                 self.assertEqual(stderr_original.getvalue(), "original failure\n")
             finally:
@@ -111,7 +111,7 @@ class StartupLogTest(unittest.TestCase):
         module = load()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "android-startup.log"
-            sink = module._StartupLogSink(path, max_bytes=20)
+            sink = module._StartupLogSink(path, max_bytes=24)
             clock = patch.object(module.time, "monotonic_ns", return_value=sink.started_ns)
             clock.start()
             self.addCleanup(clock.stop)
@@ -123,8 +123,8 @@ class StartupLogTest(unittest.TestCase):
                 stdout.write("next\n")
                 stderr.write("error\n")
                 stderr.flush()
-                self.assertRegex(path.with_name(path.name + ".1").read_text(), r"^ *\+\d+\.\d{3}s 下载完成$")
-                self.assertRegex(path.read_text(), r"^ *\+\d+\.\d{3}s next\n *\+\d+\.\d{3}s error\n$")
+                self.assertRegex(path.with_name(path.name + ".1").read_text(), r"^\+\d{2}:\d{2}:\d{2}\.\d{3} 下载完成$")
+                self.assertRegex(path.read_text(), r"^\+\d{2}:\d{2}:\d{2}\.\d{3} next\n\+\d{2}:\d{2}:\d{2}\.\d{3} error\n$")
             finally:
                 sink.close()
 
@@ -173,7 +173,7 @@ class StartupLogTest(unittest.TestCase):
                 with patch.object(module.os, "replace", side_effect=OSError("busy")):
                     output.write("second error\n")
                 output.flush()
-                self.assertRegex(path.read_text(), r"^ *\+\d+\.\d{3}s first error\n *\+\d+\.\d{3}s second error\n$")
+                self.assertRegex(path.read_text(), r"^\+\d{2}:\d{2}:\d{2}\.\d{3} first error\n\+\d{2}:\d{2}:\d{2}\.\d{3} second error\n$")
             finally:
                 sink.close()
 

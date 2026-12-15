@@ -1,4 +1,6 @@
 import { BaasClient, type BaasLogEntry } from "@baas/client";
+import { createTaskArchive } from "../packages/baas-client/src/logHistory";
+import { writeLaunchLog, writeTaskLog } from "./launch-log";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { RuntimeManager, type RuntimeEvent, type RuntimeUpdateCheck } from "./runtime";
@@ -161,6 +163,9 @@ export class Workspace {
   private closed = false;
   private configurationError?: Error;
   private allLogs: BaasLogEntry[] = [];
+  private archive = createTaskArchive((entries) => {
+    for (const entry of entries) writeTaskLog(this.redactor.value(entry) as BaasLogEntry);
+  });
   private clearedLogs = new WeakSet<BaasLogEntry>();
   private liveLogRevision = 0;
   private liveLogs: { revision: number; entry: BaasLogEntry }[] = [];
@@ -1338,6 +1343,7 @@ export class Workspace {
               serverSignPublicKey:
                 this.options.serverKey || process.env.BAAS_SERVER_SIGN_PUBLIC_KEY,
               timeoutMs: this.options.timeout,
+              onLogSnapshot: (entries) => this.archive(entries, true),
             });
         this.client = client;
         const epoch = ++this.clientEpoch;
@@ -1345,6 +1351,7 @@ export class Workspace {
         this.offClient = [
           client.onLog((entry) => {
             if (!current()) return;
+            this.archive([entry]);
             const safe = this.redactor.value(entry) as BaasLogEntry;
             this.allLogs.push(safe);
             if (this.allLogs.length > MAX_LOGS) this.allLogs.shift();
@@ -1806,6 +1813,7 @@ export class Workspace {
   }
   private activity(title: string, detail?: string, tone: WorkspaceActivity["tone"] = "info"): void {
     if (this.closed) return;
+    writeLaunchLog(tone, this.redactor.text(title + (detail ? " " + detail : "")));
     this.state.activity.push({
       id: `activity-${++this.serial}`,
       title: this.redactor.text(title),

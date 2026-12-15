@@ -136,6 +136,18 @@ bun run baasx --dry-run update
 
 `--server` / `--pipe` 指定的外部服务不属于本地更新目标，更新不会停止或修改它们。`check-update` 只检查，`--dry-run update` 只预览，`--read-only` 拒绝应用更新。
 
+## 本地启动日志
+
+每次启动工作台或执行独立命令时，baasx 自动记录更新、后端输出和运行日志。重新连接同一会话沿用原文件。`+00:01:05.008` 表示距本次启动 1 分 5 秒 8 毫秒。
+
+| 系统 | 固定日志目录 |
+| --- | --- |
+| Linux | `~/.local/state/baasx/logs/launches/` |
+| macOS | `~/Library/Logs/baasx/launches/` |
+| Windows | `%USERPROFILE%\AppData\Local\baasx\logs\launches` |
+
+`--config-home` 不改变日志位置。只保留最近 10 次启动，每份上限 100 MB。超出时从该文件开头删除最旧的行，保留最新内容。分享前请检查敏感信息。
+
 ## 连接已有服务
 
 ```bash

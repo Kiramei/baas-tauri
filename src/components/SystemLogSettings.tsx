@@ -1,13 +1,16 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
+import { invoke } from "@/shared/TauriInvoke";
 import {
   Clipboard,
   ChevronRight,
   Download,
+  FolderOpen,
   FileWarning,
   Loader2,
   RefreshCw,
   ScrollText,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +51,72 @@ const levelOptions: Array<"all" | SystemLogLevel> = [
 ];
 
 const emptyCollection = (): SystemLogCollection => ({ entries: [], pythonFiles: [], errors: [] });
+
+function LaunchLogSettings() {
+  const { t, language } = useAppTranslation();
+  const [logs, setLogs] = useState<{ name: string; bytes: number }[] | null>(null);
+  const action = async (name?: string) => {
+    try {
+      if (__WITH_ANDROID__ && !name) {
+        setLogs(logs ? null : await invoke<{ name: string; bytes: number }[]>("launch_logs_list"));
+      } else {
+        await invoke("launch_logs_open", { name });
+      }
+    } catch (error) {
+      toast.error(t("settings.systemLogs.exportFailed"), { description: String(error) });
+    }
+  };
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-muted-foreground">
+            <FolderOpen className="size-5" />
+          </div>
+          <div>
+            <div className="text-sm font-semibold">{t("settings.systemLogs.launches")}</div>
+            <div className="text-xs text-muted-foreground">
+              {t("settings.systemLogs.retention")}
+            </div>
+          </div>
+        </div>
+        <CButton
+          type="button"
+          variant="secondary"
+          onClick={() => void action()}
+          aria-expanded={__WITH_ANDROID__ ? !!logs : undefined}
+        >
+          {__WITH_ANDROID__ ? t("settings.systemLogs.recent") : t("installer.openRuntimeLogs")}
+        </CButton>
+      </div>
+      {logs?.map(({ name, bytes }) => (
+        <button
+          type="button"
+          key={name}
+          onClick={() => void action(name)}
+          className="mt-1 flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-accent active:bg-accent"
+        >
+          <span className="min-w-0 flex-1 text-sm tabular-nums">
+            {new Date(
+              name.replace(
+                /^baas-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-(\d{3})-.*$/,
+                "$1-$2-$3T$4:$5:$6.$7Z"
+              )
+            ).toLocaleString(language)}
+          </span>
+          <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+            {new Intl.NumberFormat(language, {
+              style: "unit",
+              unit: bytes < 1_000_000 ? "kilobyte" : "megabyte",
+              maximumFractionDigits: 1,
+            }).format(bytes / (bytes < 1_000_000 ? 1000 : 1_000_000))}
+          </span>
+          <Share2 size={16} className="shrink-0" aria-label={t("settings.systemLogs.export")} />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export const SystemLogSettings: React.FC = () => {
   const { t } = useAppTranslation();
@@ -200,6 +269,7 @@ export const SystemLogSettings: React.FC = () => {
         </CButton>
       </div>
 
+      {__WITH_TAURI__ && <LaunchLogSettings />}
       <Modal
         isOpen={open}
         onClose={() => setOpen(false)}

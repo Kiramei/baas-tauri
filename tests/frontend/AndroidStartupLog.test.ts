@@ -9,7 +9,7 @@ const event = (offset: number, message: string) => ({
 });
 
 test("mixed startup streams share an ordered millisecond clock, including copied tracebacks", () => {
-  const file = "  +0.003s [runtime] check\n  +0.020s 2026-12-14 02:06:43 [INFO] ready\n";
+  const file = "+00:00:00.003 [runtime] check\n+00:00:00.020 2026-12-14 02:06:43 [INFO] ready\n";
   const lines = androidStartupLog(file, start, [
     event(-5, "old"),
     event(13, "OCR\n  detail"),
@@ -17,11 +17,11 @@ test("mixed startup streams share an ordered millisecond clock, including copied
   ]);
   expect(copyableStartupLog(lines)).toBe(
     [
-      "  +0.003s [runtime] check",
-      "  +0.013s [ERROR] OCR",
-      "  +0.013s   detail",
-      "  +0.020s [INFO] ready",
-      "+100.048s [ERROR] retry",
+      "+00:00:00.003 [runtime] check",
+      "+00:00:00.013 [ERROR] OCR",
+      "+00:00:00.013   detail",
+      "+00:00:00.020 [INFO] ready",
+      "+00:01:40.048 [ERROR] retry",
     ].join("\n")
   );
 });
@@ -42,7 +42,14 @@ test("the log tail stays bounded and retains the last error", () => {
 });
 
 test("display units round trip without losing fractional seconds", () => {
-  const file = ["  +0.000s", "  +0.083s", "  +1.000s", "  +1.240s", " +62.315s", "+120.000s"]
+  const file = [
+    "+00:00:00.000",
+    "+00:00:00.083",
+    "+00:00:01.000",
+    "+00:00:01.240",
+    "+00:01:02.315",
+    "+00:02:00.000",
+  ]
     .map((t) => t + " ready")
     .join("\n");
   const lines = androidStartupLog(file, start, []);

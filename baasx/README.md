@@ -134,6 +134,18 @@ Updates target a fully installed local environment managed by the CLI. Before up
 
 External services selected by `--server` / `--pipe` are outside the local update target and are neither stopped nor modified. `check-update` only checks, `--dry-run update` only previews, and `--read-only` rejects applying updates.
 
+## Local launch logs
+
+Each workspace session or standalone command records updates, backend output and runtime logs. Reattaching to a session keeps its original file. The prefix `+00:01:05.008` means 1 minute, 5 seconds and 8 milliseconds since launch.
+
+| System | Fixed directory |
+| --- | --- |
+| Linux | `~/.local/state/baasx/logs/launches/` |
+| macOS | `~/Library/Logs/baasx/launches/` |
+| Windows | `%USERPROFILE%\AppData\Local\baasx\logs\launches` |
+
+`--config-home` leaves this location unchanged. The last 10 launches are retained. When a file would exceed 100 MB, baasx removes the oldest lines in that file to keep the newest output. Check for sensitive information before sharing logs.
+
 ## Connecting to an existing service
 
 ```bash

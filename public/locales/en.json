@@ -177,9 +177,12 @@
       "export": "Export logs",
       "exportFailed": "Unable to export logs.",
       "followTail": "Follow tail",
+      "launches": "Launch logs",
       "level": "Log level",
       "open": "View system logs",
+      "recent": "Recent launches",
       "refresh": "Refresh logs",
+      "retention": "Update and runtime logs are saved for the last 10 launches, up to 100 MB each.",
       "search": "Search messages, modules, or exception stacks",
       "source": "Log source",
       "title": "System logs"

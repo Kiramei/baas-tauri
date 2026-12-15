@@ -19,6 +19,7 @@ mod linux_package;
 #[cfg(not(mobile))]
 mod commands;
 mod file_commands;
+mod launch_log;
 #[cfg(target_os = "android")]
 mod mobile_commands;
 #[cfg(any(target_os = "android", test))]
@@ -73,6 +74,7 @@ use crate::commands::{
     updater_update_config, updater_validate_mirrorc_cdk,
 };
 use crate::file_commands::open_backend_config_folder;
+use crate::launch_log::{launch_logs_list, launch_logs_open, launch_logs_record};
 #[cfg(target_os = "android")]
 use crate::mobile_commands::{
     android_cleanup_scrcpy_virtual_display, android_game_fullscreen, android_game_gesture,
@@ -183,6 +185,9 @@ pub fn run() {
             android_open_shizuku,
             android_set_system_bars,
             system_logs_snapshot,
+            launch_logs_list,
+            launch_logs_open,
+            launch_logs_record,
             system_logs_clear,
             system_logs_ingest_frontend
         ])

@@ -177,9 +177,12 @@
       "export": "导出日志",
       "exportFailed": "无法导出日志。",
       "followTail": "跟随末尾",
+      "launches": "启动日志",
       "level": "日志级别",
       "open": "查看系统日志",
+      "recent": "最近的启动记录",
       "refresh": "刷新日志",
+      "retention": "自动保存更新和运行日志，保留最近 10 次启动，每份最多 100 MB。",
       "search": "搜索消息、模块或异常堆栈",
       "source": "日志来源",
       "title": "系统日志"
