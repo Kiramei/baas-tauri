@@ -20,6 +20,7 @@
     <a href="README_zh.md"><kbd>Chinese README</kbd></a>
     <a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>Download</kbd></a>
     <a href="https://baas.wiki/docs/en/"><kbd>Documentation</kbd></a>
+    <a href="PRIVACY.md"><kbd>Privacy policy</kbd></a>
     <a href="LICENSE"><kbd>License</kbd></a>
   </p>
 
