@@ -1676,5 +1676,135 @@
       "docs/content/docs/zh/guide/android.mdx": "281108daab25792fe9ef3d68a71963d31466ce3154b9c906733707e45d364162",
       "docs/content/docs/zh/android/updates.mdx": "f8524ba3aa36701d48995b8001b78b6401986bcfc55dbb15446fc638f1935b32"
     }
+  },
+  "startupAndLaunchLogsSupplement": {
+    "checkedAt": "2026-12-15T04:49:40Z",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "Android virtual display resolution and startup without a desktop atx-agent probe in native capture mode",
+      "Android backend and APK update checks, independent readiness and user-initiated installation",
+      "Elapsed timestamps and bounded per-launch logs on desktop, Android and baasx",
+      "Native launch log listing, desktop folder access, Android sharing and task log recording",
+      "Privacy policy links in both repository READMEs from the updated dev branch"
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "e7fc01c258fa1195da6cb276d80d7480c373d3437e3e70a0cbbda47b5cbd2d67",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/mobile_commands.rs",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "3534da8b3ad778df48c3668e61f54ca5d2384f395d298e990a9ab6c1ee0538b3",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/lib.rs",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "11cc8ec975a9c17fc6356145228c3d16200aa5385f48966b75707d4fdaf70a44",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/launch_log.rs",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "297d3e4929dc3c5c559c7925152846b980ee281025c6e54802fa1fcb746a8bf7",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-term/src/processor.rs",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "90d9f5a9db54ce2677a11e66dc9ac7439baab6ecfe073860035058398ad612da",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "f86822f8eb388ab27e524c2abfee04cda5e0844e2cc2cef7429315c2a1996900",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/context/TauriSelfUpdateProvider.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "d01c225c61b01f26ebb77d6430cea80f5a1fdd41673138981919fe61c554baa2",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "d8231e89e456b155c381b6f1154fa523b7584778f3d1b24ac37bf39e247d16e4",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/StartupBackendUpdate.ts",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "08671c2ba8489c03387199135dd11cd36018eef5b7f108e7a75d2bfcd67b549c",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "d7380a71954d1f199c615dbd80b4450d285dbc4a46828234c5913d09fbb3bf08",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/components/AndroidInstallStepper.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "1dff0a8a4fb43bbcc39ea6d120cd4b21c45fb2c6c2b30670a97f4d4804f2adc5",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/AndroidStartupTerminal.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "5fccc22ce0b42c0ccdc05da3c31659e2c7c25907eb3eba175f09534f747c1104",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/SystemLogSettings.tsx",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "eeb4c4aee4185eb9ac5f881ce766094951470d9b5bffaf289fe3302d7fc9482b",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/bootstrap.py",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "4958198a41b6fb459ea3a9c6c97a00557d6918925419778c6c4b75070182b26e",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/native_device.py",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "56be6386ae3569c414e19a1c6a501123f8cab297b3bed3a054ac502a61f6c535",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/gen/android/app/src/main/python/android_backend/launch_log.py",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "0e65165c589dcf5196c761de48c744c99c1a99f8294be2e9c5a34c533625ea03",
+        "gitContentVerified": true
+      },
+      {
+        "file": "baasx/src/launch-log.ts",
+        "revision": "3051cb6d4d4748bd661ba8027f7ea56893c426ce",
+        "sha256": "0e2ac0f7e43b0a8b476eae2e216170738378a8dfac97d29044ddda5e571ceacd",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "README.md": "0d09cf0a858a127c1d1568d3ea36dacf943791a24c6b13a1e3cb9d05c61a4f07",
+      "README_zh.md": "a557a34704300f1310ac7849a3b7ac3e93d5bd9cfcd7e3207bbfeab11deeefb0",
+      "docs/content/docs/en/android/install.mdx": "ee51810f690cdd63b0d49267dd36ab273f9af6d89a78f63a6caa264b7ced24b0",
+      "docs/content/docs/en/android/updates.mdx": "f96e25197fb53aaf411263b790e0cc8f073049b0427f0556995a523302794a67",
+      "docs/content/docs/en/guide/android.mdx": "57525f55c80df65fa49b4bebf724db8f4f63191c111bfc6718f15c55cef097eb",
+      "docs/content/docs/en/features/system.mdx": "1d4aa540283d102fe1a9fe862d433bcf9d6106f039957be7bfef6c1b20c074a6",
+      "docs/content/docs/en/reference/client-api.mdx": "01f38574d29febc61ce0d30a95f494ef2a9a56a077f9e9ff7c67fa7cdf07197e",
+      "docs/content/docs/zh/android/install.mdx": "58f948d5e61699a81875be75d0002416589f67244796eb24008a048d9a820122",
+      "docs/content/docs/zh/android/updates.mdx": "e5f2c5118efd726e69589b9988ec1921fffa677c0fd0b60c9d66e08f1c648f6e",
+      "docs/content/docs/zh/guide/android.mdx": "e1d1056434c8bdf2b2f40eef1bd10243918d62120346f40b17e39f6746a04f68",
+      "docs/content/docs/zh/features/system.mdx": "753a50400392fdcc82a03987027ede9cf2ce6fda6f692ac79208e61c02b09a0d",
+      "docs/content/docs/zh/reference/client-api.mdx": "8d0db14c6c4c11f0f080cd5f2313a46af5692b292cd3d78dd90b2387c878fa7f"
+    }
   }
 }

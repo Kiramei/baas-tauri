@@ -25,6 +25,17 @@ def local_device_port():
     raise RuntimeError("Invalid Android local-device port")
 
 
+def game_resolution(baas):
+    """Read the virtual game display, never the phone's primary display."""
+    baas.logger.section("Check Android Virtual Display")
+    frame = baas.get_screenshot_array()
+    if frame is None or not frame.size:
+        raise RuntimeError("Android virtual display returned an empty frame")
+    baas.latest_img_array = frame
+    height, width = frame.shape[:2]
+    return width, height
+
+
 def _rpc(method, params):
     token_path = os.environ.get("BAAS_ANDROID_LOCAL_TOKEN_FILE", "")
     if not token_path:

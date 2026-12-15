@@ -22,7 +22,7 @@ import { Theme } from "@/types/app";
 import { ThemeSelector } from "@/components/ui/ThemeSelector";
 import { toast } from "sonner";
 import { ImagePlus, Palette, Trash2 } from "lucide-react";
-import { useWebSocketStore } from "@/store/WebsocketStore";
+import { checkAndroidClientAlongsideBackend, useWebSocketStore } from "@/store/WebsocketStore";
 import { getTimestampMs } from "@/shared/GlobalUtilities.ts";
 import { loadLocale } from "@/shared/I18nTranslator.ts";
 import { useUISettings } from "@/context/UISettingsProvider.tsx";
@@ -348,6 +348,7 @@ const SettingsPage: React.FC = () => {
   }, [uiSettings.themeColor]);
 
   const fetchVersion = async () => {
+    checkAndroidClientAlongsideBackend(true);
     setVersionChecking(true);
     setShaRemote("");
     setShaLocal("");

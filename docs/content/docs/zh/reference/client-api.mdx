@@ -151,5 +151,8 @@ const mode: BackendTransportMode = "shm";
 | `system_logs_snapshot` | `{ request?: { limit? } }`，缺省取 4000 条，返回 `path`、`entries`、`fileSize`。 |
 | `system_logs_clear` | 无参数，清理原生诊断存储。 |
 | `system_logs_ingest_frontend` | `{ request: { entries } }`，每次最多接收 250 条。 |
+| `launch_logs_list` | 无参数。按从新到旧的顺序返回启动日志列表，每项包含文件名 `name` 和字节数 `bytes`。 |
+| `launch_logs_open` | 桌面端无参数，打开固定的日志目录。Android 传入 `{ name }`，使用列表中的文件名打开系统分享面板。 |
+| `launch_logs_record` | 直接传入 `{ entries }`。每条记录含 `scope`、`time`（RFC 3339）、`level` 和 `message`，按相对启动时间写入本次日志。 |
 
-原生快照只是系统日志聚合视图的一个来源，清理它不会清空所有 Python 与前端来源。
+原生快照只是系统日志聚合视图的一个来源。`system_logs_clear` 会保留[启动日志](../features/system#启动日志)，也不会清空所有 Python 与前端来源。

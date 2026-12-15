@@ -21,6 +21,41 @@ def load(name):
 
 
 class NativeCaptureTest(unittest.TestCase):
+    def test_legacy_task_start_uses_the_game_frame_instead_of_an_atx_probe(self):
+        bootstrap = load("bootstrap")
+        native = load("native_device")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "core/device").mkdir(parents=True)
+            utils = root / "core/utils.py"
+            utils.write_text(
+                'def android_u2_serial():\n'
+                '    return os.getenv("BAAS_ANDROID_U2_SERIAL", ANDROID_DEFAULT_U2_SERIAL).strip() or ANDROID_DEFAULT_U2_SERIAL\n'
+            )
+            resolution = root / "core/device/resolution.py"
+            resolution.write_text(
+                "def resolution(baas):\n"
+                "    check_atx(baas)\n"
+                "    baas.last_refresh_u2_time = time.time()\n"
+            )
+            bootstrap._patch_legacy_device_init(root)
+            patched = resolution.read_text()
+            bootstrap._patch_legacy_device_init(root)
+            self.assertEqual(resolution.read_text(), patched)
+            runtime = types.SimpleNamespace(is_android_runtime=lambda: True, env_enabled=lambda _: True)
+            scope = {"utils": runtime, "is_android_runtime": runtime.is_android_runtime,
+                     "env_enabled": runtime.env_enabled}
+            frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+            baas = types.SimpleNamespace(logger=Mock(), get_screenshot_array=lambda: frame)
+            with patch.dict(sys.modules, {"android_backend.native_device": native}), \
+                    patch.object(native, "local_device_port", side_effect=["42001", "42002"]):
+                exec(utils.read_text(), scope)
+                exec(patched, scope)
+                self.assertEqual(scope["android_u2_serial"](), "127.0.0.1:42001")
+                self.assertEqual(scope["android_u2_serial"](), "127.0.0.1:42002")
+                self.assertEqual(scope["resolution"](baas), (1280, 720))
+                self.assertIs(baas.latest_img_array, frame)
+
     def test_native_frontend_bridge_commands_are_allowed(self):
         try:
             import tomllib

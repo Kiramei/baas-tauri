@@ -2669,7 +2669,7 @@ pub async fn tauri_client_check_update(
         .filter(|value| !value.trim().is_empty())
         .map(|value| display_version(&value))
         .unwrap_or_else(|| display_version(env!("CARGO_PKG_VERSION")));
-    ANDROID_CLIENT_UPDATE_QUERY
+    let result = ANDROID_CLIENT_UPDATE_QUERY
         .run(
             current_version.clone(),
             ANDROID_UPDATE_QUERY_TIMEOUT,
@@ -2683,7 +2683,16 @@ pub async fn tauri_client_check_update(
                 tauri_client_check_update_blocking(app, current_version, deadline, &probe)
             },
         )
-        .await
+        .await;
+    match &result {
+        Ok(status) => system_log(
+            "INFO", "client_update",
+            format!("Android APK check current={} latest={} updateAvailable={}",
+                status["currentVersion"], status["version"], status["updateAvailable"]),
+        ),
+        Err(error) => system_log("WARNING", "client_update", format!("Android APK check failed: {error}")),
+    }
+    result
 }
 
 fn tauri_client_check_update_blocking(
@@ -2751,11 +2760,14 @@ pub async fn tauri_client_download_and_install(
     app: AppHandle,
     on_event: Channel<ClientUpdateEvent>,
 ) -> Result<bool, String> {
+    system_log("INFO", "client_update", "Checking and downloading Android APK");
     tauri::async_runtime::spawn_blocking(move || {
         tauri_client_download_and_install_blocking(app, on_event)
     })
     .await
     .map_err(|error| format!("Android client update worker failed: {error}"))?
+    .inspect(|requested| system_log("INFO", "client_update", format!("Android APK installer requested={requested}")))
+    .inspect_err(|error| system_log("ERROR", "client_update", format!("Android APK update failed: {error}")))
 }
 
 fn tauri_client_download_and_install_blocking(
@@ -2990,11 +3002,20 @@ pub async fn updater_check_version(
     request: UpdaterVersionCheckRequest,
 ) -> Result<Value, String> {
     let key = request.channel.as_deref().unwrap_or_default().trim().to_string();
-    ANDROID_BACKEND_UPDATE_QUERY
+    let result = ANDROID_BACKEND_UPDATE_QUERY
         .run(key, ANDROID_UPDATE_QUERY_TIMEOUT, move |deadline| {
             updater_check_version_blocking(app, request, deadline)
         })
-        .await
+        .await;
+    match &result {
+        Ok(status) => system_log(
+            "INFO", "updater",
+            format!("Android backend check local={} remote={} updateAvailable={}",
+                status["local"], status["remote"], status["updateAvailable"]),
+        ),
+        Err(error) => system_log("WARNING", "updater", format!("Android backend check failed: {error}")),
+    }
+    result
 }
 
 fn updater_check_version_blocking(

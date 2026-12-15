@@ -13,6 +13,8 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { getTimestampMs, isPlainObject } from "@/shared/GlobalUtilities.ts";
 import { useGlobalLogStore } from "@/store/GlobalLogStore";
 import { appendLogGroups, createLogBatch, groupLogEntries } from "@/store/LogBatch";
+import { createTaskArchive } from "../../baasx/packages/baas-client/src/logHistory";
+import { archiveLogs } from "@/store/LaunchLog";
 import { t } from "i18next";
 import {
   LogItem,
@@ -68,6 +70,8 @@ export const resolveHttpBase = () => {
 };
 
 const { appendGlobalLog, appendGlobalLogs } = useGlobalLogStore.getState();
+// Android persists tasks in its service, including while the WebView is gone.
+const archiveTasks = __WITH_TAURI__ && !__WITH_ANDROID__ ? createTaskArchive(archiveLogs) : null;
 const DESKTOP_AUTOSTART_KEY = "baas:desktop-autostart";
 let desktopAutostartHandled = false;
 
@@ -312,6 +316,16 @@ const checkBackendUpdater = async () => {
     }
   );
 };
+
+/** Join the Android poller without making script readiness wait on APK metadata. */
+export function checkAndroidClientAlongsideBackend(manual = false) {
+  if (!__WITH_ANDROID__ || !__WITH_TAURI__) return;
+  const state = useWebSocketStore.getState();
+  const apk = state.versionStore.tauri;
+  const fresh = apk?.lastChecked && Date.now() - apk.lastChecked < UPDATE_CHECK_INTERVAL_MS;
+  if (apk?.checking || (!manual && fresh)) return;
+  void state.checkTauriUpdater();
+}
 
 export function refreshDesktopBackendVersion() {
   nativeBackendVersionCheck = null;
@@ -786,7 +800,8 @@ export const useWebSocketStore = create<WebSocketState>()(
         }));
 
         if (update.updateAvailable && update.version) {
-          if (notify && (visible || tauriUpdaterNotifiedVersion !== update.version)) {
+          // Android presents its own single actionable notification once the UI is ready.
+          if (!__WITH_ANDROID__ && notify && (visible || tauriUpdaterNotifiedVersion !== update.version)) {
             toast.info(t("update.tauriAvailable"), { description: update.version });
             tauriUpdaterNotifiedVersion = update.version;
           }
@@ -1119,6 +1134,7 @@ export const useWebSocketStore = create<WebSocketState>()(
         const logBatch = createLogBatch((entries) => {
           if (connectionGeneration !== transportGeneration) return;
           const groups = groupLogEntries(entries);
+          if (name === "provider") archiveTasks?.(entries);
           set((state) => ({ logStore: appendLogGroups(state.logStore, groups) }));
           appendGlobalLogs(groups.global ?? []);
         });
@@ -1237,6 +1253,7 @@ export const useWebSocketStore = create<WebSocketState>()(
             // A new snapshot supersedes any rows buffered from the previous snapshot.
             logBatch.clear();
             const scopes = message.scopes ?? [];
+            if (name === "provider") archiveTasks?.(message.entries ?? [], true);
             const logSnapshot: { [key: string]: LogItem[] } = {
               ...Object.fromEntries(scopes.map((id) => [id, []])),
               ...groupLogEntries(message.entries ?? []),

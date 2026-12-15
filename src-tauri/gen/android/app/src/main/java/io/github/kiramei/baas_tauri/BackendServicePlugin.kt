@@ -157,6 +157,7 @@ class BackendServicePlugin(initialActivity: Activity) : Plugin(initialActivity) 
   @Command fun requestShizukuPermission(invoke: Invoke) = dispatch(invoke) { it.requestShizukuPermission(invoke) }
   @Command fun shizukuShell(invoke: Invoke) = dispatch(invoke) { it.shizukuShell(invoke) }
   @Command fun installPackage(invoke: Invoke) = dispatch(invoke) { it.installPackage(invoke) }
+  @Command fun shareLaunchLog(invoke: Invoke) = dispatch(invoke) { it.shareLaunchLog(invoke) }
 }
 
 /** Activity references and asynchronous continuations never migrate to a new owner. */
@@ -580,6 +581,24 @@ private class BackendActivitySession(
       val result = JSObject()
       result.put("output", ShizukuController.execute(activity, command))
       result
+    }
+  }
+
+  fun shareLaunchLog(invoke: Invoke) {
+    val name = invoke.getArgs().getString("name")
+    background(invoke) {
+      val root = File(activity.filesDir, "logs/launches").canonicalFile
+      require(name.matches(Regex("""baas-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{8}\.log""")))
+      val file = File(root, name)
+      require(file.canonicalFile == file && file.isFile)
+      val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file)
+      val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(Intent.createChooser(intent, null))
+      JSObject()
     }
   }
 

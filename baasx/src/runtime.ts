@@ -1,4 +1,5 @@
 import { stopWindowsProcessTree } from "./platform/windows/process-tree";
+import { writeLaunchLog } from "./launch-log";
 import { stopPosixProcessTree } from "./platform/posix/process-tree";
 import { BaasClient } from "@baas/client";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -240,6 +241,7 @@ export class RuntimeManager {
       });
       if (value.available !== repositories.some((repository) => repository.available))
         throw new RuntimeError("runtime_protocol", "安装组件返回的更新状态冲突");
+      writeLaunchLog("check-update", JSON.stringify(repositories));
       return {
         root: value.root,
         channel: value.channel as RuntimeChannel,
@@ -714,6 +716,7 @@ export class RuntimeManager {
     onEvent?: (event: RuntimeEvent) => void
   ): Promise<unknown> {
     signal.throwIfAborted();
+    writeLaunchLog("runtime", args[0] + " started");
     const executable = await this.executable();
     signal.throwIfAborted();
     const child = spawn(executable, args, {
@@ -827,7 +830,11 @@ export class RuntimeManager {
       signal.throwIfAborted();
       if (failure) throw failure;
       successful = true;
+      writeLaunchLog("runtime", args[0] + " completed");
       return result;
+    } catch (error) {
+      writeLaunchLog("runtime", this.redactor.text(args[0] + " failed: " + String(error)));
+      throw error;
     } finally {
       if (!successful) await stopTree(child);
       child.stdout?.destroy();
@@ -969,12 +976,12 @@ export class RuntimeManager {
           window = Date.now();
           emitted = 0;
         }
-        if (emitted++ < 20)
-          this.emit(onEvent, "backend", line, {
-            taskId: "launch-backend",
-            replace,
-            currentLine: line,
-          });
+        // Limit terminal redraws only. Every line still reaches the archive.
+        this.emit(emitted++ < 20 ? onEvent : undefined, "backend", line, {
+          taskId: "launch-backend",
+          replace,
+          currentLine: line,
+        });
       });
       stream?.on("data", (chunk: Buffer) => diagnostics.push(chunk));
       stream?.once("end", () => diagnostics.end());
@@ -1037,6 +1044,14 @@ export class RuntimeManager {
     fields: Partial<RuntimeEvent> = {}
   ) {
     try {
+      const source = [stage, fields.taskId].filter(Boolean).join(":");
+      const progress = [
+        fields.status,
+        fields.percent !== undefined ? fields.percent + "%" : undefined,
+        message,
+        fields.currentLine !== message ? fields.currentLine : undefined,
+      ].filter(Boolean).join(" ");
+      writeLaunchLog(this.redactor.text(source), this.redactor.text(progress));
       onEvent?.({
         ...fields,
         type: "progress",

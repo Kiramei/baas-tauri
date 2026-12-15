@@ -246,6 +246,14 @@ pub fn game_gesture<R: Runtime>(
         .map_err(|error| format!("failed to control Android game: {error}"))
 }
 
+pub fn share_launch_log<R: Runtime>(app: &AppHandle<R>, name: &str) -> Result<(), String> {
+    app.state::<AndroidBackendService<R>>()
+        .0
+        .run_mobile_plugin::<NativeVoidAck>("shareLaunchLog", serde_json::json!({ "name": name }))
+        .map(|_| ())
+        .map_err(|error| format!("failed to share launch log: {error}"))
+}
+
 pub fn install_package<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<(), String> {
     app.state::<AndroidBackendService<R>>()
         .0

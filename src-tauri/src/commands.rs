@@ -845,6 +845,12 @@ pub async fn tauri_client_check_update(
                 selector
                     .mark_succeeded(&endpoint)
                     .map_err(|error| error.message())?;
+                let available = update.as_ref().map(|update| display_version(&update.version));
+                system_log(
+                    "INFO",
+                    "client_update",
+                    format!("Desktop client check current={current_version} available={available:?}"),
+                );
                 return Ok(match update {
                     Some(update) => serde_json::json!({
                         "updateAvailable": true,
@@ -921,6 +927,11 @@ pub async fn tauri_client_download_and_install(
             .map_err(|error| error.to_string())?;
         let attempt = match updater.check().await {
             Ok(Some(update)) => {
+                system_log(
+                    "INFO",
+                    "client_update",
+                    format!("Downloading desktop client {}", display_version(&update.version)),
+                );
                 let mut first_chunk = true;
                 #[cfg(windows)]
                 if crate::portable_client_update::is_portable_client(&app) {
@@ -965,6 +976,7 @@ pub async fn tauri_client_download_and_install(
                     .await
                     .map_err(|error| error.to_string())??;
                     let exiting = app.clone();
+                    system_log("INFO", "client_update", "Portable update ready for restart");
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(Duration::from_millis(300)).await;
                         exiting.exit(0);
@@ -997,6 +1009,11 @@ pub async fn tauri_client_download_and_install(
                 selector
                     .mark_succeeded(&endpoint)
                     .map_err(|error| error.message())?;
+                system_log(
+                    "INFO",
+                    "client_update",
+                    format!("Desktop client update installed={installed}"),
+                );
                 return Ok(serde_json::Value::Bool(installed));
             }
             Err(error) => {
@@ -1152,7 +1169,7 @@ pub async fn updater_check_version(
                 })
                 .map_err(|error| error.message())?
         };
-        Ok(UpdaterVersionCheckReport {
+        let report = UpdaterVersionCheckReport {
             update_available: source.update_available(
                 &config.baas_root(),
                 local.as_deref(),
@@ -1162,7 +1179,16 @@ pub async fn updater_check_version(
             remote: Some(remote),
             channel: channel.as_str().to_string(),
             method: source.name().to_owned(),
-        })
+        };
+        system_log(
+            "INFO",
+            "updater",
+            format!(
+                "Desktop backend check local={:?} remote={:?} updateAvailable={}",
+                report.local, report.remote, report.update_available
+            ),
+        );
+        Ok(report)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -2154,13 +2180,9 @@ fn spawn_backend_detached(
         use std::os::windows::process::CommandExt;
         process.creation_flags(0x08000000);
     }
-    if capture.is_some() {
-        process.stdout(Stdio::piped()).stderr(Stdio::piped());
-    }
+    process.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = process.spawn().map_err(|error| error.to_string())?;
-    if let Some(capture) = capture {
-        capture_detached_process_output(&mut child, "restart-backend", "restart-backend", capture);
-    }
+    capture_detached_process_output(&mut child, "restart-backend", "restart-backend", capture);
     let pid_file = command
         .detached_pid_file
         .clone()

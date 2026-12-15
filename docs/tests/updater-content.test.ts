@@ -74,7 +74,19 @@ test("updater documentation pins inspected sources without claiming a runtime up
   const bridgeAndPid = audit.androidBridgeAndBackendPidSupplement;
   expect(bridgeAndPid.verificationKind).toContain("code inspection");
   expect(bridgeAndPid.runtimeUpdateExecuted).toBe(false);
-  const checkedSources = [...integration.sources, ...packaging.sources, ...devIntegration.sources, ...releasePolicy.sources, ...desktopFollowup.sources, ...audit.updateSourceFollowup.sources, ...desktopStartup.sources, ...desktopSetupTransport.sources, ...desktopBackendSources.sources, ...desktopUpdateRecovery.sources, ...bridgeAndPid.sources];
+  const launchLogs = audit.startupAndLaunchLogsSupplement;
+  expect(launchLogs.verificationKind).toContain("code inspection");
+  expect(launchLogs.runtimeUpdateExecuted).toBe(false);
+  const launchFiles = launchLogs.sources.map(source => source.file);
+  expect(launchFiles).toContain("src-tauri/src/launch_log.rs");
+  expect(launchFiles).toContain("src-tauri/gen/android/app/src/main/python/android_backend/launch_log.py");
+  expect(launchFiles).toContain("baasx/src/launch-log.ts");
+  const checkedSources = [
+    ...integration.sources, ...packaging.sources, ...devIntegration.sources, ...releasePolicy.sources,
+    ...desktopFollowup.sources, ...audit.updateSourceFollowup.sources, ...desktopStartup.sources,
+    ...desktopSetupTransport.sources, ...desktopBackendSources.sources, ...desktopUpdateRecovery.sources,
+    ...bridgeAndPid.sources, ...launchLogs.sources,
+  ];
   for (const source of new Map(checkedSources.map(source => [source.file, source])).values()) {
     expect(source.gitContentVerified).toBe(true);
     expect(source.revision).toMatch(/^[a-f0-9]{40}$/);
@@ -82,7 +94,12 @@ test("updater documentation pins inspected sources without claiming a runtime up
   }
   // Preserve the historical pinned audit; later source inspections supersede
   // only the pages they reviewed.
-  for (const [file, expected] of Object.entries({ ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages, ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages, ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages, ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages }))
+  for (const [file, expected] of Object.entries({
+    ...audit.testedPages, ...mirror.testedPages, ...integration.testedPages, ...packaging.testedPages,
+    ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages,
+    ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
+    ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
+  }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");
   expect(audit.historySupplement.sources).toHaveLength(3);

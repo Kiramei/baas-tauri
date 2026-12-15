@@ -1,13 +1,13 @@
 {
-  "checkedAt": "2026-12-14T08:07:30.554Z",
+  "checkedAt": "2026-12-15T04:51:30.957Z",
   "cases": 8,
   "failures": 0,
   "mediaManifestSha256": "357e19e84e7a3a12edcab5aaeaaa8920b1ae350edad851adc778e563f331e02b",
   "sourceRevision": "e3ed51d7339ea33dc5b6a397e1368b0dfee48e19",
   "testedSources": {
-    "docs/content/docs/zh/guide/android.mdx": "281108daab25792fe9ef3d68a71963d31466ce3154b9c906733707e45d364162",
+    "docs/content/docs/zh/guide/android.mdx": "e1d1056434c8bdf2b2f40eef1bd10243918d62120346f40b17e39f6746a04f68",
     "docs/content/docs/zh/reference/troubleshooting.mdx": "ec44fc7aa24b5bf0bba7658fadf041d0f03c6f2345783a6c6c65194c199b04d5",
-    "docs/content/docs/en/guide/android.mdx": "2f654b5092da34a3e44b21a22c5bf547dd818ce33bf92c44d57f94bd73f3d97d",
+    "docs/content/docs/en/guide/android.mdx": "57525f55c80df65fa49b4bebf724db8f4f63191c111bfc6718f15c55cef097eb",
     "docs/content/docs/en/reference/troubleshooting.mdx": "bbd0dad5efe94c0c087430a973f38d3964289f055b230c38384c9ebb60aa3dfc",
     "docs/components/AndroidGameDemo.tsx": "f837ef15c863294433a14cfeb97e540e879872385a73d318665d63414a4ef6c3",
     "docs/components/ImageZoom.tsx": "09145f9f3a965ffe3956e006c7a27a8c4ecfaaa16e85c0711bd44daaab2875dc",
