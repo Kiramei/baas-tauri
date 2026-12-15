@@ -9,7 +9,7 @@ Source/channel selection remains in Preferences. Startup progress distinguishes 
 | Symptom               | Check                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
 | APK cannot install    | Actual CPU ABI, Android version, trusted installation permission and existing package/signature |
-| Preparation fails     | Stage terminal, network/source and app-private storage                                          |
+| Preparation fails     | Startup log, network/source and app-private storage                                          |
 | Missing game          | Selected profile's exact regional package                                                       |
 | Shizuku unavailable   | Installed/running/granted are three separate states                                             |
 | Black screen, No frame updates or an older Live badge stuck at splash | Actual game Activity/display placement, repair build, native capture errors and ABI compatibility |
@@ -18,6 +18,6 @@ Source/channel selection remains in Preferences. Startup progress distinguishes 
 
 ## Sharing a Device with Desktop uiautomator2
 
-Android BAAS allocates a free port on the device's `127.0.0.1` for the embedded runtime at startup. Desktop uiautomator2 can still reach standard atx-agent on device port `7912` through ADB forwarding. Pause tasks before switching clients to avoid sending conflicting inputs to the same game.
+In native capture mode, Android BAAS reads the game resolution from a virtual display screenshot. This works without starting atx-agent on the phone. Android BAAS allocates a free port on the device's `127.0.0.1` for the embedded runtime at startup. Desktop uiautomator2 can still reach standard atx-agent on device port `7912` through ADB forwarding. Pause tasks before switching clients to avoid sending conflicting inputs to the same game.
 
 Older Android BAAS builds used a fixed port of `7912`. If startup fails with `EADDRINUSE` or desktop screenshots return HTTP 403, check `/version` on that port. A response of `baas-shizuku-display-1` identifies the BAAS local-device bridge. Upgrade Android BAAS, keep bridge authentication enabled, and keep the private token out of atx-agent clients.

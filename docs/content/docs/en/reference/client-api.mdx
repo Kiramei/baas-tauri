@@ -151,5 +151,8 @@ The game/Shizuku commands have desktop stubs that reject unsupported calls. Use 
 | `system_logs_snapshot` | `{ request?: { limit? } }`; defaults to 4000 entries and returns `path`, `entries`, `fileSize`. |
 | `system_logs_clear` | No arguments; clears native diagnostic storage. |
 | `system_logs_ingest_frontend` | `{ request: { entries } }`; accepts at most 250 entries per call. |
+| `launch_logs_list` | Takes no arguments. Returns launch logs newest first, with a file name (`name`) and size in `bytes` for each. |
+| `launch_logs_open` | On desktop, omit arguments to open the fixed log directory. On Android, pass `{ name }` with a listed file name to open the system share sheet. |
+| `launch_logs_record` | Pass `{ entries }` directly. Each entry has `scope`, `time` (RFC 3339), `level` and `message`. The command appends entries to the current launch log with elapsed timestamps. |
 
-The native snapshot is one source used by the combined system-log viewer. Clearing it does not clear every Python/frontend source.
+The native snapshot is one source used by the combined system-log viewer. `system_logs_clear` preserves [launch logs](../features/system#launch-logs) and does not clear every Python or frontend source.

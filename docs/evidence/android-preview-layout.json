@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-14T08:07:30.554Z",
+  "checkedAt": "2026-12-15T04:51:30.957Z",
   "cases": 8,
   "scope": "Documentation navigation, diagram rendering and zoom; no emulator or native preview operated",
   "failures": 0,
@@ -8,9 +8,9 @@
     "docs/components/Mermaid.tsx": "e46c2f04a270b08a537f6e53c3711ac4b129f98f153ce8557b245efe06e1a65a",
     "docs/mdx-components.tsx": "bd27de07bae249aaae9c24032f5b84e0cde14ca836da557f4cf237a0c455de67",
     "docs/app/global.css": "71b3eae41e838097e91487ce7db01657ca1e4cfa3d9c5f1c8c6c255818ad833f",
-    "docs/content/docs/zh/guide/android.mdx": "281108daab25792fe9ef3d68a71963d31466ce3154b9c906733707e45d364162",
+    "docs/content/docs/zh/guide/android.mdx": "e1d1056434c8bdf2b2f40eef1bd10243918d62120346f40b17e39f6746a04f68",
     "docs/content/docs/zh/reference/client-architecture.mdx": "32bd2d851155c470af7b2c94f455b7796ada19f6f2038f8862ca56b3ef2c0214",
-    "docs/content/docs/en/guide/android.mdx": "2f654b5092da34a3e44b21a22c5bf547dd818ce33bf92c44d57f94bd73f3d97d",
+    "docs/content/docs/en/guide/android.mdx": "57525f55c80df65fa49b4bebf724db8f4f63191c111bfc6718f15c55cef097eb",
     "docs/content/docs/en/reference/client-architecture.mdx": "a5c1d0217dbb8e0500a9bdaf0c4a6a65e25a14e20b74c6bfc5d27c3b6592434f"
   },
   "results": [
