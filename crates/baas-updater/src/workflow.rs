@@ -24,21 +24,23 @@ use crate::{
 };
 use baas_term::{
     common::{session_is_current, wait_for_completions},
-    processor::{ScriptCommand, run_piped_command, run_process_and_wait, run_process_commands},
+    processor::{
+        ScriptCommand, capture_detached_process_output, run_piped_command, run_process_and_wait,
+        run_process_commands,
+    },
     threader::{
         ThreadOutput, ThreadTaskOutcome, spawn_thread_task, spawn_thread_task_with_outcome,
     },
     types::{RendererEvent, TaskCompletion, TaskSpec, TermState, WorkflowPlan},
     workflow::{WorkflowBuilder, WorkflowTask},
 };
-#[cfg(test)]
-use std::time::Instant;
 use std::{
     collections::BTreeSet,
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -46,8 +48,21 @@ use std::{
         mpsc::Sender,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
+
+/// Maximum time to wait for a newly launched backend to serve `/auth/remember`.
+///
+/// First-run cold starts after a fresh `.venv` sync, antivirus/XProtect scans,
+/// or startup under heavy emulator load on lower-spec devices can far exceed 30s.
+/// Real startup crashes still fail immediately via [`SpawnedBackend::check_exited`].
+pub const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(300);
+
+const BACKEND_READY_SLOW_HINT_AFTER: Duration = Duration::from_secs(15);
+const BACKEND_READY_POLL_INTERVAL: Duration = Duration::from_millis(20);
+const BACKEND_TERMINATE_GRACE_BUDGET: Duration = Duration::from_secs(3);
+const BACKEND_TERMINATE_FORCE_BUDGET: Duration = Duration::from_secs(2);
+const BACKEND_TERMINATE_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// Shared cleanup registry for one updater workflow run.
 ///
@@ -1947,13 +1962,19 @@ fn run_terminal_launch_stage(
         return false;
     }
     let report_launch_failure = |error: UpdaterError| {
-        let _ = context.renderer_tx.send(RendererEvent::TaskFinished {
-            task_id: "launch-backend".to_string(),
-            region_id: String::new(),
-            status: "failed".to_string(),
-            exit_code: None,
-            error: Some(error.message()),
-        });
+        if spawn_thread_task(
+            context.inner,
+            context.session_id,
+            planned_thread_task(context.workflow_plan, "launch-backend"),
+            context.renderer_tx,
+            context.completion_tx,
+            error.message(),
+            |_output, _cancel, message| Err(message),
+        )
+        .is_ok()
+        {
+            let _ = wait_for_task(context.completion_rx, "launch-backend");
+        }
         false
     };
     let port = match available_port() {
@@ -1965,19 +1986,69 @@ fn run_terminal_launch_stage(
         (None, Some(name)) => launch_backend_pipe_command(&config, port, name),
         (None, None) => launch_backend_command(&config, port),
     };
-    let success = run_process_and_wait(
+    let spec = planned_direct_process_task(context.workflow_plan, "launch-backend", &command);
+    let inner = Arc::clone(context.inner);
+    let session_id = context.session_id.to_string();
+    if spawn_thread_task(
         context.inner,
         context.session_id,
-        planned_direct_process_task(context.workflow_plan, "launch-backend", &command),
+        spec,
         context.renderer_tx,
         context.completion_tx,
-        context.completion_rx,
-    );
-    if !success {
+        (command, port, inner, session_id),
+        |output, cancelled, (command, port, inner, session_id)| {
+            if cancelled.load(Ordering::Relaxed) || !session_is_current(&inner, &session_id) {
+                return Err(UpdaterError::Cancelled.message());
+            }
+            let mut backend = SpawnedBackend::spawn(
+                &command,
+                &output.task_id,
+                &output.region_id,
+                Some(&output.tx),
+            )?;
+            let pid = backend.pid();
+            output.write(&format!("Detached process started with pid {pid}\r\n"));
+            let result = wait_for_backend_ready_with_hooks(
+                &mut backend,
+                port,
+                BACKEND_READY_TIMEOUT,
+                || cancelled.load(Ordering::Relaxed) || !session_is_current(&inner, &session_id),
+                backend_auth_endpoint_ready,
+                Some(BACKEND_READY_SLOW_HINT_AFTER),
+                || {
+                    output.line(
+                        OutputStyle::Muted,
+                        &format!(
+                            "Backend (pid {pid}) is still starting; first launch or high system load may take a few minutes..."
+                        ),
+                    );
+                },
+            );
+            match result {
+                Ok(()) => {
+                    if cancelled.load(Ordering::Relaxed) || !session_is_current(&inner, &session_id)
+                    {
+                        backend.terminate();
+                        return Err(UpdaterError::Cancelled.message());
+                    }
+                    backend.detach();
+                    Ok(())
+                }
+                Err(error) => {
+                    backend.terminate();
+                    Err(error.message())
+                }
+            }
+        },
+    )
+    .is_err()
+    {
         return false;
     }
-    if let Err(error) = wait_for_backend_port_for_session(context.inner, context.session_id, port) {
-        return report_launch_failure(error);
+    if !wait_for_task(context.completion_rx, "launch-backend")
+        || !session_is_current(context.inner, context.session_id)
+    {
+        return false;
     }
     let _ = context.renderer_tx.send(RendererEvent::BackendReady {
         base_backend_addr: "127.0.0.1".to_string(),
@@ -2124,26 +2195,305 @@ fn terminal_pypi_rank_task(
     Ok(())
 }
 
-/// Performs the wait for backend port for session operation.
-fn wait_for_backend_port_for_session(
-    inner: &Arc<Mutex<TermState>>,
-    session_id: &str,
+/// Detached backend child process tracked until readiness succeeds or fails.
+///
+/// Holding [`Child`] keeps the OS process handle / unreaped PID owned by this
+/// process until [`Self::detach`] hands it off to a background reaper thread or
+/// [`Self::terminate`] (or [`Drop`]) stops and reaps it.
+pub struct SpawnedBackend {
+    child: Option<Child>,
+    pid: u32,
+    pid_file: Option<PathBuf>,
+}
+
+impl SpawnedBackend {
+    /// Spawns a detached backend command, starts draining its pipes, and
+    /// writes its PID file when configured.
+    pub fn spawn(
+        command: &CommandSpec,
+        task_id: &str,
+        region_id: &str,
+        renderer_tx: Option<&Sender<RendererEvent>>,
+    ) -> Result<Self, String> {
+        let mut process = Command::new(&command.program);
+        process
+            .args(&command.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(cwd) = &command.cwd {
+            process.current_dir(cwd);
+        }
+        for (key, value) in &command.env {
+            process.env(key, value);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            process.creation_flags(0x08000000);
+        }
+
+        let mut child = process.spawn().map_err(|error| error.to_string())?;
+        let pid = child.id();
+        capture_detached_process_output(&mut child, task_id, region_id, renderer_tx);
+
+        let mut spawned = Self {
+            child: Some(child),
+            pid,
+            pid_file: None,
+        };
+        if let Some(pid_file) = &command.detached_pid_file {
+            if let Err(error) = write_pid_file(pid_file, pid) {
+                spawned.terminate();
+                return Err(error);
+            }
+            spawned.pid_file = Some(pid_file.clone());
+        }
+        Ok(spawned)
+    }
+
+    /// Returns the OS process identifier of the spawned backend.
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// Returns the exit status if the spawned backend has already exited.
+    pub fn check_exited(&mut self) -> Option<ExitStatus> {
+        let status = match self.child.as_mut()?.try_wait() {
+            Ok(Some(status)) => status,
+            Ok(None) | Err(_) => return None,
+        };
+        self.child = None;
+        self.remove_pid_file_if_owned();
+        Some(status)
+    }
+
+    /// Hands the running backend off to a background reaper thread so it
+    /// outlives startup without becoming a zombie when it exits later.
+    pub fn detach(mut self) {
+        self.pid_file = None;
+        if let Some(mut child) = self.child.take() {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+
+    /// Terminates the spawned backend process (and its process tree on
+    /// Windows) if it is still running, removing the PID file only when it
+    /// still points to this PID.
+    pub fn terminate(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let exited = matches!(child.try_wait(), Ok(Some(_)))
+            || terminate_spawned_child(&mut child, self.pid);
+        if exited {
+            self.remove_pid_file_if_owned();
+        } else {
+            // Keep the PID file on disk so later stop/update guards still see
+            // the live process, while reaping the handle if it exits later.
+            self.pid_file = None;
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+
+    fn remove_pid_file_if_owned(&mut self) {
+        let Some(pid_file) = self.pid_file.take() else {
+            return;
+        };
+        let Ok(text) = fs::read_to_string(&pid_file) else {
+            return;
+        };
+        if text
+            .split_whitespace()
+            .next()
+            .and_then(|token| token.parse::<u32>().ok())
+            == Some(self.pid)
+        {
+            let _ = fs::remove_file(&pid_file);
+        }
+    }
+}
+
+impl Drop for SpawnedBackend {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
+fn write_pid_file(path: &Path, pid: u32) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    fs::write(path, pid.to_string()).map_err(|error| error.to_string())
+}
+
+fn terminate_spawned_child(child: &mut Child, pid: u32) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = Command::new("taskkill.exe")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        if wait_for_child_exit(child, BACKEND_TERMINATE_GRACE_BUDGET) {
+            return true;
+        }
+        let _ = child.kill();
+        wait_for_child_exit(child, BACKEND_TERMINATE_FORCE_BUDGET)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if wait_for_child_exit(child, BACKEND_TERMINATE_GRACE_BUDGET) {
+            return true;
+        }
+        let _ = child.kill();
+        wait_for_child_exit(child, BACKEND_TERMINATE_FORCE_BUDGET)
+    }
+}
+
+fn wait_for_child_exit(child: &mut Child, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if started.elapsed() < budget => {
+                thread::sleep(BACKEND_TERMINATE_POLL_INTERVAL);
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Waits until the spawned backend's HTTP `/auth/remember` endpoint responds,
+/// failing fast if the child exits early or the caller cancels.
+pub fn wait_for_backend_ready<F>(
+    backend: &mut SpawnedBackend,
     port: u16,
-) -> UpdaterResult<()> {
-    let started = std::time::Instant::now();
-    let timeout = Duration::from_secs(30);
-    while started.elapsed() < timeout {
-        if !session_is_current(inner, session_id) {
+    timeout: Duration,
+    is_cancelled: F,
+) -> UpdaterResult<()>
+where
+    F: FnMut() -> bool,
+{
+    wait_for_backend_ready_with_hooks(
+        backend,
+        port,
+        timeout,
+        is_cancelled,
+        backend_auth_endpoint_ready,
+        None,
+        || {},
+    )
+}
+
+#[cfg(test)]
+fn wait_for_backend_ready_with_probe<F, P>(
+    backend: &mut SpawnedBackend,
+    port: u16,
+    timeout: Duration,
+    is_cancelled: F,
+    probe: P,
+) -> UpdaterResult<()>
+where
+    F: FnMut() -> bool,
+    P: FnMut(u16) -> bool,
+{
+    wait_for_backend_ready_with_hooks(backend, port, timeout, is_cancelled, probe, None, || {})
+}
+
+fn wait_for_backend_ready_with_hooks<F, P, H>(
+    backend: &mut SpawnedBackend,
+    port: u16,
+    timeout: Duration,
+    mut is_cancelled: F,
+    mut probe: P,
+    slow_hint_after: Option<Duration>,
+    mut on_slow_start: H,
+) -> UpdaterResult<()>
+where
+    F: FnMut() -> bool,
+    P: FnMut(u16) -> bool,
+    H: FnMut(),
+{
+    let started = Instant::now();
+    let mut slow_hint_emitted = false;
+    loop {
+        if is_cancelled() {
             return Err(UpdaterError::Cancelled);
         }
-        if backend_auth_endpoint_ready(port) {
+        if let Some(status) = backend.check_exited() {
+            return Err(UpdaterError::Workflow(format_backend_early_exit(
+                port, status,
+            )));
+        }
+        if probe(port) {
+            if is_cancelled() {
+                return Err(UpdaterError::Cancelled);
+            }
+            if let Some(status) = backend.check_exited() {
+                return Err(UpdaterError::Workflow(format_backend_early_exit(
+                    port, status,
+                )));
+            }
             return Ok(());
         }
-        thread::sleep(Duration::from_millis(20));
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            return Err(UpdaterError::Workflow(format!(
+                "backend auth endpoint did not become ready on 127.0.0.1:{port} within {}",
+                format_ready_timeout(timeout)
+            )));
+        }
+        if !slow_hint_emitted
+            && let Some(threshold) = slow_hint_after
+            && elapsed >= threshold
+        {
+            slow_hint_emitted = true;
+            on_slow_start();
+        }
+        let remaining = timeout.saturating_sub(elapsed);
+        thread::sleep(remaining.min(BACKEND_READY_POLL_INTERVAL));
     }
-    Err(UpdaterError::Workflow(format!(
-        "backend auth endpoint did not become ready on 127.0.0.1:{port}"
-    )))
+}
+
+fn format_ready_timeout(timeout: Duration) -> String {
+    if timeout >= Duration::from_secs(1) && timeout.subsec_millis() == 0 {
+        format!("{}s", timeout.as_secs())
+    } else {
+        format!("{}ms", timeout.as_millis())
+    }
+}
+
+fn format_backend_early_exit(port: u16, status: ExitStatus) -> String {
+    if let Some(code) = status.code() {
+        return format!(
+            "backend process exited before becoming ready on 127.0.0.1:{port} (exit code {code})"
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return format!(
+                "backend process exited before becoming ready on 127.0.0.1:{port} (signal {signal})"
+            );
+        }
+    }
+    format!("backend process exited before becoming ready on 127.0.0.1:{port} ({status})")
 }
 
 /// Handles the backend auth endpoint ready workflow.
@@ -2937,5 +3287,327 @@ mod tests {
         let started = Instant::now();
         assert!(!backend_auth_endpoint_ready(port));
         assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
+    #[cfg(windows)]
+    fn long_running_backend_command(pid_file: &Path) -> CommandSpec {
+        CommandSpec::new("cmd.exe")
+            .arg("/c")
+            .arg("ping -n 30 127.0.0.1 >nul")
+            .detached()
+            .detached_pid_file(pid_file)
+    }
+
+    #[cfg(not(windows))]
+    fn long_running_backend_command(pid_file: &Path) -> CommandSpec {
+        CommandSpec::new("/bin/sh")
+            .arg("-c")
+            .arg("exec sleep 30")
+            .detached()
+            .detached_pid_file(pid_file)
+    }
+
+    #[cfg(windows)]
+    fn exiting_backend_command(pid_file: &Path, exit_code: i32) -> CommandSpec {
+        CommandSpec::new("cmd.exe")
+            .arg("/c")
+            .arg(format!("exit {exit_code}"))
+            .detached()
+            .detached_pid_file(pid_file)
+    }
+
+    #[cfg(not(windows))]
+    fn exiting_backend_command(pid_file: &Path, exit_code: i32) -> CommandSpec {
+        CommandSpec::new("/bin/sh")
+            .arg("-c")
+            .arg(format!("exit {exit_code}"))
+            .detached()
+            .detached_pid_file(pid_file)
+    }
+
+    #[test]
+    fn backend_ready_timeout_covers_cold_start() {
+        assert!(BACKEND_READY_TIMEOUT >= Duration::from_secs(300));
+        assert_eq!(format_ready_timeout(BACKEND_READY_TIMEOUT), "300s");
+        assert_eq!(format_ready_timeout(Duration::from_millis(120)), "120ms");
+    }
+
+    #[test]
+    fn backend_ready_wait_emits_slow_start_hint_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &long_running_backend_command(&pid_file),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+
+        let mut hints = 0_u32;
+        let error = wait_for_backend_ready_with_hooks(
+            &mut backend,
+            51359,
+            Duration::from_millis(140),
+            || false,
+            |_| false,
+            Some(Duration::from_millis(40)),
+            || hints += 1,
+        )
+        .unwrap_err();
+
+        assert_eq!(error.code(), "workflow");
+        assert_eq!(hints, 1);
+        backend.terminate();
+        assert!(!pid_file.exists());
+    }
+
+    #[test]
+    fn backend_ready_wait_succeeds_after_delayed_http_startup() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &long_running_backend_command(&pid_file),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(&pid_file).unwrap().trim(),
+            backend.pid().to_string()
+        );
+
+        let mut polls = 0_u32;
+        wait_for_backend_ready_with_probe(
+            &mut backend,
+            51359,
+            Duration::from_secs(5),
+            || false,
+            |_| {
+                polls += 1;
+                polls >= 3
+            },
+        )
+        .unwrap();
+        assert_eq!(polls, 3);
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 128];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        });
+
+        wait_for_backend_ready(&mut backend, port, Duration::from_secs(5), || false).unwrap();
+        server.join().unwrap();
+        backend.terminate();
+        assert!(!pid_file.exists());
+    }
+
+    #[test]
+    fn backend_ready_wait_fails_fast_when_child_exits_early() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &exiting_backend_command(&pid_file, 7),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+
+        let started = Instant::now();
+        let error = wait_for_backend_ready_with_probe(
+            &mut backend,
+            51359,
+            Duration::from_secs(30),
+            || false,
+            |_| false,
+        )
+        .unwrap_err();
+
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "early exit should not stall until readiness timeout"
+        );
+        assert_eq!(error.code(), "workflow");
+        assert!(
+            error
+                .message()
+                .contains("exited before becoming ready on 127.0.0.1:51359"),
+            "{error}"
+        );
+        assert!(error.message().contains("exit code 7"), "{error}");
+        assert!(!pid_file.exists(), "stale pid file should be cleaned up");
+    }
+
+    #[test]
+    fn backend_ready_wait_timeout_terminates_child_and_removes_pid_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &long_running_backend_command(&pid_file),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+        let pid = backend.pid();
+
+        let error = wait_for_backend_ready_with_probe(
+            &mut backend,
+            51359,
+            Duration::from_millis(120),
+            || false,
+            |_| false,
+        )
+        .unwrap_err();
+
+        assert_eq!(error.code(), "workflow");
+        assert!(
+            error
+                .message()
+                .contains("backend auth endpoint did not become ready on 127.0.0.1:51359 within 120ms"),
+            "{error}"
+        );
+        assert!(pid_file.exists());
+        drop(backend);
+        assert!(!pid_file.exists());
+
+        #[cfg(not(windows))]
+        {
+            let alive = Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|status| status.success())
+                .unwrap_or(false);
+            assert!(!alive, "timed-out backend pid {pid} should be terminated");
+        }
+        #[cfg(windows)]
+        let _ = pid;
+    }
+
+    #[test]
+    fn backend_ready_wait_cancellation_stops_promptly_and_cleans_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &long_running_backend_command(&pid_file),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let probe_cancelled = Arc::clone(&cancelled);
+        let mut attempts = 0_u32;
+        let started = Instant::now();
+        let error = wait_for_backend_ready_with_probe(
+            &mut backend,
+            51359,
+            Duration::from_secs(30),
+            || cancelled.load(Ordering::Relaxed),
+            |_| {
+                attempts += 1;
+                if attempts >= 2 {
+                    probe_cancelled.store(true, Ordering::Relaxed);
+                    // Even if the probe returns true as cancellation arrives,
+                    // cancellation must win instead of reporting ready.
+                    return true;
+                }
+                false
+            },
+        )
+        .unwrap_err();
+
+        assert_eq!(error, UpdaterError::Cancelled);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        drop(backend);
+        assert!(!pid_file.exists());
+    }
+
+    #[test]
+    fn spawned_backend_terminate_preserves_replaced_pid_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let mut backend = SpawnedBackend::spawn(
+            &long_running_backend_command(&pid_file),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+        let replacement = backend.pid().wrapping_add(1).max(1).to_string();
+        fs::write(&pid_file, &replacement).unwrap();
+
+        backend.terminate();
+
+        assert_eq!(fs::read_to_string(&pid_file).unwrap(), replacement);
+    }
+
+    #[test]
+    fn spawned_backend_detach_preserves_pid_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let backend = SpawnedBackend::spawn(
+            &exiting_backend_command(&pid_file, 0),
+            "launch-backend",
+            "launch-backend",
+            None,
+        )
+        .unwrap();
+        let expected = backend.pid().to_string();
+
+        backend.detach();
+
+        assert_eq!(fs::read_to_string(&pid_file).unwrap().trim(), expected);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn spawned_backend_terminate_force_kills_unresponsive_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let (tx, rx) = mpsc::channel();
+        let command = CommandSpec::new("/bin/sh")
+            .arg("-c")
+            .arg("trap '' TERM; printf 'ready\\n'; while true; do sleep 1; done")
+            .detached()
+            .detached_pid_file(&pid_file);
+        let mut backend =
+            SpawnedBackend::spawn(&command, "launch-backend", "launch-backend", Some(&tx)).unwrap();
+        let pid = backend.pid();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut output = String::new();
+        while Instant::now() < deadline {
+            if let Ok(RendererEvent::Output { chunk, .. }) = rx.recv_timeout(Duration::from_millis(50))
+            {
+                output.push_str(&String::from_utf8_lossy(&chunk));
+                if output.contains("ready") {
+                    break;
+                }
+            }
+        }
+        assert!(output.contains("ready"), "child did not install TERM trap: {output:?}");
+
+        backend.terminate();
+        assert!(!pid_file.exists());
+        let alive = Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        assert!(!alive, "unresponsive backend pid {pid} should be force-killed");
     }
 }
