@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { resolveTransportMode } from "../../src/transport/factory";
 
 describe("resolveTransportMode", () => {
@@ -34,5 +35,15 @@ describe("resolveTransportMode", () => {
   test("forces WebSocket for WebUI", () => {
     expect(resolveTransportMode("pipe", { android: false, tauri: false })).toBe("websocket");
     expect(resolveTransportMode("pipe", { android: true, tauri: false })).toBe("websocket");
+  });
+
+  test("desktop transport selectors hide Pipe on macOS", () => {
+    for (const file of [
+      "../../src/components/updater/ConfigEditor.tsx",
+      "../../src/pages/SettingsPage.tsx",
+    ]) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(source).toContain('!isMacOS ? [{ value: "pipe", label: t("transport.pipe") }] : []');
+    }
   });
 });
