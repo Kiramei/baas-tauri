@@ -5,7 +5,9 @@
 //! compatibility patches, configuration preservation, and OCR setup.
 
 use super::{android_remote_callbacks, configure_android_git2_ssl, head_sha};
-use crate::{OutputSink, OutputStyle, RepositoryKind, UpdateChannel, UpdaterError, UpdaterResult};
+use baas_updater::{
+    OutputSink, OutputStyle, RepositoryKind, UpdateChannel, UpdaterError, UpdaterResult,
+};
 use git2::{
     AutotagOption, Direction, FetchOptions, Repository,
     build::{CheckoutBuilder, RepoBuilder},
@@ -161,7 +163,7 @@ pub fn install_android_main_repository(
     fs::create_dir_all(parent)?;
     let scratch = Scratch(parent.join(format!(".android-git2-probe-{}", Uuid::new_v4())));
     fs::create_dir_all(&scratch.0)?;
-    let official_urls = crate::repo::repository_urls(RepositoryKind::Main, channel);
+    let official_urls = baas_updater::repo::repository_urls(RepositoryKind::Main, channel);
     let canonical_url = options
         .canonical_source_url
         .clone()
@@ -594,7 +596,17 @@ fn verify_staged_repository(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::CollectOutput;
+    #[derive(Default)]
+    struct CollectOutput {
+        lines: std::sync::Mutex<Vec<(OutputStyle, String)>>,
+    }
+
+    impl OutputSink for CollectOutput {
+        fn line(&self, style: OutputStyle, message: &str) {
+            self.lines.lock().unwrap().push((style, message.to_owned()));
+        }
+    }
+
     use std::{
         collections::HashMap,
         io::{Read, Write},
@@ -819,7 +831,7 @@ mod tests {
                     std::io::ErrorKind::NotConnected | std::io::ErrorKind::ConnectionReset
                 ) =>
             {
-                return Ok(())
+                return Ok(());
             }
             Err(error) => return Err(error),
         }
@@ -836,7 +848,7 @@ mod tests {
                             | std::io::ErrorKind::ConnectionReset
                     ) =>
                 {
-                    return Ok(())
+                    return Ok(());
                 }
                 Err(error) => return Err(error),
             }
@@ -1118,15 +1130,19 @@ mod tests {
             canonical.sha
         );
         let messages = output.lines.lock().unwrap();
-        assert!(messages
-            .iter()
-            .any(|(_, line)| line.contains("excluded mismatched mirror")
-                && line.contains(&old_mirror.sha)
-                && line.contains(&canonical.sha)));
-        assert!(!messages
-            .iter()
-            .any(|(_, line)| line.starts_with("[git2 transfer] selecting")
-                && line.contains(&old_mirror.address)));
+        assert!(
+            messages
+                .iter()
+                .any(|(_, line)| line.contains("excluded mismatched mirror")
+                    && line.contains(&old_mirror.sha)
+                    && line.contains(&canonical.sha))
+        );
+        assert!(
+            !messages
+                .iter()
+                .any(|(_, line)| line.starts_with("[git2 transfer] selecting")
+                    && line.contains(&old_mirror.address))
+        );
     }
 
     #[test]
@@ -1139,13 +1155,15 @@ mod tests {
             &target,
             UpdateChannel::Dev,
             Arc::new(AtomicBool::new(false)),
-            Arc::new(crate::NoopOutput),
+            Arc::new(baas_updater::NoopOutput),
             settings,
         )
         .unwrap_err();
-        assert!(error
-            .message()
-            .contains("Could not verify the trusted GitHub master commit"));
+        assert!(
+            error
+                .message()
+                .contains("Could not verify the trusted GitHub master commit")
+        );
         assert!(!target.exists());
     }
 
@@ -1160,7 +1178,7 @@ mod tests {
             &target,
             UpdateChannel::Dev,
             Arc::new(AtomicBool::new(false)),
-            Arc::new(crate::NoopOutput),
+            Arc::new(baas_updater::NoopOutput),
             settings,
         )
         .unwrap_or_else(|error| {
@@ -1265,9 +1283,11 @@ mod tests {
             "user config"
         );
         let messages = output.lines.lock().unwrap();
-        assert!(messages
-            .iter()
-            .any(|(_, line)| line.contains("valid=false") && line.contains("invalid")));
+        assert!(
+            messages
+                .iter()
+                .any(|(_, line)| line.contains("valid=false") && line.contains("invalid"))
+        );
         for phase in ["[probe]", "[git2 transfer]", "[checkout]", "[verify]"] {
             assert!(
                 messages.iter().any(|(_, line)| line.contains(phase)),
@@ -1308,7 +1328,7 @@ mod tests {
             &target,
             UpdateChannel::Dev,
             Arc::new(AtomicBool::new(false)),
-            Arc::new(crate::NoopOutput),
+            Arc::new(baas_updater::NoopOutput),
             options(vec![fixture.url("fast")]),
         )
         .unwrap_err();
@@ -1318,13 +1338,15 @@ mod tests {
             fixture.trace.lock().unwrap()
         );
         assert!(!target.exists());
-        assert!(!fs::read_dir(fixture.directory.path())
-            .unwrap()
-            .any(|entry| entry
+        assert!(
+            !fs::read_dir(fixture.directory.path())
                 .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".android-git2-")));
+                .any(|entry| entry
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".android-git2-"))
+        );
     }
 
     #[test]
@@ -1341,19 +1363,21 @@ mod tests {
             &target,
             UpdateChannel::Dev,
             cancelled,
-            Arc::new(crate::NoopOutput),
+            Arc::new(baas_updater::NoopOutput),
             options(vec![fixture.url("slow")]),
         )
         .unwrap_err();
         canceller.join().unwrap();
         assert_eq!(error, UpdaterError::Cancelled);
         assert!(!target.exists());
-        assert!(!fs::read_dir(fixture.directory.path())
-            .unwrap()
-            .any(|entry| entry
+        assert!(
+            !fs::read_dir(fixture.directory.path())
                 .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".android-git2-")));
+                .any(|entry| entry
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".android-git2-"))
+        );
     }
 }

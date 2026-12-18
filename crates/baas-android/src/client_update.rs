@@ -1,6 +1,6 @@
 //! Signed APK metadata shared by the Android update check and installer.
-use crate::client_version::normalize_version;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use baas_updater::client_version::normalize_version;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
 use std::io::{Read, Write};

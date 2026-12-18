@@ -1,4 +1,4 @@
-use baas_updater::{
+use crate::{
     mirrorc::{MirrorCClient, ReqwestMirrorHttp},
     RepositoryKind, UpdateChannel,
 };

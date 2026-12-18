@@ -3,12 +3,10 @@
 //! Python owns the public startup status and publishes the adapted checkout.
 //! This worker only produces a checkout, per-request logs, progress, and a result.
 
-use baas_updater::{
-    android::{
-        install_android_main_repository, stage_android_mirror_repository, AndroidMainInstallOptions,
-    },
-    OutputSink, OutputStyle, UpdateChannel,
+use crate::updater::{
+    AndroidMainInstallOptions, install_android_main_repository, stage_android_mirror_repository,
 };
+use baas_updater::{OutputSink, OutputStyle, UpdateChannel};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -16,8 +14,8 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -102,7 +100,7 @@ fn execute_request(root: &Path, credential_dir: &Path, request: &InstallRequest)
         }),
     };
     if let Err(error) = write_json_atomically(&root.join(RESULT_FILE), &payload) {
-        crate::system_logs::system_log(
+        crate::system_log(
             "ERROR",
             "android_install",
             format!("Cannot report git2 installation result: {error}"),
@@ -124,7 +122,7 @@ fn install_requested_checkout(
     let channel = UpdateChannel::parse(&request.channel).map_err(|error| error.message())?;
     let output = Arc::new(InstallOutput::new(root, &request.request_id)?);
     if baas_updater::mirrorc::supports_mirror_package(baas_updater::RepositoryKind::Main, channel) {
-        let cdk = crate::mirrorc_credentials::load(credential_dir)?;
+        let cdk = baas_updater::mirrorc_credentials::load(credential_dir)?;
         if !cdk.is_empty() {
             let stage = tempfile::tempdir_in(root).map_err(|error| error.to_string())?;
             let sha = stage_android_mirror_repository(stage.path(), &cdk, output.as_ref())

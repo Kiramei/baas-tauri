@@ -43,7 +43,7 @@ RULES = [
     (("baasx/scripts/build.ts", "baasx/scripts/node-runtime.mjs", "baasx/bin/*", "baasx/package.json"), JS | REGISTRY | {"baasx-native:linux:arm"}),
     (("baasx/*",), JS),
     (("crates/baasx-runtime/*", "crates/baas-cli-runtime/*"), BAASX_NATIVE),
-    (("crates/baas-updater/src/android*",), ANDROID),
+    (("crates/baas-android/*",), ANDROID | {"native:linux"}),
     (("crates/baas-updater/src/app.rs",), NATIVE),
     (("scripts/backend-runtime.mjs", "scripts/docker/backend-runtime.rev"), ANDROID | {"docker", "native:macos", "baasx-native:macos"}),
     (("crates/baas-updater/build.rs", "crates/baas-updater/runtime/shm_macos.py"), {"native:macos", "baasx-native:macos"}),

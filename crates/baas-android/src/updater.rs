@@ -5,16 +5,6 @@
 //! and the Android Cpp/OCR prebuild repository with libgit2, then persist the
 //! resulting SHAs in setup.toml.
 
-use crate::{
-    GitBackend, OutputSink, OutputStyle, RepositoryKind, UpdateChannel, UpdateStatus, UpdaterError,
-    UpdaterResult, WorkflowOptions,
-    config::{ConfigManager, UpdaterConfig},
-    mirrorc::{
-        MirrorCClient, MirrorUpdateRequest, ReqwestMirrorHttp, copy_dir_contents,
-        supports_mirror_package,
-    },
-    repo::{SourceProbe, SourceSelector, repository_urls},
-};
 use baas_term::{
     common::{session_is_current, wait_for_completions},
     renderer::renderer_loop,
@@ -26,6 +16,16 @@ use baas_term::{
         TermState, WorkflowPlan,
     },
     workflow::{WorkflowBuilder, WorkflowTask},
+};
+use baas_updater::{
+    GitBackend, OutputSink, OutputStyle, RepositoryKind, UpdateChannel, UpdateStatus, UpdaterError,
+    UpdaterResult, WorkflowOptions,
+    config::{ConfigManager, UpdaterConfig},
+    mirrorc::{
+        MirrorCClient, MirrorUpdateRequest, ReqwestMirrorHttp, copy_dir_contents,
+        supports_mirror_package,
+    },
+    repo::{SourceProbe, SourceSelector, repository_urls},
 };
 use git2::{
     CertificateCheckStatus, Direction, FetchOptions, Oid, RemoteCallbacks, Repository,
@@ -584,7 +584,7 @@ fn android_repository_task(
     let cdk = if supports_mirror_package(args.kind, config.general.channel) {
         credential_dir
             .as_deref()
-            .map(crate::mirrorc_credentials::load)
+            .map(baas_updater::mirrorc_credentials::load)
             .transpose()?
             .unwrap_or_default()
     } else {
@@ -886,7 +886,7 @@ pub fn android_repository_remote_sha(
     channel: UpdateChannel,
     url: &str,
 ) -> UpdaterResult<String> {
-    let output = crate::NoopOutput;
+    let output = baas_updater::NoopOutput;
     configure_android_git2_ssl(&output)?;
     let branch = android_repository_branch(kind, channel)?;
     let scratch_dir = root

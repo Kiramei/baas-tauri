@@ -7,8 +7,8 @@
 
 use std::{fmt, path::PathBuf};
 
-#[cfg(feature = "desktop")]
-pub mod android;
+pub mod client_version;
+pub mod mirrorc_validation;
 #[cfg(all(feature = "desktop", not(target_os = "android")))]
 pub mod app;
 #[cfg(not(target_os = "android"))]

@@ -279,7 +279,7 @@ pub(crate) async fn launch_logs_open(
             return Err("Log file unavailable".to_string());
         }
         tauri::async_runtime::spawn_blocking(move || {
-            crate::android_backend_service::share_launch_log(&app, &name)
+            baas_android::share_launch_log(&app, &name)
         })
         .await
         .map_err(|e| e.to_string())?

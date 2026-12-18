@@ -1,6 +1,5 @@
 //! Public client versions use x.y.z[.rcN|.postN]; native packages retain ordered SemVer.
 
-#[cfg(any(target_os = "android", test))]
 use std::cmp::Ordering;
 
 const MAX_COMPONENT: u64 = 9_007_199_254_740_991;
@@ -107,17 +106,16 @@ impl ReleaseVersion {
     }
 }
 
-pub(crate) fn normalize_version(value: &str) -> Option<String> {
+pub fn normalize_version(value: &str) -> Option<String> {
     ReleaseVersion::parse(value).map(|version| version.canonical())
 }
 
-pub(crate) fn display_version(value: &str) -> String {
+pub fn display_version(value: &str) -> String {
     normalize_version(value).unwrap_or_else(|| value.to_string())
 }
 
 /// Invalid metadata must not turn into a spurious client upgrade.
-#[cfg(any(target_os = "android", test))]
-pub(crate) fn compare_versions(left: &str, right: &str) -> Ordering {
+pub fn compare_versions(left: &str, right: &str) -> Ordering {
     match (ReleaseVersion::parse(left), ReleaseVersion::parse(right)) {
         (Some(left), Some(right)) => left.cmp(&right),
         _ => Ordering::Equal,

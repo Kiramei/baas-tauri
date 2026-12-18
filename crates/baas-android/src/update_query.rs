@@ -2,8 +2,8 @@
 
 use serde_json::Value;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, Condvar, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -422,15 +422,17 @@ mod tests {
     async fn deadline_stops_new_attempts_but_does_not_claim_to_cancel_running_io() {
         let query = UpdateQuery::new("test check");
         let (release, release_rx) = mpsc::channel();
-        assert!(query
-            .run("same".into(), SHORT_WAIT, move |deadline| {
-                assert!(deadline.remaining().is_ok());
-                release_rx.recv_timeout(WAIT).unwrap();
-                deadline.remaining()?;
-                panic!("a new mirror must not start after the budget expires")
-            })
-            .await
-            .is_err());
+        assert!(
+            query
+                .run("same".into(), SHORT_WAIT, move |deadline| {
+                    assert!(deadline.remaining().is_ok());
+                    release_rx.recv_timeout(WAIT).unwrap();
+                    deadline.remaining()?;
+                    panic!("a new mirror must not start after the budget expires")
+                })
+                .await
+                .is_err()
+        );
         release.send(()).unwrap();
         result_ready(&query).await;
         let error = query
@@ -444,25 +446,29 @@ mod tests {
     async fn detached_mirror_probe_remains_part_of_single_flight_after_a_quick_winner() {
         let query = UpdateQuery::new("test check");
         let (release, release_rx) = mpsc::channel();
-        assert!(query
-            .run("same".into(), SHORT_WAIT, move |_| {
-                let scope = QueryProbeScope::new();
-                let primary = scope.lease();
-                let child = primary.clone();
-                std::thread::spawn(move || {
-                    let _lease = child;
-                    release_rx.recv_timeout(WAIT).unwrap();
-                });
-                drop(primary);
-                // Dropping the scope waits for the losing probe, even though the winner is ready.
-                Ok(json!("winner"))
-            })
-            .await
-            .is_err());
-        assert!(query
-            .run("same".into(), WAIT, |_| panic!("losing probe duplicated"))
-            .await
-            .is_err());
+        assert!(
+            query
+                .run("same".into(), SHORT_WAIT, move |_| {
+                    let scope = QueryProbeScope::new();
+                    let primary = scope.lease();
+                    let child = primary.clone();
+                    std::thread::spawn(move || {
+                        let _lease = child;
+                        release_rx.recv_timeout(WAIT).unwrap();
+                    });
+                    drop(primary);
+                    // Dropping the scope waits for the losing probe, even though the winner is ready.
+                    Ok(json!("winner"))
+                })
+                .await
+                .is_err()
+        );
+        assert!(
+            query
+                .run("same".into(), WAIT, |_| panic!("losing probe duplicated"))
+                .await
+                .is_err()
+        );
         release.send(()).unwrap();
         result_ready(&query).await;
         assert_eq!(

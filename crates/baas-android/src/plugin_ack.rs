@@ -49,7 +49,7 @@ impl<'de> Deserialize<'de> for NativeVoidAck {
 #[cfg(test)]
 mod tests {
     use super::NativeVoidAck;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     #[test]
     fn native_void_ack_accepts_null_and_empty_object_responses() {
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn every_android_void_wrapper_decodes_an_explicit_native_ack() {
-        let source = include_str!("android_backend_service.rs");
+        let source = include_str!("backend_service.rs");
         for name in [
             "launch_game",
             "game_gesture",

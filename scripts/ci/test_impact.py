@@ -47,6 +47,7 @@ class Routing(unittest.TestCase):
             "src-tauri/src/platform/windows/arm64/adapter.rs": {"native:windows:arm64"},
             "src-tauri/gen/android/app/src/main/python/adapter.py": {"android-tests"},
             "crates/baas-notifier/src/platform/windows.rs": {"native:windows"},
+            "crates/baas-android/src/commands.rs": {"native:linux", "android:arm64", "android-tests"},
             "crates/baas-notifier/src/platform/android.rs": {"android:arm64", "android-tests"},
             "baasx/scripts/platform/windows/runtime-alias.rs": {"baasx-native:windows"},
             "crates/baasx-runtime/src/platform/windows/process.rs": {"baasx-native:windows"},

@@ -56,15 +56,8 @@ url = "2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
+baas-android = { workspace = true }
 baas-updater = { workspace = true }
-minreq = { version = "3.0.0", features = ["https-rustls"] }
-minisign-verify = "0.2.4"
-rand = "0.8.5"
-rsa = { version = "0.9.8", features = ["pem"] }
-sha1 = { version = "0.10.6", features = ["oid"] }
-
-[dev-dependencies]
-minisign-verify = "0.2.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"

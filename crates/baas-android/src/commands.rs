@@ -1,26 +1,25 @@
-use crate::android_client_update::{copy_verified_apk, public_key, Package, PackageError, Release};
-use crate::client_version::{compare_versions, display_version};
-use crate::pipe_commands::BackendPipeManager;
-use crate::mobile_update_query::{QueryDeadline, QueryProbeLease, QueryProbeScope, UpdateQuery};
-use crate::system_logs::system_log;
-use baas_updater::{
-    android::{
-        android_repository_local_sha, android_repository_remote_sha, AndroidTerminalSnapshot,
-        AndroidUpdaterTermManager, AndroidWorkflowAbortReport, AndroidWorkflowAbortRequest,
-    },
-    repo::{repository_urls, SourceProbe, SourceSelector},
-    RepositoryKind, UpdateChannel, WorkflowOptions,
+use crate::client_update::{Package, PackageError, Release, copy_verified_apk, public_key};
+use crate::system_log;
+use crate::update_query::{QueryDeadline, QueryProbeLease, QueryProbeScope, UpdateQuery};
+use crate::updater::{
+    AndroidTerminalSnapshot, AndroidUpdaterTermManager, AndroidWorkflowAbortReport,
+    AndroidWorkflowAbortRequest, android_repository_local_sha, android_repository_remote_sha,
 };
-use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+use baas_updater::client_version::{compare_versions, display_version};
+use baas_updater::{
+    RepositoryKind, UpdateChannel, WorkflowOptions,
+    repo::{SourceProbe, SourceSelector, repository_urls},
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use rand::rngs::OsRng;
 use rsa::{
+    RsaPrivateKey,
     pkcs1v15::Pkcs1v15Sign,
     pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding},
     traits::PublicKeyParts,
-    RsaPrivateKey,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha1::Sha1;
 use std::{
     fs,
@@ -31,11 +30,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::{task::JoinSet, time};
 
-const ANDROID_BACKEND_MESSAGE: &str =
-    "Android embeds Python 3.9 through Chaquopy. Rust git2 tests repository mirrors and installs the backend into app-private storage; Python applies Android compatibility patches and starts the local service.";
+const ANDROID_BACKEND_MESSAGE: &str = "Android embeds Python 3.9 through Chaquopy. Rust git2 tests repository mirrors and installs the backend into app-private storage; Python applies Android compatibility patches and starts the local service.";
 const ANDROID_PACKAGE_NAME: &str = "io.github.kiramei.baas_tauri";
 const ANDROID_STORAGE_ROOT_MARKER: &str = "baas-android-storage-root.txt";
 const ANDROID_ADB_PRIVATE_KEY: &str = "adbkey";
@@ -314,7 +312,7 @@ pub async fn android_scrcpy_virtual_display_status(
 #[tauri::command]
 pub async fn android_list_games(app: AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let report = crate::android_backend_service::list_games(&app)?;
+        let report = crate::backend_service::list_games(&app)?;
         serde_json::to_value(report).map_err(|error| error.to_string())
     })
     .await
@@ -328,7 +326,7 @@ pub async fn android_launch_game(
     request: AndroidGamePackageRequest,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::launch_game(&app, &request.package_name)?;
+        crate::backend_service::launch_game(&app, &request.package_name)?;
         // A foreground launch releases the owned display. Do not restore it from a stale marker.
         clear_android_display_marker(&app)
     })
@@ -343,7 +341,7 @@ pub async fn android_game_screenshot(
     request: AndroidGamePackageRequest,
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let report = crate::android_backend_service::game_screenshot(&app, &request.package_name)?;
+        let report = crate::backend_service::game_screenshot(&app, &request.package_name)?;
         serde_json::to_value(report).map_err(|error| error.to_string())
     })
     .await
@@ -357,7 +355,7 @@ pub async fn android_game_preview(
     request: AndroidGamePackageRequest,
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let report = crate::android_backend_service::game_preview(&app, &request.package_name)?;
+        let report = crate::backend_service::game_preview(&app, &request.package_name)?;
         serde_json::to_value(report).map_err(|error| error.to_string())
     })
     .await
@@ -374,7 +372,7 @@ pub struct AndroidGameStreamRequest {
 #[tauri::command]
 pub async fn android_game_native_preview(app: AppHandle, request: Value) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::game_native_preview(&app, request)
+        crate::backend_service::game_native_preview(&app, request)
     })
     .await
     .map_err(|error| format!("Android native preview worker failed: {error}"))?
@@ -384,7 +382,7 @@ pub async fn android_game_native_preview(app: AppHandle, request: Value) -> Resu
 #[tauri::command]
 pub async fn android_game_fullscreen(app: AppHandle, request: Value) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::game_fullscreen(&app, request)
+        crate::backend_service::game_fullscreen(&app, request)
     })
     .await
     .map_err(|error| format!("Android fullscreen game worker failed: {error}"))?
@@ -392,9 +390,12 @@ pub async fn android_game_fullscreen(app: AppHandle, request: Value) -> Result<V
 
 /// Releases native manual-control isolation only after an explicit new script start.
 #[tauri::command]
-pub async fn android_game_resume_automation(app: AppHandle, request: Value) -> Result<Value, String> {
+pub async fn android_game_resume_automation(
+    app: AppHandle,
+    request: Value,
+) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::game_resume_automation(&app, request)
+        crate::backend_service::game_resume_automation(&app, request)
     })
     .await
     .map_err(|error| format!("Android automation resume worker failed: {error}"))?
@@ -407,7 +408,7 @@ pub async fn android_game_stream_info(
     request: AndroidGameStreamRequest,
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let info = crate::android_backend_service::game_stream_info(
+        let info = crate::backend_service::game_stream_info(
             &app,
             request.fps.clamp(1, 60),
             request.bitrate.clamp(256_000, 20_000_000),
@@ -425,7 +426,7 @@ pub async fn android_game_gesture(
     request: AndroidGameGestureRequest,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::game_gesture(
+        crate::backend_service::game_gesture(
             &app,
             &request.package_name,
             (request.x1, request.y1),
@@ -441,7 +442,7 @@ pub async fn android_game_gesture(
 #[tauri::command]
 pub async fn android_shizuku_status(app: AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let status = crate::android_backend_service::shizuku_status(&app)?;
+        let status = crate::backend_service::shizuku_status(&app)?;
         serde_json::to_value(status).map_err(|error| error.to_string())
     })
     .await
@@ -452,7 +453,7 @@ pub async fn android_shizuku_status(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 pub async fn android_request_shizuku_permission(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::request_shizuku_permission(&app)
+        crate::backend_service::request_shizuku_permission(&app)
     })
     .await
     .map_err(|error| format!("Android Shizuku permission worker failed: {error}"))?
@@ -461,11 +462,9 @@ pub async fn android_request_shizuku_permission(app: AppHandle) -> Result<(), St
 /// Opens only the installed Shizuku app after an explicit user action.
 #[tauri::command]
 pub async fn android_open_shizuku(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::open_shizuku(&app)
-    })
-    .await
-    .map_err(|error| format!("Android Shizuku launcher worker failed: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || crate::backend_service::open_shizuku(&app))
+        .await
+        .map_err(|error| format!("Android Shizuku launcher worker failed: {error}"))?
 }
 
 /// Applies the app palette to Android's status and navigation bars.
@@ -476,14 +475,16 @@ pub async fn android_set_system_bars(
     dark_icons: bool,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::set_system_bars(&app, &background_color, dark_icons)
+        crate::backend_service::set_system_bars(&app, &background_color, dark_icons)
     })
     .await
     .map_err(|error| format!("Android system bar worker failed: {error}"))?
 }
 
 fn clear_android_display_marker(app: &AppHandle) -> Result<(), String> {
-    let marker = android_storage_root(app)?.join("config").join("scrcpy_display_id.txt");
+    let marker = android_storage_root(app)?
+        .join("config")
+        .join("scrcpy_display_id.txt");
     match fs::remove_file(marker) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -503,14 +504,14 @@ fn android_cleanup_scrcpy_virtual_display_blocking(
         .ok()
         .map(|root| root.join("config"));
     let force_stop_command = android_blue_archive_force_stop_shell_command();
-    if crate::android_backend_service::shizuku_status(&app)
+    if crate::backend_service::shizuku_status(&app)
         .map(|status| status.shizuku_granted)
         .unwrap_or(false)
     {
-        crate::android_backend_service::stop_shizuku_display(&app)?;
+        crate::backend_service::stop_shizuku_display(&app)?;
         // Native Shizuku capture does not own overlay_display_devices or an ADB
         // connection. Do not run legacy cleanup after a successful native stop.
-        if crate::android_backend_service::shizuku_status(&app)?.shizuku_display_id >= 0 {
+        if crate::backend_service::shizuku_status(&app)?.shizuku_display_id >= 0 {
             return Err("The native game display is still active after stopping".to_string());
         }
         return clear_android_display_marker(&app);
@@ -611,7 +612,7 @@ fn android_scrcpy_virtual_display_status_blocking(
         .ok()
         .and_then(|value| value.trim().parse::<u32>().ok());
     let auth_dir = Some(config_dir.as_path());
-    if let Ok(shizuku) = crate::android_backend_service::shizuku_status(&app) {
+    if let Ok(shizuku) = crate::backend_service::shizuku_status(&app) {
         if shizuku.shizuku_granted && shizuku.shizuku_display_id >= 0 {
             return Ok(json!(AndroidScrcpyVirtualDisplayStatus {
                 active: true,
@@ -624,7 +625,7 @@ fn android_scrcpy_virtual_display_status_blocking(
             }));
         }
     }
-    if crate::android_backend_service::shizuku_status(&app)
+    if crate::backend_service::shizuku_status(&app)
         .map(|status| status.shizuku_granted)
         .unwrap_or(false)
     {
@@ -634,7 +635,7 @@ fn android_scrcpy_virtual_display_status_blocking(
             &display_id_file,
             marker_display_id,
             &mut log,
-            |command, _| crate::android_backend_service::shizuku_shell(&app, command),
+            |command, _| crate::backend_service::shizuku_shell(&app, command),
         ) {
             return Ok(json!(status));
         }
@@ -719,7 +720,7 @@ fn prepare_scrcpy_virtual_display_with_shizuku(
     app: &AppHandle,
     request: &AndroidScrcpyVirtualDisplayRequest,
 ) -> Result<AndroidScrcpyVirtualDisplayReport, String> {
-    let status = crate::android_backend_service::shizuku_status(app)?;
+    let status = crate::backend_service::shizuku_status(app)?;
     if !status.shizuku_running {
         return Err("service is not running".to_string());
     }
@@ -743,13 +744,13 @@ fn prepare_scrcpy_virtual_display_with_shizuku(
         _ => resolve_android_launcher_component_with_shizuku(app, &package_name)?,
     };
     let (display_id, local_device_port) =
-        crate::android_backend_service::start_shizuku_display(app, width, height, density)?;
+        crate::backend_service::start_shizuku_display(app, width, height, density)?;
     if display_id <= 0 {
         return Err("Shizuku did not return a valid virtual display id".to_string());
     }
     let display_id = u32::try_from(display_id)
         .map_err(|_| "Shizuku returned an invalid virtual display id".to_string())?;
-    crate::android_backend_service::launch_package_on_shizuku_display(
+    crate::backend_service::launch_package_on_shizuku_display(
         app,
         &package_name,
         display_id as i32,
@@ -772,7 +773,7 @@ fn prepare_scrcpy_virtual_display_with_shizuku(
 
 fn resolve_android_blue_archive_package_with_shizuku(app: &AppHandle) -> Result<String, String> {
     for package in android_blue_archive_package_candidates() {
-        let output = crate::android_backend_service::shizuku_shell(
+        let output = crate::backend_service::shizuku_shell(
             app,
             &format!("pm path {package} 2>/dev/null || true"),
         )?;
@@ -790,7 +791,7 @@ fn resolve_android_launcher_component_with_shizuku(
     if !android_blue_archive_package_candidates().contains(&package_name) {
         return Err("unsupported Android game package".to_string());
     }
-    let output = crate::android_backend_service::shizuku_shell(
+    let output = crate::backend_service::shizuku_shell(
         app,
         &format!(
             "cmd package resolve-activity --brief --user 0 -c android.intent.category.LAUNCHER {package_name}"
@@ -1992,22 +1993,24 @@ fn format_adb_read_error(part: &str, error: std::io::Error) -> String {
 }
 
 /// Listen at the same private root that the Kotlin backend resolves before Python starts.
-pub(crate) fn start_android_bootstrap_installer(app: &AppHandle) -> Result<(), String> {
+pub fn start_android_bootstrap_installer(app: &AppHandle) -> Result<(), String> {
     let directory = android_credential_dir(app)?;
     let root = directory.join("files").join("baas");
     // Migrate before starting the Python service, whose sync resource exposes setup.toml.
     migrate_android_credential(&root, &directory)?;
-    crate::android_bootstrap_installer::start(root, directory)
+    crate::bootstrap_installer::start(root, directory)
 }
 
 fn android_credential_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_local_data_dir().map_err(|error| error.to_string())
+    app.path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())
 }
 
 fn migrate_android_credential(root: &Path, directory: &Path) -> Result<(), String> {
     let mut config = baas_updater::config::ConfigManager::load_from(root.join("setup.toml"))
         .map_err(|_| "Cannot read Android backend settings".to_string())?;
-    crate::mirrorc_credentials::migrate(&mut config, directory)
+    baas_updater::mirrorc_credentials::migrate(&mut config, directory)
 }
 
 /// Returns the real Python bootstrap state and the live Rust git2 output.
@@ -2029,7 +2032,7 @@ pub fn updater_get_startup_state(app: AppHandle) -> Result<Value, String> {
         || installed;
     Ok(json!({
         "configPath": config_path,
-        "config": mobile_config(&root, !crate::mirrorc_credentials::load(&android_credential_dir(&app)?)?.is_empty()),
+        "config": mobile_config(&root, !baas_updater::mirrorc_credentials::load(&android_credential_dir(&app)?)?.is_empty()),
         "defaultInstallPath": "",
         "installPath": root,
         "portable": true,
@@ -2165,29 +2168,36 @@ pub fn updater_update_config(
     let root = android_storage_root(&app)?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     let directory = android_credential_dir(&app)?;
-    let mut manager = baas_updater::config::ConfigManager::load_from(ensure_android_setup_toml(&root)?)
-        .map_err(|_| "Cannot read Android backend settings".to_string())?;
-    crate::mirrorc_credentials::migrate(&mut manager, &directory)?;
+    let mut manager =
+        baas_updater::config::ConfigManager::load_from(ensure_android_setup_toml(&root)?)
+            .map_err(|_| "Cannot read Android backend settings".to_string())?;
+    baas_updater::mirrorc_credentials::migrate(&mut manager, &directory)?;
     // Saving only a key must not rewrite or reset any other setup fields.
-    if request.baas_root_path.is_some() || request.channel.is_some() || request.no_update.is_some() || request.transport.is_some()
-        || request.git_backend.is_some() || request.runtime_path.is_some()
+    if request.baas_root_path.is_some()
+        || request.channel.is_some()
+        || request.no_update.is_some()
+        || request.transport.is_some()
+        || request.git_backend.is_some()
+        || request.runtime_path.is_some()
     {
         if let Some(path) = request.baas_root_path {
             manager.config.paths.baas_root_path = path.to_string_lossy().into_owned();
         }
         if let Some(channel) = request.channel.as_deref() {
-            manager.config.general.channel = UpdateChannel::parse(channel).map_err(|error| error.message())?;
+            manager.config.general.channel =
+                UpdateChannel::parse(channel).map_err(|error| error.message())?;
         }
         if let Some(no_update) = request.no_update {
             manager.config.general.no_update = no_update;
         }
         if let Some(transport) = request.transport.as_deref() {
-            manager.config.general.transport = baas_updater::config::BackendTransport::parse(transport)
-                .map_err(|error| error.message())?;
+            manager.config.general.transport =
+                baas_updater::config::BackendTransport::parse(transport)
+                    .map_err(|error| error.message())?;
         }
         if let Some(backend) = request.git_backend.as_deref() {
-            manager.config.general.git_backend = baas_updater::GitBackend::parse(backend)
-                .map_err(|error| error.message())?;
+            manager.config.general.git_backend =
+                baas_updater::GitBackend::parse(backend).map_err(|error| error.message())?;
         }
         if let Some(runtime) = request.runtime_path {
             manager.config.python.runtime_path = runtime;
@@ -2195,25 +2205,32 @@ pub fn updater_update_config(
         manager.save().map_err(|error| error.message())?;
     }
     if let Some(cdk) = request.mirrorc_cdk {
-        crate::mirrorc_credentials::store(&directory, &cdk)?;
+        baas_updater::mirrorc_credentials::store(&directory, &cdk)?;
     }
-    Ok(mobile_config(&root, !crate::mirrorc_credentials::load(&directory)?.is_empty()))
+    Ok(mobile_config(
+        &root,
+        !baas_updater::mirrorc_credentials::load(&directory)?.is_empty(),
+    ))
 }
 
 /// Performs the updater validate mirrorc cdk operation.
 #[tauri::command]
 pub async fn updater_validate_mirrorc_cdk(
-    app: AppHandle, request: MirrorCValidateRequest,
-) -> Result<crate::mirrorc_validation::MirrorCValidateReport, String> {
+    app: AppHandle,
+    request: MirrorCValidateRequest,
+) -> Result<baas_updater::mirrorc_validation::MirrorCValidateReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = android_storage_root(&app)?;
-        let channel = android_requested_channel(request.channel.as_deref(), &root.join("setup.toml"))?;
+        let channel =
+            android_requested_channel(request.channel.as_deref(), &root.join("setup.toml"))?;
         let cdk = match request.cdk {
             Some(cdk) => cdk,
-            None => crate::mirrorc_credentials::load(&android_credential_dir(&app)?)?,
+            None => baas_updater::mirrorc_credentials::load(&android_credential_dir(&app)?)?,
         };
-        Ok(crate::mirrorc_validation::validate(&cdk, channel))
-    }).await.map_err(|_| "MirrorChyan validation worker failed".to_string())?
+        Ok(baas_updater::mirrorc_validation::validate(&cdk, channel))
+    })
+    .await
+    .map_err(|_| "MirrorChyan validation worker failed".to_string())?
 }
 
 /// Handles the tauri client check update workflow.
@@ -2226,7 +2243,7 @@ pub async fn tauri_client_check_update(
         .current_version
         .filter(|value| !value.trim().is_empty())
         .map(|value| display_version(&value))
-        .unwrap_or_else(|| display_version(env!("CARGO_PKG_VERSION")));
+        .unwrap_or_else(|| display_version(&app.package_info().version.to_string()));
     let result = ANDROID_CLIENT_UPDATE_QUERY
         .run(
             current_version.clone(),
@@ -2244,11 +2261,18 @@ pub async fn tauri_client_check_update(
         .await;
     match &result {
         Ok(status) => system_log(
-            "INFO", "client_update",
-            format!("Android APK check current={} latest={} updateAvailable={}",
-                status["currentVersion"], status["version"], status["updateAvailable"]),
+            "INFO",
+            "client_update",
+            format!(
+                "Android APK check current={} latest={} updateAvailable={}",
+                status["currentVersion"], status["version"], status["updateAvailable"]
+            ),
         ),
-        Err(error) => system_log("WARNING", "client_update", format!("Android APK check failed: {error}")),
+        Err(error) => system_log(
+            "WARNING",
+            "client_update",
+            format!("Android APK check failed: {error}"),
+        ),
     }
     result
 }
@@ -2318,14 +2342,30 @@ pub async fn tauri_client_download_and_install(
     app: AppHandle,
     on_event: Channel<ClientUpdateEvent>,
 ) -> Result<bool, String> {
-    system_log("INFO", "client_update", "Checking and downloading Android APK");
+    system_log(
+        "INFO",
+        "client_update",
+        "Checking and downloading Android APK",
+    );
     tauri::async_runtime::spawn_blocking(move || {
         tauri_client_download_and_install_blocking(app, on_event)
     })
     .await
     .map_err(|error| format!("Android client update worker failed: {error}"))?
-    .inspect(|requested| system_log("INFO", "client_update", format!("Android APK installer requested={requested}")))
-    .inspect_err(|error| system_log("ERROR", "client_update", format!("Android APK update failed: {error}")))
+    .inspect(|requested| {
+        system_log(
+            "INFO",
+            "client_update",
+            format!("Android APK installer requested={requested}"),
+        )
+    })
+    .inspect_err(|error| {
+        system_log(
+            "ERROR",
+            "client_update",
+            format!("Android APK update failed: {error}"),
+        )
+    })
 }
 
 fn tauri_client_download_and_install_blocking(
@@ -2354,7 +2394,11 @@ fn tauri_client_download_and_install_blocking(
         .map_err(|e| e.to_string())?
         .join("client-update");
     fs::create_dir_all(&update_dir).map_err(|error| error.to_string())?;
-    let encoded_key = app.config().plugins.0.get("updater")
+    let encoded_key = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
         .and_then(|config| config.get("pubkey"))
         .and_then(Value::as_str)
         .ok_or("Missing Android update public key")?;
@@ -2421,7 +2465,7 @@ fn tauri_client_download_and_install_blocking(
         .to_str()
         .ok_or("Android update path is not valid UTF-8")?;
     // Permission prompts and installer errors are local. Retrying a mirror cannot fix them.
-    crate::android_backend_service::install_package(&app, path)?;
+    crate::backend_service::install_package(&app, path)?;
     let _ = on_event.send(ClientUpdateEvent::Finished);
     Ok(true)
 }
@@ -2539,13 +2583,22 @@ pub async fn updater_get_commit_history(
                     .send_lazy()
                     .map_err(|_| HistoryIssue::Offline)?;
                 let status = response.status_code;
-                let has_more = response.headers.iter().any(|(name, value)|
-                    name.eq_ignore_ascii_case("link") && value.contains("rel=\"next\""));
+                let has_more = response.headers.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case("link") && value.contains("rel=\"next\"")
+                });
                 let mut body = Vec::new();
-                response.take(2 * 1024 * 1024 + 1).read_to_end(&mut body)
+                response
+                    .take(2 * 1024 * 1024 + 1)
+                    .read_to_end(&mut body)
                     .map_err(|_| HistoryIssue::Offline)?;
-                if body.len() > 2 * 1024 * 1024 { return Err(HistoryIssue::Unavailable); }
-                Ok(HistoryHttpResponse { status, has_more, body })
+                if body.len() > 2 * 1024 * 1024 {
+                    return Err(HistoryIssue::Unavailable);
+                }
+                Ok(HistoryHttpResponse {
+                    status,
+                    has_more,
+                    body,
+                })
             },
         )
     })
@@ -2559,7 +2612,12 @@ pub async fn updater_check_version(
     app: AppHandle,
     request: UpdaterVersionCheckRequest,
 ) -> Result<Value, String> {
-    let key = request.channel.as_deref().unwrap_or_default().trim().to_string();
+    let key = request
+        .channel
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     let result = ANDROID_BACKEND_UPDATE_QUERY
         .run(key, ANDROID_UPDATE_QUERY_TIMEOUT, move |deadline| {
             updater_check_version_blocking(app, request, deadline)
@@ -2567,11 +2625,18 @@ pub async fn updater_check_version(
         .await;
     match &result {
         Ok(status) => system_log(
-            "INFO", "updater",
-            format!("Android backend check local={} remote={} updateAvailable={}",
-                status["local"], status["remote"], status["updateAvailable"]),
+            "INFO",
+            "updater",
+            format!(
+                "Android backend check local={} remote={} updateAvailable={}",
+                status["local"], status["remote"], status["updateAvailable"]
+            ),
         ),
-        Err(error) => system_log("WARNING", "updater", format!("Android backend check failed: {error}")),
+        Err(error) => system_log(
+            "WARNING",
+            "updater",
+            format!("Android backend check failed: {error}"),
+        ),
     }
     result
 }
@@ -2599,9 +2664,16 @@ fn updater_check_version_blocking(
         &read_setup_value(&setup_path, "get_remote_sha_method").unwrap_or_default(),
     );
     let use_mirror = baas_updater::mirrorc::supports_mirror_package(RepositoryKind::Main, channel)
-        && (!crate::mirrorc_credentials::load(&android_credential_dir(&app)?)?.is_empty() || preferred_method == "mirrorc");
+        && (!baas_updater::mirrorc_credentials::load(&android_credential_dir(&app)?)?.is_empty()
+            || preferred_method == "mirrorc");
     let (method, remote) = if use_mirror {
-        ("mirrorc".to_string(), crate::mirrorc_validation::remote_version_with_timeout(channel, deadline.remaining()?)?)
+        (
+            "mirrorc".to_string(),
+            baas_updater::mirrorc_validation::remote_version_with_timeout(
+                channel,
+                deadline.remaining()?,
+            )?,
+        )
     } else {
         android_first_remote_sha(&root, channel, &preferred_method, deadline)?
     };
@@ -2715,7 +2787,9 @@ pub fn updater_start_workflow(
 
 /// Performs the updater reset backend auth and restart operation.
 #[tauri::command]
-pub async fn updater_reset_backend_auth_and_restart(app: tauri::AppHandle) -> Result<Value, String> {
+pub async fn updater_reset_backend_auth_and_restart(
+    app: tauri::AppHandle,
+) -> Result<Value, String> {
     system_log(
         "WARNING",
         "backend_auth",
@@ -2738,12 +2812,13 @@ pub async fn updater_reset_backend_auth_and_restart(app: tauri::AppHandle) -> Re
 #[tauri::command]
 pub async fn backend_transport_start(
     app: tauri::AppHandle,
-    pipe: State<'_, BackendPipeManager>,
+    transport: State<'_, crate::ConfigureTransport>,
     mode: String,
 ) -> Result<Value, String> {
     if mode != "websocket" && mode != "pipe" {
         return Err(format!("Unsupported Android backend transport: {mode}"));
     }
+    let transport_app = app.clone();
     let worker_mode = mode.clone();
     let service = tauri::async_runtime::spawn_blocking(move || {
         persist_android_transport(&app, &worker_mode)?;
@@ -2754,10 +2829,10 @@ pub async fn backend_transport_start(
     tauri::async_runtime::spawn_blocking(wait_for_android_backend_health)
         .await
         .map_err(|error| format!("Android backend readiness task failed: {error}"))??;
-    pipe.close_all()?;
-    if mode == "pipe" {
-        pipe.configure(service.pipe_path)?;
-    }
+    (transport.0)(
+        &transport_app,
+        (mode == "pipe").then_some(service.pipe_path),
+    )?;
     Ok(serde_json::json!({
         "baseBackendAddr": "127.0.0.1",
         "baseBackendPort": 8190,
@@ -2933,7 +3008,7 @@ async fn run_android_sha_probe(
     let worker_name = name.clone();
     let worker = tauri::async_runtime::spawn_blocking(move || {
         let result = if worker_name == "mirrorc" {
-            crate::mirrorc_validation::remote_version_with_timeout(channel, timeout)
+            baas_updater::mirrorc_validation::remote_version_with_timeout(channel, timeout)
         } else if let Some(url) = url {
             android_repository_remote_sha(&root, RepositoryKind::Main, channel, &url)
                 .map_err(|error| error.message())
@@ -3035,9 +3110,11 @@ fn mobile_config(root: &Path, cdk_configured: bool) -> Value {
     let setup = root.join("setup.toml");
     let no_update = android_no_update(root, None);
     let git_backend = read_setup_value(&setup, "git_backend").unwrap_or_else(|| "git2".to_string());
-    let runtime_path = read_setup_value(&setup, "runtime_path").unwrap_or_else(|| "embedded-python-3.9".to_string());
+    let runtime_path = read_setup_value(&setup, "runtime_path")
+        .unwrap_or_else(|| "embedded-python-3.9".to_string());
     let persisted_transport = read_setup_value(&root.join("setup.toml"), "transport");
-    let transport = persisted_transport.as_deref()
+    let transport = persisted_transport
+        .as_deref()
         .filter(|value| matches!(*value, "websocket" | "pipe"))
         .unwrap_or("pipe")
         .to_string();
@@ -3170,8 +3247,8 @@ fn ensure_android_setup_toml(root: &Path) -> Result<PathBuf, String> {
 /// Ensures the dedicated Android foreground service is running.
 fn ensure_android_backend_service(
     app: &tauri::AppHandle,
-) -> Result<crate::android_backend_service::AndroidBackendServiceInfo, String> {
-    crate::android_backend_service::ensure_started(app)
+) -> Result<crate::backend_service::AndroidBackendServiceInfo, String> {
+    crate::backend_service::ensure_started(app)
 }
 
 /// Waits until the restarted Android backend accepts HTTP requests.
@@ -3247,7 +3324,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let path = ensure_android_setup_toml(root).unwrap();
-        assert_eq!(android_requested_channel(None, &path).unwrap(), UpdateChannel::Stable);
+        assert_eq!(
+            android_requested_channel(None, &path).unwrap(),
+            UpdateChannel::Stable
+        );
         assert_eq!(mobile_config(root, false)["general"]["channel"], "stable");
 
         fs::write(&path, "[general]\nchannel = \"dev\"\nno_update = true\n").unwrap();
@@ -3275,14 +3355,17 @@ RootTask id=56 bounds=[0,0][1280,720] displayId=0\n\
 /// Select a user-granted Android Storage Access Framework tree for profile import.
 #[tauri::command]
 pub async fn android_pick_profile_folder(app: AppHandle) -> Result<Option<String>, String> {
-    crate::android_backend_service::pick_profile_folder(&app).await
+    crate::backend_service::pick_profile_folder(&app).await
 }
 
 /// Enumerate one directory inside the selected import tree off the IPC thread.
 #[tauri::command]
-pub async fn android_list_profile_folder(app: AppHandle, uri: String) -> Result<Vec<Value>, String> {
+pub async fn android_list_profile_folder(
+    app: AppHandle,
+    uri: String,
+) -> Result<Vec<Value>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::android_backend_service::list_profile_folder(&app, &uri)
+        crate::backend_service::list_profile_folder(&app, &uri)
     })
     .await
     .map_err(|error| format!("Android directory worker failed: {error}"))?
