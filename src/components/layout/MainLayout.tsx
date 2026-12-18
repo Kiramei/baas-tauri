@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef } from "react";
 import Sidebar from "@/components/layout/Sidebar";
+import { ShopReviewProvider } from "@/features/ShopReview";
 import { PageKey } from "@/types/app";
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
 import { WindowLayoutBoundary, useWindowLayout } from "@/context/WindowLayoutProvider";
@@ -74,7 +75,9 @@ const MainLayoutContent: React.FC<MainLayoutProps> = ({
 
 const MainLayout: React.FC<MainLayoutProps> = (props) => (
   <WindowLayoutBoundary>
-    <MainLayoutContent {...props} />
+    <ShopReviewProvider>
+      <MainLayoutContent {...props} />
+    </ShopReviewProvider>
   </WindowLayoutBoundary>
 );
 

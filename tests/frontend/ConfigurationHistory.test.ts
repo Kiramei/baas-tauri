@@ -25,6 +25,29 @@ function fixture() {
 }
 
 describe("configuration autosave history", () => {
+  test("grouped list edits carry their own snapshot on edit, undo and redo", () => {
+    const writes: ConfigurationValues[] = [];
+    const history = new ConfigurationHistory({
+      persist: (_, patch) => writes.push(patch),
+      fieldGroups: [["list", "catalog"]],
+    });
+    const catalog = [["Book", 10]];
+    const initial = { list: [0], catalog, refresh: 1 };
+    history.ensure("a", "shop", initial);
+    history.update("a", "shop", { ...initial, list: [1] });
+    history.flush("a");
+    history.undo("a");
+    history.redo("a");
+    history.update("a", "shop", { ...initial, list: [1], refresh: 2 });
+    history.flush("a");
+    expect(writes).toEqual([
+      { list: [1], catalog },
+      { list: [0], catalog },
+      { list: [1], catalog },
+      { refresh: 2 },
+    ]);
+  });
+
   test("registration, source synchronization and no-op edits never write initial values", () => {
     const { history, writes, tick } = fixture();
     const initial = { screenshot_interval: "0.3", autostart: false };

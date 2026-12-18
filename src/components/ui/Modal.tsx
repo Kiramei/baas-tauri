@@ -11,7 +11,7 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   titleNode?: React.ReactNode;
-  width?: number;
+  width?: number | string;
   fullscreen?: boolean;
 }
 
@@ -159,7 +159,7 @@ export const Modal: React.FC<ModalProps> = ({
           fullscreen
             ? undefined
             : {
-                width: __WITH_ANDROID__ ? "100%" : `${width}%`,
+                width: __WITH_ANDROID__ ? "100%" : typeof width === "number" ? `${width}%` : width,
                 minWidth: "min(320px, 100%)",
                 maxWidth: __WITH_ANDROID__ ? "min(640px, 100%)" : "100%",
                 zoom: __WITH_ANDROID__ ? 1 : zoomScale / 100,

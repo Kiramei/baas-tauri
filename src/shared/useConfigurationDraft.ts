@@ -6,6 +6,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useWebSocketStore } from "@/store/WebsocketStore";
+import { shopDefinitions } from "./ShopSelection";
 import {
   ConfigurationHistory,
   serializeConfigurationDraft,
@@ -14,6 +15,7 @@ import {
 } from "./ConfigurationHistory";
 
 export const configurationHistory = new ConfigurationHistory({
+  fieldGroups: Object.values(shopDefinitions).map(({ listKey, catalogKey }) => [listKey, catalogKey]),
   persist: (profileId, patch) => useWebSocketStore.getState().modify(`${profileId}::config`, patch),
 });
 
