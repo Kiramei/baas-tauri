@@ -1,13 +1,18 @@
+import base64
 import importlib.util
+import io
 import os
+import socket
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.error import URLError
 
 import numpy as np
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ROOT / "src-tauri/gen/android/app/src/main/python/android_backend"
@@ -147,6 +152,30 @@ class NativeCaptureTest(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         device._url("/jsonrpc/0")
                 send.assert_not_called()
+
+    def test_capture_retries_transient_read_once_without_replaying_input(self):
+        native = load("native_device")
+        buffer = io.BytesIO()
+        Image.new("RGB", (1, 1), (10, 20, 30)).save(buffer, format="PNG")
+        frame = base64.b64encode(buffer.getvalue())
+        conn = types.SimpleNamespace(serial="local")
+        capture = native.AndroidLocalScreenshot(conn)
+        for error in (socket.timeout(), URLError(ConnectionRefusedError())):
+            with patch.object(native, "_rpc", side_effect=[error, frame]) as rpc:
+                self.assertEqual(capture.screenshot().tolist(), [[[30, 20, 10]]])
+                self.assertEqual(rpc.call_count, 2)
+        with patch.object(native, "_rpc", side_effect=socket.timeout()) as rpc:
+            with self.assertRaises(socket.timeout):
+                capture.screenshot()
+            self.assertEqual(rpc.call_count, 2)
+            rpc.reset_mock()
+            with self.assertRaises(socket.timeout):
+                native.AndroidLocalControl(conn).click(10, 20)
+            rpc.assert_called_once()
+        with patch.object(native, "_rpc", side_effect=URLError("unauthorized")) as rpc:
+            with self.assertRaises(URLError):
+                capture.screenshot()
+            rpc.assert_called_once()
 
     def test_control_uses_local_rpc_and_preserves_duration(self):
         native = load("native_device")
