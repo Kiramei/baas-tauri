@@ -10,8 +10,8 @@ if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error("Expected a full backend c
 const cache = join(scripts, "..", ".cache", "backend-runtime");
 export const runtimeRoot = join(cache, revision);
 const paths = [
-  "deploy/android/android_backend", "deploy/docker/webui", "deploy/macos/launch_shm.py",
-  "service/transport/shm_macos.py", "deploy/installer/git_backend.py", "service/runtime.py",
+  "service/android/backend", "deploy/docker/webui", "deploy/macos/launch_shm.py",
+  "service/transport/shm_macos.py", "deploy/installer/git_backend.py", "service/android/display.py",
   "tests/__init__.py", "tests/android_runtime", "tests/docker_runtime",
 ];
 
@@ -48,7 +48,7 @@ export function prepareRuntime() {
   }
   // Never package a dirty checkout or stray files from a previous build.
   git(runtimeRoot, "diff", "--exit-code", "--quiet", revision, "--", ...paths);
-  if (git(runtimeRoot, "ls-files", "--others", "--", "deploy/android")) {
+  if (git(runtimeRoot, "ls-files", "--others", "--", "service/android")) {
     throw new Error("Unexpected files in the cached Android package at " + runtimeRoot);
   }
   return runtimeRoot;

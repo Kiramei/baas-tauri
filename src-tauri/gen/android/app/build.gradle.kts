@@ -105,17 +105,26 @@ android {
 val clientRoot = rootProject.projectDir.resolve("../../..").canonicalFile
 val runtimeRevision = clientRoot.resolve("scripts/docker/backend-runtime.rev").readText().trim()
 require(runtimeRevision.matches(Regex("[0-9a-f]{40}"))) { "Invalid backend runtime revision" }
-val androidRuntime = clientRoot.resolve(".cache/backend-runtime/$runtimeRevision/deploy/android")
+val androidRuntime = clientRoot.resolve(".cache/backend-runtime/$runtimeRevision/service/android/backend")
+val pythonSources = layout.buildDirectory.dir("generated/baasPython")
 val preparePythonRuntime by tasks.registering(Exec::class) {
     workingDir(clientRoot)
     commandLine("node", "scripts/backend-runtime.mjs")
 }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+// Preserve the Chaquopy import name used by Kotlin and legacy backends.
+val stagePythonRuntime by tasks.registering(Sync::class) {
     dependsOn(preparePythonRuntime)
+    from(androidRuntime) {
+        into("android_backend")
+    }
+    into(pythonSources)
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+    dependsOn(stagePythonRuntime)
 }
 
 chaquopy {
-    sourceSets.getByName("main").setSrcDirs(listOf(androidRuntime))
+    sourceSets.getByName("main").setSrcDirs(listOf(pythonSources.get().asFile))
     defaultConfig {
         version = "3.9"
         pip {
