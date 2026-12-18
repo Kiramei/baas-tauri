@@ -6,6 +6,9 @@ import numpy as np
 from PIL import Image
 
 
+INTER_NEAREST = 0
+INTER_LINEAR = 1
+INTER_CUBIC = 2
 INTER_AREA = 3
 TM_SQDIFF = 0
 TM_CCOEFF_NORMED = 5
@@ -27,6 +30,9 @@ CC_STAT_HEIGHT = 3
 CC_STAT_AREA = 4
 
 __all__ = [
+    "INTER_NEAREST",
+    "INTER_LINEAR",
+    "INTER_CUBIC",
     "INTER_AREA",
     "TM_SQDIFF",
     "TM_CCOEFF_NORMED",
@@ -109,11 +115,32 @@ def cvtColor(image, code):
     raise RuntimeError("cv2.cvtColor code is unsupported on Android: %s" % code)
 
 
-# Handles the resize workflow.
-def resize(image, dsize, interpolation=INTER_AREA):
-    pil = _cv_array_to_pil(image)
-    resample = Image.Resampling.BOX if interpolation == INTER_AREA else Image.Resampling.BILINEAR
-    return _pil_to_cv_array(pil.resize(tuple(dsize), resample=resample), IMREAD_UNCHANGED)
+def resize(image, dsize, interpolation=INTER_AREA, *, fx=0, fy=0):
+    """Resize a template or mask using the backend's OpenCV interpolation flags."""
+    source = np.asarray(image)
+    src_h, src_w = source.shape[:2]
+    width, height = (0, 0) if dsize is None else dsize
+    if width == height == 0:
+        width, height = round(src_w * fx), round(src_h * fy)
+    if width <= 0 or height <= 0:
+        raise ValueError("cv2.resize requires a positive output size or scale factors")
+
+    if interpolation == INTER_NEAREST:
+        # OpenCV samples from the top left, while Pillow rounds from pixel centers.
+        rows = np.arange(height) * src_h // height
+        cols = np.arange(width) * src_w // width
+        return source[rows[:, None], cols]
+
+    if interpolation == INTER_AREA:
+        resample = Image.Resampling.BOX
+    elif interpolation == INTER_CUBIC:
+        resample = Image.Resampling.BICUBIC
+    else:
+        resample = Image.Resampling.BILINEAR
+    resized = _cv_array_to_pil(source).resize((width, height), resample=resample)
+    if resized.mode == "L":
+        return np.array(resized)
+    return _pil_to_cv_array(resized, IMREAD_UNCHANGED)
 
 
 # Handles the rotate workflow.
