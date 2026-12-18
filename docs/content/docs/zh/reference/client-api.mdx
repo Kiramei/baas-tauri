@@ -5,7 +5,7 @@ description: Tauri 命令名称、参数结构、传输归属及桌面与 Androi
 
 原生宿主通过 Tauri IPC 提供命令，应用代码使用 `@/shared/TauriInvoke` 调用。Provider、Sync、Trigger、Remote 业务消息经由 `BackendConnection` 发送。WebUI 没有原生命令宿主。
 
-命令注册表位于 [`src-tauri/src/lib.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/lib.rs)。桌面实现来自 [`commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/commands.rs)，Android 选择 [`mobile_commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/mobile_commands.rs)。命令已注册时，仍可能返回平台不支持错误或兼容性结果。
+命令在 [`src-tauri/src/lib.rs`](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/src-tauri/src/lib.rs) 注册。桌面端使用 [`src-tauri/src/commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/src-tauri/src/commands.rs)，Android 端使用 [`crates/baas-android/src/commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/crates/baas-android/src/commands.rs)。命令已注册时，仍可能返回平台不支持错误或兼容性结果。
 
 ## 调用约定
 

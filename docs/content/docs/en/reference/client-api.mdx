@@ -5,7 +5,7 @@ description: Tauri command names, argument shapes, transport ownership and deskt
 
 The native host exposes commands through Tauri IPC. Application code calls them through `@/shared/TauriInvoke`; Provider, Sync, Trigger and Remote messages use `BackendConnection`. The WebUI has no native command host.
 
-The command registry is [`src-tauri/src/lib.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/lib.rs). Desktop implementations come from [`commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/commands.rs); Android selects [`mobile_commands.rs`](https://github.com/Kiramei/baas-tauri/blob/d373fd96/src-tauri/src/mobile_commands.rs). A registered name can still return an unsupported-platform error or a compatibility result.
+The [command registry](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/src-tauri/src/lib.rs) selects [desktop commands](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/src-tauri/src/commands.rs) or [Android commands in the `baas-android` crate](https://github.com/Kiramei/baas-tauri/blob/d4b3ef3e508918539c11b7169a0df29b04d8ad3d/crates/baas-android/src/commands.rs). A registered name can still return an unsupported-platform error or a compatibility result.
 
 ## Calling Convention
 

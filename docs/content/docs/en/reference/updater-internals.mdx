@@ -5,6 +5,8 @@ description: Desktop and Android update ownership, source selection, stages, can
 
 Backend code, the Python environment and client packages update separately. A version check does not install an update, and replaced files still need to be loaded by the service. [Updates](../features/update) covers the UI entry points; [setup.toml](./setup-toml) describes configuration fields.
 
+The Rust crate in `crates/baas-android/` owns the Android native bridge, commands and updater. Android service code lives under `service/android/` in the backend. The build uses the backend revision in `scripts/docker/backend-runtime.rev` and packages `service/android/backend/` as `android_backend`. After installation the service loads adapters from the selected backend. Older versions without that directory use the APK copy. Source links pinned to historical commits retain the paths used at the time.
+
 ## Ownership and Entry Points
 
 | Layer | Ownership and completion boundary |
