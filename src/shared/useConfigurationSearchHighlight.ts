@@ -3,6 +3,12 @@ import { findSettingsSearchMatches } from "./SettingsSearch";
 import { settingsSearchClipBounds, type SettingsSearchClip } from "./SettingsSearchClipping";
 import { clipToSearchViewport, searchViewportBounds } from "./SearchViewport";
 import { resolveConfigurationSearchTab } from "./ConfigurationSections";
+import {
+  CONFIGURATION_SEARCH_SPOTLIGHT_SELECTOR,
+  resolveSearchSpotlightTarget,
+  supportsNativeSearchHighlights,
+  type SearchHighlightWindow,
+} from "./SearchHighlight";
 import { useAppTranslation } from "./useAppTranslation";
 import "./settings-search.css";
 import "./configuration-search.css";
@@ -13,12 +19,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let highlightOwner: object | null = null;
 let maskSequence = 0;
 
-type HighlightWindow = Window & {
-  CSS?: {
-    highlights?: { set(name: string, highlight: unknown): void; delete(name: string): void };
-  };
-  Highlight?: new (...ranges: Range[]) => unknown;
-};
+type HighlightWindow = Window & SearchHighlightWindow;
 
 /** Search uses the same clipped spotlight as Settings without replacing React-owned text. */
 export function useConfigurationSearchHighlight(
@@ -35,8 +36,9 @@ export function useConfigurationSearchHighlight(
     if (!root || !document || !view) return;
     const owner = {};
     const maskId = `configuration-search-mask-${++maskSequence}`;
-    const registry = view.CSS?.highlights;
-    const Highlight = view.Highlight;
+    const useNativeHighlights = supportsNativeSearchHighlights(view);
+    const registry = useNativeHighlights ? view.CSS?.highlights : undefined;
+    const Highlight = useNativeHighlights ? view.Highlight : undefined;
     let overlay: HTMLDivElement | null = null;
     let frame = 0;
     let activeIndex = 0;
@@ -218,10 +220,10 @@ export function useConfigurationSearchHighlight(
         return rect;
       };
       mask.appendChild(svgRect({ width: "100%", height: "100%", fill: "white" }));
-      const target =
-        active.startContainer.parentElement?.closest<HTMLElement>(
-          ".settings-row, .settings-block, .stage-plan-section, .sweep-plan-row, .shop-goods-item, tr, .settings-group-title, .configuration-detail-heading"
-        ) ?? active.startContainer.parentElement!;
+      const target = resolveSearchSpotlightTarget(
+        active.startContainer.parentElement,
+        CONFIGURATION_SEARCH_SPOTLIGHT_SELECTOR
+      )!;
       for (const [element, padding] of [
         [target, 5],
         [input.parentElement!, 4],
@@ -250,7 +252,7 @@ export function useConfigurationSearchHighlight(
       );
       overlay.appendChild(svg);
       if (!registry || !Highlight) {
-        // Same measured-range fallback as Settings for older Android WebViews.
+        // Same measured-range fallback as Settings for WebKit and older WebViews.
         for (const range of ranges) {
           const clip = clipBounds(range.startContainer.parentElement);
           for (const rect of range.getClientRects()) {

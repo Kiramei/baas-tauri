@@ -762,78 +762,74 @@ const SettingsPage: React.FC = () => {
                     </div>
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.ui.backgroundImage")}>
-                    <div className="settings-block">
-                      <div className="settings-background-controls">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div
-                              className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card text-muted-foreground"
-                              style={
-                                uiSettings.backgroundImageBase64
-                                  ? {
-                                      backgroundImage: `url(${uiSettings.backgroundImageBase64})`,
-                                      backgroundPosition: "center",
-                                      backgroundSize: "cover",
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {!uiSettings.backgroundImageBase64 && (
-                                <ImagePlus className="h-5 w-5" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="truncate text-sm font-medium text-foreground">
-                                {uiSettings.backgroundImageBase64
-                                  ? t("settings.ui.backgroundImageSelected")
-                                  : t("settings.ui.backgroundImageEmpty")}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {t("settings.ui.backgroundImageOpacity")}:{" "}
-                                {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
-                              </div>
-                            </div>
+                    <div className="settings-block settings-background-controls">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card text-muted-foreground"
+                            style={
+                              uiSettings.backgroundImageBase64
+                                ? {
+                                    backgroundImage: `url(${uiSettings.backgroundImageBase64})`,
+                                    backgroundPosition: "center",
+                                    backgroundSize: "cover",
+                                  }
+                                : undefined
+                            }
+                          >
+                            {!uiSettings.backgroundImageBase64 && <ImagePlus className="h-5 w-5" />}
                           </div>
-                          <div className="flex shrink-0 gap-2">
-                            <button
-                              type="button"
-                              onClick={handleSelectBackgroundImage}
-                              className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <ImagePlus className="h-4 w-4" />
-                              {t("settings.ui.backgroundImageChoose")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!uiSettings.backgroundImageBase64}
-                              onClick={handleRemoveBackgroundImage}
-                              className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600  transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              {t("settings.ui.backgroundImageRemove")}
-                            </button>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-medium text-foreground">
+                              {uiSettings.backgroundImageBase64
+                                ? t("settings.ui.backgroundImageSelected")
+                                : t("settings.ui.backgroundImageEmpty")}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {t("settings.ui.backgroundImageOpacity")}:{" "}
+                              {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
+                            </div>
                           </div>
                         </div>
-                        <div className="settings-opacity">
-                          <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                            <span className="font-medium text-muted-foreground">
-                              {t("settings.ui.backgroundImageOpacity")}
-                            </span>
-                            <span className="font-mono tabular-nums text-muted-foreground">
-                              {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={60}
-                            step={1}
-                            value={Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}
-                            onChange={handleBackgroundOpacityChange}
-                            className="block h-2 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-foreground"
-                          />
+                        <div className="flex shrink-0 gap-2">
+                          <button
+                            type="button"
+                            onClick={handleSelectBackgroundImage}
+                            className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <ImagePlus className="h-4 w-4" />
+                            {t("settings.ui.backgroundImageChoose")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!uiSettings.backgroundImageBase64}
+                            onClick={handleRemoveBackgroundImage}
+                            className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600  transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            {t("settings.ui.backgroundImageRemove")}
+                          </button>
                         </div>
                       </div>
+                    </div>
+                    <div className="settings-block settings-opacity">
+                      <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                        <span className="font-medium text-muted-foreground">
+                          {t("settings.ui.backgroundImageOpacity")}
+                        </span>
+                        <span className="font-mono tabular-nums text-muted-foreground">
+                          {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        step={1}
+                        value={Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}
+                        onChange={handleBackgroundOpacityChange}
+                        className="block h-2 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-foreground"
+                      />
                     </div>
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.groups.display")}>
@@ -1047,9 +1043,7 @@ const SettingsPage: React.FC = () => {
                     />
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.systemLogs.title")}>
-                    <div className="settings-block">
-                      <SystemLogSettings />
-                    </div>
+                    <SystemLogSettings />
                   </SettingsGroup>
                 </div>
               )}

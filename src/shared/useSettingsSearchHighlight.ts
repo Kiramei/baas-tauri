@@ -8,6 +8,12 @@ import {
 } from "./SettingsSearch";
 import { settingsSearchClipBounds, type SettingsSearchClip } from "./SettingsSearchClipping";
 import { clipToSearchViewport, searchViewportBounds } from "./SearchViewport";
+import {
+  resolveSearchSpotlightTarget,
+  SETTINGS_SEARCH_SPOTLIGHT_SELECTOR,
+  supportsNativeSearchHighlights,
+  type SearchHighlightWindow,
+} from "./SearchHighlight";
 import "./settings-search.css";
 
 const HIGHLIGHT_NAME = "baas-settings-search";
@@ -16,12 +22,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let highlightOwner: object | null = null;
 let maskSequence = 0;
 
-type HighlightWindow = Window & {
-  CSS?: {
-    highlights?: { set(name: string, highlight: unknown): void; delete(name: string): void };
-  };
-  Highlight?: new (...ranges: Range[]) => unknown;
-};
+type HighlightWindow = Window & SearchHighlightWindow;
 
 /** Actual text ranges remain owned by React; navigation and emphasis never replace them. */
 export function useSettingsSearchHighlight(
@@ -36,8 +37,9 @@ export function useSettingsSearchHighlight(
     const document = root.ownerDocument;
     const view = document.defaultView as HighlightWindow | null;
     if (!view) return;
-    const registry = view.CSS?.highlights;
-    const Highlight = view.Highlight;
+    const useNativeHighlights = supportsNativeSearchHighlights(view);
+    const registry = useNativeHighlights ? view.CSS?.highlights : undefined;
+    const Highlight = useNativeHighlights ? view.Highlight : undefined;
     const owner = {};
     const maskId = `settings-search-mask-${++maskSequence}`;
     let overlay: HTMLDivElement | null = null;
@@ -244,10 +246,10 @@ export function useSettingsSearchHighlight(
         return rect;
       };
       mask.appendChild(svgRect({ width: "100%", height: "100%", fill: "white" }));
-      const target =
-        active.range.startContainer.parentElement?.closest<HTMLElement>(
-          ".settings-row, .settings-block, .settings-version-fields > div, .settings-version-footer, .sha-diagnostics-toolbar, tr, .settings-group-title, .settings-page-title"
-        ) ?? active.range.startContainer.parentElement!;
+      const target = resolveSearchSpotlightTarget(
+        active.range.startContainer.parentElement,
+        SETTINGS_SEARCH_SPOTLIGHT_SELECTOR
+      )!;
       for (const [element, padding] of [
         [target, 5],
         [input.parentElement!, 4],
@@ -275,8 +277,8 @@ export function useSettingsSearchHighlight(
         })
       );
       overlay.appendChild(svg);
-      // Older WebViews paint measured ranges without changing fonts, selection,
-      // event handling or the user's custom cursor.
+      // WebKit (WKWebView/WebKitGTK) and older WebViews paint measured ranges
+      // without changing React-owned text, fonts, selection, or custom cursors.
       if (!registry || !Highlight) {
         for (const range of ranges) {
           const clip = clipBounds(range.startContainer.parentElement);
