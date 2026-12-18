@@ -93,8 +93,10 @@ export interface DynamicConfig {
   activity_sweep_times: string;
   TacticalChallengeShopRefreshTime: string;
   TacticalChallengeShopList: number[];
+  TacticalChallengeShopCatalog?: [string, number][];
   CommonShopRefreshTime: string;
   CommonShopList: number[];
+  CommonShopCatalog?: [string, number, string?][];
   final_restriction_rls?: FinalRestrictionRlsStatus;
   final_restriction_rls_employ_formation_method: "default" | "copy_clear_unit";
   final_restriction_rls_employ_formation_copy_clear_unit_max_unavailable_student_count: number;

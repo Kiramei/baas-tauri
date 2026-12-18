@@ -9,7 +9,7 @@ export interface StaticConfig {
   control_methods: string[];
   shop_type_list_names: LessonRegionName;
   common_shop_price_list: CommonShopPriceList;
-  tactical_challenge_shop_price_list: CurrentGameActivity;
+  tactical_challenge_shop_price_list: Record<string, [string, number][]>;
   create_default_priority: CreateDefaultPriority;
   create_each_phase_weight: number[];
   create_filter_type_list: CreateFilterTypeList;
@@ -35,11 +35,7 @@ export interface Name {
   日服: string;
 }
 
-export interface CommonShopPriceList {
-  CN: Array<CommonShopPriceListCN[]>;
-  Global: Array<CommonShopPriceListCN[]>;
-  JP: Array<CommonShopPriceListCN[]>;
-}
+export type CommonShopPriceList = Record<string, [string, number, string?][]>;
 
 export type CommonShopPriceListCN = number | string;
 
