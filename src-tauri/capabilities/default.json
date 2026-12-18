@@ -49,6 +49,7 @@
         }
       ]
     },
+    "notification:default",
     "store:default",
     "store:allow-get",
     "store:allow-set",
