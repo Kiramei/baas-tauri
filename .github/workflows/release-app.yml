@@ -838,8 +838,7 @@ jobs:
           overwrite-assets: "true"
 
   submit-to-winget:
-    # Do not submit 0.x previews or release candidates to Winget.
-    if: ${{ always() && !cancelled() && needs.sync-to-cnb-release.result == 'success' && !startsWith(needs.sync-to-cnb-release.outputs.tag, '0.') && !startsWith(needs.sync-to-cnb-release.outputs.tag, 'v0.') && !contains(needs.sync-to-cnb-release.outputs.tag, '.rc') }}
+    if: ${{ always() && !cancelled() && needs.sync-to-cnb-release.result == 'success' && !contains(needs.sync-to-cnb-release.outputs.tag, '.rc') }}
     name: Submit to Winget
     runs-on: ubuntu-24.04
     timeout-minutes: 20
