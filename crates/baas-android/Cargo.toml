@@ -1,6 +1,6 @@
 [package]
 name = "baas-android"
-version = "0.1.0"
+version = "0.0.15-0.post.2"
 edition = "2024"
 publish = false
 description = "Android client commands, native service bridge and embedded backend updater"
