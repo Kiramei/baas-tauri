@@ -235,3 +235,61 @@ fn stream_limits_and_native_argument_forwarding_are_preserved() {
     assert!(command("android_set_system_bars")
         .contains("set_system_bars(&app, &background_color, dark_icons)"));
 }
+
+// The Python behavior tests live beside the adapter in the backend.
+#[test]
+fn android_bootstrap_has_one_native_owner() {
+    let app = std::path::Path::new(option_env!("CARGO_MANIFEST_DIR").unwrap_or("src-tauri"))
+        .join("gen/android/app/src/main");
+    let java = app.join("java/io/github/kiramei/baas_tauri");
+    let callers: Vec<_> = std::fs::read_dir(&java)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "kt"))
+        .filter(|path| {
+            std::fs::read_to_string(path)
+                .unwrap()
+                .split_whitespace()
+                .collect::<String>()
+                .contains("BaasBackend.ensureStarted(")
+        })
+        .collect();
+    assert_eq!(callers, [java.join("BaasForegroundService.kt")]);
+    let source = std::fs::read_to_string(java.join("BaasBackend.kt")).unwrap();
+    assert!(source.contains(r#"processName != "${appContext.packageName}:baas_backend""#));
+    assert!(
+        source.find("Refusing Python bootstrap").unwrap()
+            < source.find("started.compareAndSet").unwrap()
+    );
+    let compact = source.split_whitespace().collect::<String>();
+    assert!(!compact.contains("started.set(false)") && !compact.contains("started.lazySet(false)"));
+    let manifest = std::fs::read_to_string(app.join("AndroidManifest.xml")).unwrap();
+    let service = manifest
+        .split_once(r#"android:name=".BaasForegroundService""#)
+        .unwrap()
+        .1;
+    assert!(service
+        .split('>')
+        .next()
+        .unwrap()
+        .contains(r#"android:process=":baas_backend""#));
+}
+
+#[test]
+fn android_runtime_uses_native_capture_and_archive_commands() {
+    let build = include_str!("../gen/android/app/build.gradle.kts");
+    for package in ["adbutils", "uiautomator2"] {
+        assert!(!build.contains(&format!("install(\"{package}")));
+    }
+    for name in [
+        "android_game_native_preview",
+        "android_open_shizuku",
+        "android_set_system_bars",
+        "launch_logs_list",
+        "launch_logs_open",
+        "launch_logs_record",
+    ] {
+        assert!(MOBILE_ACL.contains(&format!("\"{name}\"")), "{name}");
+    }
+    assert!(!COMMANDS.contains("patch_python_file("));
+}

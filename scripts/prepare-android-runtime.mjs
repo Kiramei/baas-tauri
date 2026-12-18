@@ -1,4 +1,5 @@
 import path from "node:path";
+import { prepareRuntime } from "./backend-runtime.mjs";
 import {
   removeInside,
   repoRoot,
@@ -19,4 +20,4 @@ for (const artifact of artifacts) {
   removeInside(repoRoot, artifact, "Android runtime artifact");
 }
 
-console.log("Prepared lightweight Android runtime. Backend repository will be installed at first run.");
+console.log("Prepared Android bootstrap from", prepareRuntime());

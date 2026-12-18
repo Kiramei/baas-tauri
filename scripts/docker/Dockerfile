@@ -60,6 +60,20 @@ RUN --mount=type=cache,id=baas-webui-uv-${TARGETARCH},target=/root/.cache/uv \
     && find /opt/venv -type f \( -name "*.pyc" -o -name "*.pyo" \) -delete
 
 
+# Keep the entry point and WebUI service at the same backend revision as Android.
+COPY backend-runtime.rev /tmp/backend-runtime.rev
+RUN revision="$(cat /tmp/backend-runtime.rev)" \
+    && printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$' \
+    && git init -q /tmp/runtime \
+    && cd /tmp/runtime \
+    && git remote add origin https://github.com/Kiramei/baas-dev.git \
+    && git config remote.origin.promisor true \
+    && git config remote.origin.partialclonefilter blob:none \
+    && git fetch -q --depth=1 --no-tags --filter=blob:none origin "$revision" \
+    && test "$(git rev-parse FETCH_HEAD)" = "$revision" \
+    && git fetch -q --no-tags --depth=1 origin $(git ls-tree -r --format='%(objectname)' "$revision" -- deploy/docker/webui) \
+    && git checkout "$revision" -- deploy/docker/webui
+
 # ---------- Runtime ----------
 FROM debian:trixie-slim AS runtime
 
@@ -104,8 +118,8 @@ COPY dist/ /usr/share/nginx/html/
 
 # ---- Runtime scripts ----
 COPY entrypoint.sh /entrypoint.sh
-COPY container.py /usr/local/bin/baas-container.py
-COPY webui_service.py /usr/local/bin/webui_service.py
+COPY --from=builder /tmp/runtime/deploy/docker/webui/container.py /usr/local/bin/baas-container.py
+COPY --from=builder /tmp/runtime/deploy/docker/webui/webui_service.py /usr/local/bin/webui_service.py
 
 RUN git config --system --add safe.directory /app \
     && chmod +x /entrypoint.sh \

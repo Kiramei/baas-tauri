@@ -102,7 +102,20 @@ android {
     }
 }
 
+val clientRoot = rootProject.projectDir.resolve("../../..").canonicalFile
+val runtimeRevision = clientRoot.resolve("scripts/docker/backend-runtime.rev").readText().trim()
+require(runtimeRevision.matches(Regex("[0-9a-f]{40}"))) { "Invalid backend runtime revision" }
+val androidRuntime = clientRoot.resolve(".cache/backend-runtime/$runtimeRevision/deploy/android")
+val preparePythonRuntime by tasks.registering(Exec::class) {
+    workingDir(clientRoot)
+    commandLine("node", "scripts/backend-runtime.mjs")
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+    dependsOn(preparePythonRuntime)
+}
+
 chaquopy {
+    sourceSets.getByName("main").setSrcDirs(listOf(androidRuntime))
     defaultConfig {
         version = "3.9"
         pip {
