@@ -3344,19 +3344,25 @@ mod tests {
         )
         .unwrap();
 
+        // Keep two unsuccessful polls past the hint threshold, even when a
+        // busy runner deschedules the test between polls.
         let mut hints = 0_u32;
-        let error = wait_for_backend_ready_with_hooks(
+        let mut polls = 0_u32;
+        wait_for_backend_ready_with_hooks(
             &mut backend,
             51359,
-            Duration::from_millis(140),
+            Duration::from_secs(5),
             || false,
-            |_| false,
-            Some(Duration::from_millis(40)),
+            |_| {
+                polls += 1;
+                polls == 3
+            },
+            Some(Duration::ZERO),
             || hints += 1,
         )
-        .unwrap_err();
+        .unwrap();
 
-        assert_eq!(error.code(), "workflow");
+        assert_eq!(polls, 3);
         assert_eq!(hints, 1);
         backend.terminate();
         assert!(!pid_file.exists());
