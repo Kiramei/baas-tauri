@@ -7,7 +7,9 @@ import base64
 import io
 import json
 import os
+import socket
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 ANDROID_LOCAL_METHOD = "android_local"
@@ -81,7 +83,14 @@ class AndroidLocalScreenshot:
     def screenshot(self):
         import numpy as np
         from PIL import Image
-        encoded = _rpc("takeScreenshot", [1.0, 100])
+        try:
+            encoded = _rpc("takeScreenshot", [1.0, 100])
+        except (URLError, ConnectionError, socket.timeout) as error:
+            # The UI can rebind while a capture is in flight. Re-read its port
+            # and token once for this read only. Never replay a tap or swipe.
+            if not isinstance(getattr(error, "reason", error), (ConnectionError, socket.timeout)):
+                raise
+            encoded = _rpc("takeScreenshot", [1.0, 100])
         if not encoded:
             raise RuntimeError("The game capture source has not produced a frame")
         with Image.open(io.BytesIO(base64.b64decode(encoded))) as image:
