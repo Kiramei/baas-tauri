@@ -586,7 +586,7 @@ jobs:
             echo "Using found update logs"
           fi
 
-          qq_notes_file="$RELEASE_SOURCE_ROOT/release-notes/$VERSION.md"
+          qq_notes_file="$RELEASE_SOURCE_ROOT/docs/release-notes/$VERSION.md"
           qq_notes=""
           if [[ -f "$qq_notes_file" ]]; then
             qq_notes=$(<"$qq_notes_file")
