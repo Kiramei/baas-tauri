@@ -2,6 +2,7 @@ import type {
   CheckMenuItem,
   Menu,
   MenuItem,
+  PredefinedMenuItem,
   PredefinedMenuItemOptions,
   Submenu,
 } from "@tauri-apps/api/menu";
@@ -22,7 +23,22 @@ export interface MacMenuModel {
 type MenuApi = typeof import("@tauri-apps/api/menu");
 type Resource = { close(): Promise<void> };
 type ActionItem = MenuItem | CheckMenuItem;
+type LabeledItem = Pick<Submenu, "setText"> | Pick<PredefinedMenuItem, "setText">;
 type ActionEntry = Exclude<TitlebarMenuEntry, { separator: true }>;
+type MacPredefinedEditItem = Extract<
+  PredefinedMenuItemOptions["item"],
+  "Cut" | "Copy" | "Paste" | "SelectAll"
+>;
+
+// Standard clipboard and selection commands must use AppKit predefined items on macOS
+// so shortcuts and menu clicks route directly through the responder chain to WKWebView
+// instead of triggering WebKit's async navigator.clipboard consent popover/rejection.
+const MAC_PREDEFINED_EDIT_ITEMS: Partial<Record<string, MacPredefinedEditItem>> = {
+  cut: "Cut",
+  copy: "Copy",
+  paste: "Paste",
+  "select-all": "SelectAll",
+};
 
 /** Muda uses physical key names; Fn is a hardware modifier, not an accelerator. */
 export function macMenuAccelerator(shortcut?: string): string | null {
@@ -82,7 +98,7 @@ export function mountMacNativeMenu(
   let previous: Menu | null = null;
   let api: MenuApi;
   const resources: Resource[] = [];
-  const labels: { native: Submenu; read: () => string; value: string }[] = [];
+  const labels: { native: LabeledItem; read: () => string; value: string }[] = [];
   const actions: {
     native: ActionItem;
     read: () => ActionEntry | undefined;
@@ -132,8 +148,15 @@ export function mountMacNativeMenu(
     actions.push({ native, read, value: JSON.stringify(value) });
     return native;
   };
-  const predefined = async (item: PredefinedMenuItemOptions["item"]) =>
-    remember(await api.PredefinedMenuItem.new({ item }));
+  const predefined = async (item: PredefinedMenuItemOptions["item"], text?: string) =>
+    remember(await api.PredefinedMenuItem.new(text ? { item, text } : { item }));
+  const predefinedEdit = async (itemId: string, item: MacPredefinedEditItem) => {
+    const read = () => entry("edit", itemId)?.label ?? "";
+    const value = read();
+    const native = await predefined(item, value || undefined);
+    labels.push({ native, read, value });
+    return native;
+  };
   const submenu = async (
     id: string,
     read: () => string,
@@ -166,7 +189,7 @@ export function mountMacNativeMenu(
   const synchronize = async () => {
     for (const label of labels) {
       const value = label.read();
-      if (label.value === value) continue;
+      if (!value || label.value === value) continue;
       await label.native.setText(value);
       label.value = value;
     }
@@ -214,8 +237,16 @@ export function mountMacNativeMenu(
           (value) => value.id !== "settings" && value.id !== "settings-separator"
         );
         for (const value of entries) {
+          if ("separator" in value) {
+            items.push(await predefined("Separator"));
+            continue;
+          }
+          const predefinedItem =
+            group.id === "edit" ? MAC_PREDEFINED_EDIT_ITEMS[value.id] : undefined;
           items.push(
-            "separator" in value ? await predefined("Separator") : await action(group.id, value.id)
+            predefinedItem
+              ? await predefinedEdit(value.id, predefinedItem)
+              : await action(group.id, value.id)
           );
         }
         if (group.id === "file")
