@@ -92,8 +92,9 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           printf '<!doctype html><title>AppImage packaging smoke</title>' > dist/index.html
+          config=$(python3 scripts/ci/appimage-tray.py '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}')
           bun tauri build --debug --ci --bundles appimage --target '${{ matrix.target }}' \
-            --config '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}'
+            --config "$config"
           IMAGE="$(find "$GITHUB_WORKSPACE/target/${{ matrix.target }}/debug/bundle/appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           test -n "$IMAGE"
           VERIFY_DIR="$(mktemp -d)"
@@ -101,6 +102,7 @@ jobs:
           cd "$VERIFY_DIR"
           "$IMAGE" --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+          python3 "$GITHUB_WORKSPACE/scripts/ci/appimage-tray.py" verify squashfs-root
           test -x squashfs-root/usr/bin/baas-tauri
 
       - name: Upload AppImage smoke artifact
