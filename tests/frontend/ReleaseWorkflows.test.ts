@@ -58,12 +58,13 @@ const evaluate = (expression: string | undefined, ref: string): unknown => {
   );
 };
 
-test("release gates classify optional-v rc/post tags and keep every major-zero release out of Winget", () => {
+test("Winget accepts stable and post tags for every major version and excludes RCs", () => {
   for (const prefix of ["", "v"]) {
     for (const [version, winget] of [
-      ["0.0.9", false],
+      ["0.0.9", true],
       ["0.0.9.rc1", false],
-      ["0.0.9.post2", false],
+      ["0.0.9.post2", true],
+      ["0.9.0", true],
       ["1.0.0.rc1", false],
       ["1.0.0", true],
       ["1.0.0.post2", true],
@@ -534,14 +535,16 @@ test("publication recovery requires an explicit main write request and resumes o
   const success = simulate("0.0.10");
   for (const id of ["check_tag_version", "create_release", "generate_fonts", "release", "release-android"]) expect(success[id].result).toBe("skipped");
   for (const id of ["update_tag", "release-update", "sync-to-cnb-release", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq"]) expect(success[id].result, id).toBe("success");
-  expect(success["submit-to-winget"].result).toBe("skipped");
+  expect(success["submit-to-winget"].result).toBe("success");
+  expect(simulate("v0.0.14.post2")["submit-to-winget"].result).toBe("success");
   expect(simulate("1.0.0")["submit-to-winget"].result).toBe("success");
+  expect(simulate("0.0.10", true, false, "refs/heads/main", "sync-to-cnb-release")["submit-to-winget"].result).toBe("skipped");
   const rc = simulate("v0.0.10.rc1");
   expect(rc.update_tag.result).toBe("success");
   expect(rc["release-update"].result).toBe("success");
   for (const id of ["sync-to-cnb-release", "submit-to-winget", "notify-qq", "mirror-to-upstream"]) expect(rc[id].result).toBe("skipped");
   for (const results of [simulate("0.0.10", true, true), simulate("0.0.10", true, false, "refs/heads/dev"), simulate("0.0.10", true, false, "refs/heads/main", "update_tag")]) {
-    for (const id of ["release-update", "sync-to-cnb-release", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq", "mirror-to-upstream"]) expect(results[id].result, id).toBe("skipped");
+    for (const id of ["release-update", "sync-to-cnb-release", "submit-to-winget", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq", "mirror-to-upstream"]) expect(results[id].result, id).toBe("skipped");
   }
   const builds = ["release", "release-android"];
   const automatic = (failed: string, result: string) => releaseJobAllowed(mirrorWorkflow.jobs.update_tag.if, { event_name: "push", ref: "refs/tags/0.0.10" }, Object.fromEntries(builds.map(id => [id, { result: id === failed ? result : "success" }])));
