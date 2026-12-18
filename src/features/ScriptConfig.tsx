@@ -94,7 +94,7 @@ const ScriptConfig: React.FC<ScriptConfigProps> = ({ profileId }) => {
   const methodOptions = (methods: unknown, selected: string, kind: "screenshot" | "control") => {
     const options = pcProfile
       ? pcMethodOptions(selected, kind, pcAvailable)
-      : scriptMethodOptions(methods, selected, __WITH_WEBUI__);
+      : scriptMethodOptions(methods, selected, __WITH_WEBUI__, pcAvailable);
     return options.map((option) => ({
       ...option,
       label: methodCopy[option.value]?.label ?? option.value,
