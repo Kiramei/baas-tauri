@@ -1,19 +1,55 @@
-import importlib.util
+import importlib
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location(
-    "android_cv2", ROOT / "src-tauri/gen/android/app/src/main/python/android_backend/cv2_compat.py"
-)
-android_cv2 = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(android_cv2)
+PYTHON_ROOT = Path(__file__).resolve().parents[2] / "src-tauri/gen/android/app/src/main/python"
+
+
+def load_android_cv2():
+    # Exercise the wildcard export used by the embedded backend, including __all__.
+    with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules):
+        with patch.object(sys, "path", [directory, str(PYTHON_ROOT), *sys.path]):
+            from android_backend import bootstrap
+
+            bootstrap._write_cv2_stub(Path(directory))
+            sys.modules.pop("cv2")
+            return importlib.import_module("cv2")
+
+
+android_cv2 = load_android_cv2()
 
 
 class AndroidTemplateMatchingTest(unittest.TestCase):
+    def test_stub_exports_opencv_interpolation_flags(self):
+        for name in ("INTER_LINEAR", "INTER_AREA", "INTER_NEAREST", "INTER_CUBIC"):
+            with self.subTest(name=name):
+                self.assertEqual(getattr(android_cv2, name), getattr(cv2, name))
+
+    def test_linear_enlargement_and_area_reduction(self):
+        source = np.random.default_rng(214).integers(0, 256, (12, 16, 3), dtype=np.uint8)
+        for size, flag in [((21, 16), android_cv2.INTER_LINEAR), ((8, 6), android_cv2.INTER_AREA)]:
+            with self.subTest(size=size):
+                expected = cv2.resize(source, size, interpolation=flag)
+                actual = android_cv2.resize(source, size, interpolation=flag)
+                # Pillow and OpenCV round uint8 weighted averages differently.
+                np.testing.assert_allclose(actual, expected, atol=1)
+
+    def test_mask_resize_preserves_grayscale_and_accepts_scale_factors(self):
+        mask = np.array([[0, 255, 0], [255, 0, 255]], dtype=np.uint8)
+        nearest = android_cv2.resize(mask, (5, 3), interpolation=android_cv2.INTER_NEAREST)
+        np.testing.assert_array_equal(nearest, cv2.resize(mask, (5, 3), interpolation=cv2.INTER_NEAREST))
+        cubic = android_cv2.resize(mask, None, fx=2, fy=2, interpolation=android_cv2.INTER_CUBIC)
+        self.assertEqual(cubic.shape, (4, 6))
+        self.assertEqual(cubic.dtype, mask.dtype)
+        linear = android_cv2.resize(mask, (6, 4), interpolation=android_cv2.INTER_LINEAR)
+        self.assertFalse(np.array_equal(cubic, linear))
+
     def test_matches_opencv_for_grayscale_color_and_cropped_comparisons(self):
         rng = np.random.default_rng(27)
         for channels in (None, 3, 4):
