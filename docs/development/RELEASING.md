@@ -80,7 +80,9 @@ macOS 的短版本保留三个数字的基准版本；构建号将有序整数�
 
 ## 发布渠道
 
-RC 不成为 GitHub/Docker 的稳定 latest；post 可以成为稳定 latest。任何 `major = 0` 的版本（包括正式、RC 和 post）都跳过 Winget；`major >= 1` 的正式版和 post 才进入 Winget。
+RC 不成为 GitHub/Docker 的稳定 latest，也会跳过 WinGet。post 可以成为稳定 latest。
+
+CNB 同步成功后，所有正式版和 post 版本（包括 `0.x`）都会进入 WinGet 发布流程。工作流确认 `Kiramei.BAASTauri` 已在 `microsoft/winget-pkgs` 注册后，才会提交 Windows x64 和 ARM64 安装包的清单更新。
 
 ## QQ 发版通知
 
