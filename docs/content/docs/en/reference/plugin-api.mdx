@@ -38,4 +38,4 @@ Services use `START_NOT_STICKY` and exit after completion, cancellation, or time
 
 Start with the backend example and retain a stable plugin ID. Validate manifests and settings migrations, then test success, exceptions, timeout, cancellation, and session replacement. Do not include real credentials, device identifiers, private paths, or account screenshots in fixtures or ZIPs.
 
-The local Android bridge regression entry is `python3 scripts/tests/test_android_plugin_worker.py`. Static or simulated-process checks do not establish physical-device compatibility. See [Client API](./client-api) and [Client Architecture](./client-architecture) for other platform boundaries.
+From the Python backend repository root, run `python3 -m unittest tests.android_runtime.test_android_plugin_worker`. Static or simulated-process checks do not establish physical-device compatibility. See [Client API](./client-api) and [Client Architecture](./client-architecture) for other platform boundaries.

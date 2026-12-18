@@ -114,7 +114,7 @@ class CargoOwnership(unittest.TestCase):
         for crate, target, dep, expected in (
             ('baas-notifier', 'cfg(windows)', 'windows-registry', {'native:windows'}),
             ('baas-tauri', 'cfg(target_os = "linux")', 'gdkx11', {'native:linux'}),
-            ('baas-tauri', 'cfg(target_os = "android")', 'minreq', ANDROID),
+            ('baas-android', 'cfg(target_os = "android")', 'minreq', ANDROID),
         ):
             with self.subTest(dependency=dep):
                 modified = copy.deepcopy(self.manifests[crate])
@@ -129,7 +129,7 @@ class CargoOwnership(unittest.TestCase):
             next(p for p in changed['package'] if p['name'] == dep)['checksum'] = 'new'
             self.assertEqual(cargo_owners(self.as_toml(self.lock), self.as_toml(changed), self.manifests, self.manifests), NATIVE | ANDROID | BAASX)
 
-        # minreq has only one incoming lock edge, from the Android target.
+        # Both minreq consumers gate it on the Android target.
         changed = copy.deepcopy(self.lock)
         next(p for p in changed['package'] if p['name'] == 'minreq')['checksum'] = 'new'
         self.assertEqual(cargo_owners(self.as_toml(self.lock), self.as_toml(changed), self.manifests, self.manifests), ANDROID)
@@ -147,8 +147,8 @@ class CargoOwnership(unittest.TestCase):
 
     def test_multiple_target_consumers_and_host_build_dependencies_are_conservative(self):
         manifests = copy.deepcopy(self.manifests)
-        app = manifests['baas-tauri']
-        app['target']['cfg(target_os = "linux")']['dependencies']['minreq'] = '3'
+        android = manifests['baas-android']
+        android['target']['cfg(target_os = "linux")'] = {'dependencies': {'minreq': '3'}}
         changed = copy.deepcopy(self.lock)
         next(p for p in changed['package'] if p['name'] == 'minreq')['checksum'] = 'new'
         self.assertEqual(cargo_owners(self.as_toml(self.lock), self.as_toml(changed), manifests, manifests), ANDROID | {'native:linux'})
@@ -256,7 +256,7 @@ class SharedSnapshots(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text((ROOT / name).read_text())
             git('add', '.'); git('commit', '-qm', 'base'); base = git('rev-parse', 'HEAD')
-            app = Path(tmp, 'src-tauri/Cargo.toml')
+            app = Path(tmp, 'crates/baas-android/Cargo.toml')
             text = app.read_text()
             self.assertIn('minreq = { version = "3.0.0"', text)
             app.write_text(text.replace('minreq = { version = "3.0.0"', 'minreq = { version = "3.0.1"'))
@@ -268,7 +268,7 @@ class SharedSnapshots(unittest.TestCase):
             previous = os.getcwd()
             try:
                 os.chdir(tmp)
-                self.assertEqual(shared_owners('src-tauri/Cargo.toml', base, head), ANDROID)
+                self.assertEqual(shared_owners('crates/baas-android/Cargo.toml', base, head), ANDROID)
                 self.assertEqual(shared_owners('Cargo.lock', base, head), ANDROID)
             finally:
                 os.chdir(previous)

@@ -42,8 +42,10 @@
       "source": "src/features/ShopConfig.tsx",
       "page": "features/shop",
       "fields": {
+        "CommonShopCatalog": "CommonShopCatalog",
         "CommonShopList": "CommonShopList",
         "CommonShopRefreshTime": "CommonShopRefreshTime",
+        "TacticalChallengeShopCatalog": "TacticalChallengeShopCatalog",
         "TacticalChallengeShopList": "TacticalChallengeShopList",
         "TacticalChallengeShopRefreshTime": "TacticalChallengeShopRefreshTime"
       }

@@ -138,6 +138,8 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/docs-browser/node_modules/playwright
         run: node docs/scripts/check-android-local.mjs --channel chromium
+      - name: Fetch pinned Android sources for the updater audit
+        run: node scripts/backend-runtime.mjs
       - name: Check documentation contracts, WebP pixels and privacy provenance
         # Browser checks above regenerate source-bound evidence before it is verified.
         run: bun test docs/tests

@@ -114,8 +114,8 @@ test("BAASX release cards open with the versioned update notes", () => {
 
 shellTest("app release notes publish a versioned QQ summary before the full changelog and downloads", () => {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), "app-release-notes-"));
-  const notesDirectory = path.join(source, "release-notes");
-  const summary = fs.readFileSync(new URL("../../release-notes/0.0.11.md", import.meta.url), "utf8").trim();
+  const notesDirectory = path.join(source, "docs", "release-notes");
+  const summary = fs.readFileSync(new URL("../../docs/release-notes/0.0.11.md", import.meta.url), "utf8").trim();
   const items = summary.split("\n");
   expect(items).toHaveLength(3);
   for (const item of items) {
@@ -127,7 +127,7 @@ shellTest("app release notes publish a versioned QQ summary before the full chan
   const updateLogs = "> Desktop migration and interaction fixes.\n\n### Fixes\n\n- Example fix.";
 
   try {
-    fs.mkdirSync(notesDirectory);
+    fs.mkdirSync(notesDirectory, { recursive: true });
     fs.writeFileSync(path.join(notesDirectory, "0.0.11.md"), summary);
     fs.writeFileSync(path.join(notesDirectory, "0.0.9.md"), "  \n");
     for (const [version, expectedPrefix] of [

@@ -1,6 +1,7 @@
 [workspace]
 members = [
   "src-tauri",
+  "crates/baas-android",
   "crates/baas-updater",
   "crates/baas-term",
   "crates/baas-i18n",
@@ -19,6 +20,7 @@ panic = "abort"
 strip = "symbols"
 
 [workspace.dependencies]
+baas-android = { path = "crates/baas-android" }
 baas-updater = { path = "crates/baas-updater" }
 baas-term = { path = "crates/baas-term" }
 baas-i18n = { path = "crates/baas-i18n" }

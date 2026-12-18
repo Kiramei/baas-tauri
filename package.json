@@ -26,7 +26,7 @@
     "preview": "vite preview",
     "format": "prettier --write .",
     "lint": "eslint . --ext .ts,.tsx --ignore-pattern 'docs/**' && bun run i18n:check",
-    "test:android-bootstrap": "python scripts/tests/test_android_bootstrap_preserve.py",
+    "test:android-bootstrap": "node scripts/backend-runtime.mjs android bootstrap",
     "test:android-smoke": "bun scripts/android-smoke.mjs",
     "test:transport": "bun test tests/frontend",
     "i18n:check": "bun scripts/i18n.mjs check",

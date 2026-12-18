@@ -16,6 +16,7 @@ baas-term = { path = "../baas-term", default-features = false }
 serde = { workspace = true }
 tauri = { workspace = true, optional = true }
 serde_json = { workspace = true }
+chrono = { workspace = true }
 uuid = { workspace = true }
 # Updater Specified Packages
 git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
