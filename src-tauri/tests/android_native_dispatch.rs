@@ -295,3 +295,32 @@ fn android_runtime_uses_native_capture_and_archive_commands() {
     }
     assert!(!COMMANDS.contains("patch_python_file("));
 }
+
+#[test]
+fn android_recovery_keeps_credentials_off_loopback() {
+    let loading = include_str!("../../src/pages/LoadingPage.tsx");
+    assert!(!loading.contains("/android/reset-auth"));
+    assert!(loading.contains("updater_reset_backend_auth_and_restart"));
+    let control = COMMANDS
+        .split_once("fn request_android_control(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    let (private, network) = control.split_once("minreq::post").unwrap();
+    assert!(private.contains("ticket.as_file_mut()"));
+    assert!(network.contains("X-BAAS-Control"));
+    assert!(network.contains(".with_max_redirects(0)"));
+    assert!(!network.contains("password"));
+    for name in [
+        "updater_reset_backend_auth_and_restart",
+        "updater_restart_backend",
+    ] {
+        let source = command(name);
+        assert!(
+            source.find("spawn_blocking").unwrap()
+                < source.find("request_android_control(").unwrap()
+        );
+    }
+}

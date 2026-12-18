@@ -2047,6 +2047,42 @@ pub fn updater_get_startup_state(app: AppHandle) -> Result<Value, String> {
     }))
 }
 
+/// Authorize one control operation in app-private storage. Only its random
+/// identifier crosses loopback, even if another process owns the port.
+fn request_android_control(
+    app: &AppHandle,
+    operation: &str,
+    password: Option<&str>,
+) -> Result<(), String> {
+    let directory = app
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?
+        .join("files");
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let mut ticket = tempfile::Builder::new()
+        .prefix(&format!(".baas-control-{id}"))
+        .rand_bytes(0)
+        .tempfile_in(directory)
+        .map_err(|err| err.to_string())?;
+    serde_json::to_writer(
+        ticket.as_file_mut(),
+        &json!({"operation": operation, "password": password}),
+    )
+    .map_err(|err| err.to_string())?;
+    ticket.flush().map_err(|err| err.to_string())?;
+    let response = minreq::post(format!("http://127.0.0.1:8190/android/{operation}"))
+        .with_header("X-BAAS-Control", id)
+        .with_max_redirects(0)
+        .with_timeout(5)
+        .send()
+        .map_err(|err| err.to_string())?;
+    if response.status_code != 200 || ticket.path().exists() {
+        return Err("Android backend did not accept the private control request".into());
+    }
+    Ok(())
+}
+
 /// Restarts the embedded backend so a failed or channel-less bootstrap retries.
 #[tauri::command]
 pub async fn updater_restart_backend(app: AppHandle) -> Result<Value, String> {
@@ -2058,14 +2094,13 @@ pub async fn updater_restart_backend(app: AppHandle) -> Result<Value, String> {
     // The bootstrap owns its restart lifecycle: it exits its own process so the
     // foreground service starts a fresh install attempt. A second in-process
     // bootstrap would otherwise be refused by the claim guard.
-    let scheduled = minreq::post("http://127.0.0.1:8190/android/bootstrap-restart")
-        .with_timeout(3)
-        .send()
-        .map(|response| (200..300).contains(&response.status_code))
-        .unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || ensure_android_backend_service(&app))
-        .await
-        .map_err(|error| format!("Android backend restart worker failed: {error}"))??;
+    let scheduled = tauri::async_runtime::spawn_blocking(move || {
+        let scheduled = request_android_control(&app, "bootstrap-restart", None).is_ok();
+        ensure_android_backend_service(&app)?;
+        Ok::<bool, String>(scheduled)
+    })
+    .await
+    .map_err(|error| format!("Android backend restart worker failed: {error}"))??;
     Ok(json!({ "restartScheduled": scheduled }))
 }
 
@@ -2789,6 +2824,7 @@ pub fn updater_start_workflow(
 #[tauri::command]
 pub async fn updater_reset_backend_auth_and_restart(
     app: tauri::AppHandle,
+    password: Option<String>,
 ) -> Result<Value, String> {
     system_log(
         "WARNING",
@@ -2797,6 +2833,9 @@ pub async fn updater_reset_backend_auth_and_restart(
     );
     tauri::async_runtime::spawn_blocking(move || {
         let _ = ensure_android_backend_service(&app)?;
+        if let Some(password) = password.as_deref() {
+            request_android_control(&app, "reset-auth", Some(password))?;
+        }
         Ok(json!({
             "base_backend_addr": "127.0.0.1",
             "base_backend_port": 8190,
