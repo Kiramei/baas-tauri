@@ -15,7 +15,7 @@ class Routing(unittest.TestCase):
             "README.md": {"readme"},
             "crates/baas-updater/README.md": {"readme"},
             "docs/development/CI.md": {"readme"},
-            "baasx/release-notes/v1.md": {"readme"},
+            "baasx/docs/release-notes/v1.md": {"readme"},
             "docs/content/docs/en/guide.mdx": {"site"},
             "docs/components/Terminal.tsx": {"site"},
             ".github/actions/sync-cnb-release/action.yml": {"contracts"},

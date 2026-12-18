@@ -100,7 +100,7 @@ jobs:
           BAASX_VERSION: ${{ needs.validate.outputs.version }}
         shell: bash
         run: |
-          notes="baasx/release-notes/${BAASX_VERSION}.md"
+          notes="baasx/docs/release-notes/${BAASX_VERSION}.md"
           if [[ -f "$notes" ]]; then
             {
               echo 'QQ_RELEASE_NOTES<<QQ_RELEASE_NOTES_END'
