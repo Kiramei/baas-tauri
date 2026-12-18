@@ -66,7 +66,7 @@ assert.equal(frameMetadata.width, shot.width);
 assert.equal(frameMetadata.height, shot.height);
 
 const prefix = "src-tauri/gen/android/app/src/main/java/io/github/kiramei/baas_tauri/";
-const sources = ["src/pages/HomePage.tsx", "src/android/components/AndroidGamePanel.tsx", "crates/baas-android/src/commands.rs",
+const sources = ["src/pages/HomePage.tsx", "src/android/components/AndroidGamePanel.tsx", "src-tauri/src/mobile_commands.rs",
   ...["ShizukuShellService.kt", "PrivilegedDisplayMain.kt", "GameTaskTransfer.kt", "BackendServicePlugin.kt"].map((file) => prefix + file)]
   .map((file) => {
     const blob = execFileSync("git", ["-C", sourceRepo, "show", proof.sourceRevision + ":" + file], { windowsHide: true, timeout: 15000 });

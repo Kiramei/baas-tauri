@@ -69,7 +69,7 @@ Desktop configuration determines repository targets and validates a nonempty CDK
 
 Desktop startup requests `/auth/remember`; an HTTP response satisfies that layer's readiness probe. Authentication, profile synchronization, device connectivity and task execution remain separate checks.
 
-Android’s native repository workflow still consists of configuration, parallel main/Cpp tasks and SHA persistence. The current frontend startup path then calls `updater_restart_backend`, waits for the old readiness cycle to disappear and a fresh resource check to complete, and restores recorded scheduler state. The legacy `updater_reset_backend_auth_and_restart` command only ensures service existence and returns `restarted: false`, `restart_deferred: true`; it does not unload existing Python modules.
+Android’s native repository workflow still consists of configuration, parallel main/Cpp tasks and SHA persistence. The current frontend startup path then calls `updater_restart_backend`, waits for the old readiness cycle to disappear and a fresh resource check to complete, and restores recorded scheduler state. The legacy `updater_reset_backend_auth_and_restart` command ensures service startup when called without arguments. During automatic authentication recovery, the client passes the password in a single-use request in app-private storage. Only the request ID travels over loopback HTTP. The command returns `restarted: false`, `restart_deferred: true`; it does not unload existing Python modules.
 
 ### Managed UV Cache
 

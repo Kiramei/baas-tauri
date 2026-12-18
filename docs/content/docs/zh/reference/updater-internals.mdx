@@ -69,7 +69,7 @@ flowchart TD
 
 桌面启动阶段向 `/auth/remember` 发请求，看到 HTTP 响应即满足该层就绪探测；此时还未证明身份认证、配置同步、设备连接或任务执行成功。
 
-Android 原生仓库工作流仍包含配置、主仓/Cpp 并行同步和 SHA 保存。当前前端启动路径随后调用 `updater_restart_backend`，等待旧就绪周期退出并完成新的资源检查，再恢复记录的调度状态。旧 `updater_reset_backend_auth_and_restart` 仅确保服务存在，返回 `restarted: false`、`restart_deferred: true`，不卸载原 Python 模块。
+Android 原生仓库工作流仍包含配置、主仓/Cpp 并行同步和 SHA 保存。当前前端启动路径随后调用 `updater_restart_backend`，等待旧就绪周期退出并完成新的资源检查，再恢复记录的调度状态。旧 `updater_reset_backend_auth_and_restart` 在无参数时确保服务已启动。自动认证恢复时，客户端用应用私有目录中的一次性请求传递密码，回环 HTTP 只传请求编号。命令返回 `restarted: false`、`restart_deferred: true`，不卸载原 Python 模块。
 
 ### 受管 UV 缓存
 

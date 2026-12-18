@@ -1811,10 +1811,10 @@
     "verificationKind": "code inspection and pinned Git-content comparison",
     "runtimeUpdateExecuted": false,
     "testedPages": {
-      "docs/content/docs/zh/reference/updater-internals.mdx": "ef755f8b8170f6432bad4ec9c22a95985f004229ef599f64cccacf391aa5cbf0",
-      "docs/content/docs/zh/reference/client-api.mdx": "1c185c36af9b12025e5bd833e95af6e64ddb2c2713ebb9e187e1538066d93497",
-      "docs/content/docs/en/reference/updater-internals.mdx": "9686250511823277e6f7645c6518b6185b3658f75132fff7c05c766e55be198a",
-      "docs/content/docs/en/reference/client-api.mdx": "948a485158af953d424d508bb71d5334f309bdbe557eae803b822514479132e1"
+      "docs/content/docs/zh/reference/updater-internals.mdx": "2d18c103389dea4d1a801e7f32bbc949a1e3863de416cb7c67e3fdf759b1fae1",
+      "docs/content/docs/zh/reference/client-api.mdx": "e2ba5f9f6ff0964d89ca8ae13c07b52a6b4dcceddf5e270c7c46360e5007a98b",
+      "docs/content/docs/en/reference/updater-internals.mdx": "f917ec361bdbbbc0bf1ddfdd31760c2183c52e32f7184674b1d71bcf34d7139e",
+      "docs/content/docs/en/reference/client-api.mdx": "b73926db0a80942a24fe7e5e7228b622400ee0b7566f2c7d1885afd8c071fda8"
     },
     "sources": [
       {
@@ -1837,8 +1837,8 @@
         "previousFile": "src-tauri/src/mobile_commands.rs",
         "file": "crates/baas-android/src/commands.rs",
         "repository": "Kiramei/baas-tauri",
-        "revision": "d4b3ef3e508918539c11b7169a0df29b04d8ad3d",
-        "sha256": "2844501b8f99c77ffc5a071b9dcbc6d81a6301d39b69bbf51cba9741b2fe1fdc",
+        "revision": "9afadebcc1e8848c4785e8ef6b831f1da7d40b6d",
+        "sha256": "ed3a27c70dd8a76451776928b49263dfd005b4e4bd808ad1384f7cadecdd0f67",
         "gitContentVerified": true
       },
       {
@@ -1885,15 +1885,15 @@
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/bootstrap.py",
         "file": "service/android/backend/bootstrap.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
-        "sha256": "823735b5885a6aecb49086893f6c17d3c5bf3d1f908c946208e18fd7f0e1218a",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
+        "sha256": "fcacb396b949b43d0798f01d95e8ea531a6d55a4262a918a23f73d78227cdbe8",
         "gitContentVerified": true
       },
       {
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/resource_readiness.py",
         "file": "service/android/backend/resource_readiness.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
         "sha256": "95975d19486d2a17401e1d69485d4d1e3c3bd4940c6d22826bfb02baadd6e94b",
         "gitContentVerified": true
       },
@@ -1901,7 +1901,7 @@
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/profile_resources.py",
         "file": "service/android/backend/profile_resources.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
         "sha256": "da9994447b0755a38878180cf27037c638717dea881a2999d34b24830fd4feef",
         "gitContentVerified": true
       },
@@ -1909,7 +1909,7 @@
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/ocr_runtime_cache.py",
         "file": "service/android/backend/ocr_runtime_cache.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
         "sha256": "d52aaca1a12d523b675fb687080d27e4732118fdd49b4d08b8b24d8059d2e385",
         "gitContentVerified": true
       },
@@ -1933,7 +1933,7 @@
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/native_device.py",
         "file": "service/android/backend/native_device.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
         "sha256": "840d19e968cbb4b5b6361b9e3f726b85f9770317e8cebeb30cd76b1c09d9d02e",
         "gitContentVerified": true
       },
@@ -1949,7 +1949,7 @@
         "previousFile": "src-tauri/gen/android/app/src/main/python/android_backend/launch_log.py",
         "file": "service/android/backend/launch_log.py",
         "repository": "Kiramei/baas-dev",
-        "revision": "88f0f2bca0eb8b8c9bcc75d400e11967910de659",
+        "revision": "4d6ee59b5dcfa00240b677e575240bb31e634e26",
         "sha256": "0e65165c589dcf5196c761de48c744c99c1a99f8294be2e9c5a34c533625ea03",
         "gitContentVerified": true
       }
