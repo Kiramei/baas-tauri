@@ -28,7 +28,7 @@ import { IconTooltip } from "@/components/ui/Tooltip";
 import { toast } from "sonner";
 import { ImagePlus, Palette, RotateCcw, Trash2 } from "lucide-react";
 import { refreshDesktopBackendVersion, useWebSocketStore } from "@/store/WebsocketStore";
-import { supportsSharedMemory } from "@/transport/factory";
+import { isMacOS, supportsSharedMemory } from "@/transport/factory";
 import { getTimestampMs } from "@/shared/GlobalUtilities.ts";
 import { loadLocale } from "@/shared/I18nTranslator.ts";
 import { useUISettings } from "@/context/UISettingsProvider.tsx";
@@ -880,7 +880,7 @@ const SettingsPage: React.FC = () => {
                       onChange={(value) => void handleTransportMode(value)}
                       options={[
                         { value: "websocket", label: t("transport.websocket") },
-                        { value: "pipe", label: t("transport.pipe") },
+                        ...(!isMacOS ? [{ value: "pipe", label: t("transport.pipe") }] : []),
                         ...(supportsSharedMemory()
                           ? [{ value: "shm", label: t("transport.shm") }]
                           : []),
