@@ -31,7 +31,8 @@ try {
     await menu.waitFor();
   };
   await openInput();
-  assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [`${labels.copy}Ctrl+C`, `${labels.paste}Ctrl+V`]);
+  const primary = (await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform || ""))) ? "Cmd" : "Ctrl";
+  assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [`${labels.copy}${primary}+C`, `${labels.paste}${primary}+V`]);
   assert.equal(await menu.getByRole("separator").count(), 0);
   await menu.getByRole("menuitem").first().click();
   assert.equal(await page.evaluate(() => window.fixtureClipboard), "bravo");
