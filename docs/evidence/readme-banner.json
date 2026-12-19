@@ -1,0 +1,8 @@
+{
+  "source": "docs/assets/baas-tauri.svg",
+  "sourceSha256": "f01ad67dd409f8af1aa988eb05d3732ef9301886bd01b65ceb0457ecec48222a",
+  "file": "baas-tauri.webp",
+  "sha256": "afd154d8a66fad6a64815277d8827599f6cf5141cada83b490367d604b5c63aa",
+  "method": "Original vector artwork. Background rasterized at 2160 × 546 and processed with esrgan60_l0. The app mark and Rubik lettering were composited afterwards. Lossless WebP export via convert-public-media.mjs.",
+  "visualReview": "The illustration contains only the project name, app mark and schematic desktop, terminal and mobile screens. No user data or game captures."
+}

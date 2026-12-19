@@ -1954,5 +1954,23 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "readmeReleaseSupplement": {
+    "verificationKind": "README review and code inspection for BAAS Tauri 0.0.15 and BAASX 0.1.10",
+    "runtimeUpdateExecuted": false,
+    "checkedFiles": [
+      "src-tauri/src/launch_log.rs",
+      "src-tauri/gen/android/app/build.gradle.kts",
+      "baasx/src/index.ts"
+    ],
+    "findings": [
+      "Launch timestamps show elapsed time.",
+      "Android builds bundle the pinned backend adapter in the APK.",
+      "The self update and update commands target the CLI and managed backend respectively."
+    ],
+    "testedPages": {
+      "README.md": "151e5887a8fe8d6606e7c01bb3bde1608bd1770d46297e21668a044410789df4",
+      "README_zh.md": "0c64c98af048c6c068b9d1d539d24a3650c3c09354c7fc02989cca354ec8f4b0"
+    }
   }
 }

@@ -111,7 +111,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages,
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
-    ...audit.runtimeMigrationSupplement.testedPages,
+    ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");
