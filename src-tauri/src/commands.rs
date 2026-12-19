@@ -2529,7 +2529,7 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
          }}; \
          signal_backend() {{ \
              if [ \"$use_pgid\" = 1 ]; then \
-                 kill -\"$1\" -- -\"$target_pgid\" >/dev/null 2>&1 || true; \
+                 kill -\"$1\" -\"$target_pgid\" >/dev/null 2>&1 || true; \
              fi; \
              kill -\"$1\" {pid} >/dev/null 2>&1 || true; \
          }}; \
@@ -2857,7 +2857,7 @@ mod tests {
         let _ = std::process::Command::new("sh")
             .args([
                 "-c",
-                &format!("kill -KILL -- -{pid} {pid} {grandchild_pid} >/dev/null 2>&1 || true"),
+                &format!("kill -KILL -{pid} {pid} {grandchild_pid} >/dev/null 2>&1 || true"),
             ])
             .status();
         let _ = child.wait();
