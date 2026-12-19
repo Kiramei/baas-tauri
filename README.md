@@ -67,7 +67,6 @@ Installers are published on [GitHub Releases](https://github.com/Kiramei/baas-ta
 | Linux Fedora/RHEL            | `BAAS.Tauri_*_x86_64.rpm` or `*_aarch64.rpm`  |
 | Linux x64 / ARM64 AppImage | `BAAS.Tauri_*_x86_64.AppImage` / `*_aarch64.AppImage` |
 | Android ARM64 | `BAAS.Tauri_*_android_arm64-v8a.apk` |
-| Android ARM64 | `BAAS.Tauri_*_android_arm64-v8a.apk` |
 
 The documentation site also includes a dynamic download panel that reads the latest GitHub Release and lists direct installer links.
 
@@ -187,8 +186,6 @@ Keep the native executable together with its `runtime/` directory. New packages 
 baas-tauri/
 |-- src/                    # React client
 |-- src-tauri/              # Tauri 2 Rust shell, commands, windows, capabilities
-|-- crates/                 # Android bridge, updater and shared Rust crates
-|-- baasx/                  # terminal workbench and shared service client
 |-- crates/                 # Android bridge, updater and shared Rust crates
 |-- baasx/                  # terminal workbench and shared service client
 |-- public/                 # application assets, fonts and locales
