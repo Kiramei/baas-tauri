@@ -7,8 +7,8 @@
 **在终端里管理《蔚蓝档案》的日常任务。**<br>
 用交互工作台切换配置档、安排调度、追踪日志，或用单条命令读取 JSON。
 
-[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=163e40&color=13b7ad&logo=npm)](https://www.npmjs.com/package/baasx-cli)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=163e40&color=13b7ad&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
 
 <p><a href="README.md"><kbd>English</kbd></a> <kbd><b>简体中文</b></kbd></p>
 <p>

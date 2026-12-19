@@ -5,10 +5,10 @@
 **Give each Blue Archive account its own daily routine.**<br>
 Switch between profiles, schedule tasks and follow the game screen alongside live logs.
 
-[![GitHub Stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/stargazers)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&color=13b7ad&filter=0.*&label=app&labelColor=163e40)](https://github.com/Kiramei/baas-tauri/releases/latest)
-[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&color=13b7ad&label=baasx&labelColor=163e40&logo=npm&logoColor=white)](https://www.npmjs.com/package/baasx-cli)
-[![License](https://img.shields.io/badge/license-GPL--3.0--only-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/stargazers)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&filter=0.*&label=app)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&label=baasx&logo=npm&logoColor=white)](https://www.npmjs.com/package/baasx-cli)
+[![License](https://img.shields.io/github/license/Kiramei/baas-tauri?style=for-the-badge)](LICENSE)
 
 <p>
   <kbd><b>English</b></kbd>
@@ -34,10 +34,10 @@ Switch between profiles, schedule tasks and follow the game screen alongside liv
 
 <div align="center">
 
-[![Download](https://img.shields.io/badge/Download-BAAS%20Tauri-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/releases/latest)
-[![Install guide](https://img.shields.io/badge/Read-Install%20guide-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=gitbook&logoColor=white)](https://baas.wiki/docs/en/guide/install/)
+[![Download](https://img.shields.io/badge/Download-BAAS%20Tauri-brightgreen?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![Install guide](https://img.shields.io/badge/Read-Install%20guide-blue?style=for-the-badge&logo=gitbook&logoColor=white)](https://baas.wiki/docs/en/guide/install/)
 
-![Windows](https://img.shields.io/badge/Windows-1871bd?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-0078D4?style=flat-square)
 ![macOS](https://img.shields.io/badge/macOS-24292f?style=flat-square&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=flat-square&logo=android&logoColor=black)
@@ -199,7 +199,7 @@ Expand the current step and note the first error and its timestamp. On Android y
 <details>
 <summary><b>How do app, backend and terminal updates differ?</b></summary>
 
-Check the client and scripts separately in Preferences → Updates. The Android APK includes the Python interpreter. The backend supplies scripts and Android adapters. Run `baasx self update` for the terminal and `baasx update` for its managed backend. For WebUI in Docker, pull a new image.
+Check the client and scripts separately in Preferences → Updates. The Android APK bundles Python and the Android adapter from the backend repository. Update the APK to get a new adapter. Game scripts update separately. Run `baasx self update` for the terminal and `baasx update` for its managed backend. For WebUI in Docker, pull a new image.
 
 </details>
 
@@ -298,22 +298,10 @@ For Android devices, check the serial with `adb devices -l`. See the [USB and AD
 
 QQ groups · `658302636` and `1027430247` for general discussion · `1029563121` for Total Assault
 
-## 💖 Contributors and credits
-
-Thank you to everyone who contributes code, translations, tests and bug reports.
+## 💖 Contributors
 
 <p align="center">
   <a href="https://github.com/Kiramei"><img src="https://avatars.githubusercontent.com/u/54705837?s=112&amp;v=4" alt="Kiramei" width="56" height="56"></a>&nbsp;&nbsp;<a href="https://github.com/pur1fying"><img src="https://avatars.githubusercontent.com/u/139786997?s=112&amp;v=4" alt="pur1fying" width="56" height="56"></a>&nbsp;&nbsp;<a href="https://github.com/saki3525"><img src="https://avatars.githubusercontent.com/u/47911458?s=112&amp;v=4" alt="saki3525" width="56" height="56"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Kiramei">Kiramei</a> · <a href="https://github.com/pur1fying">pur1fying</a> · <a href="https://github.com/saki3525">saki3525</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Kiramei/baas-tauri/graphs/contributors">All client contributors</a> ·
-  <a href="https://baas.wiki/docs/en/reference/credits/">BAAS project credits</a> ·
-  <a href="https://github.com/pur1fying/blue_archive_auto_script/graphs/contributors">Backend contributors</a>
 </p>
 
 ---

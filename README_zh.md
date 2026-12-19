@@ -5,10 +5,10 @@
 **给《蔚蓝档案》的每个账号，安排一份自己的日程。**<br>
 按配置档切换区服和模拟器，编排任务，在同一页查看设备画面与实时日志。
 
-[![GitHub Stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/stargazers)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&color=13b7ad&filter=0.*&label=app&labelColor=163e40)](https://github.com/Kiramei/baas-tauri/releases/latest)
-[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&color=13b7ad&label=baasx&labelColor=163e40&logo=npm&logoColor=white)](https://www.npmjs.com/package/baasx-cli)
-[![License](https://img.shields.io/badge/license-GPL--3.0--only-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/stargazers)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&filter=0.*&label=app)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&label=baasx&logo=npm&logoColor=white)](https://www.npmjs.com/package/baasx-cli)
+[![License](https://img.shields.io/github/license/Kiramei/baas-tauri?style=for-the-badge)](LICENSE)
 
 <p>
   <a href="README.md"><kbd>English</kbd></a>
@@ -34,10 +34,10 @@
 
 <div align="center">
 
-[![下载客户端](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-BAAS%20Tauri-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/releases/latest)
-[![安装指南](https://img.shields.io/badge/%E9%98%85%E8%AF%BB-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-13b7ad?style=for-the-badge&color=13b7ad&labelColor=163e40&logo=gitbook&logoColor=white)](https://baas.wiki/docs/zh/guide/install/)
+[![下载客户端](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-BAAS%20Tauri-brightgreen?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![安装指南](https://img.shields.io/badge/%E9%98%85%E8%AF%BB-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-blue?style=for-the-badge&logo=gitbook&logoColor=white)](https://baas.wiki/docs/zh/guide/install/)
 
-![Windows](https://img.shields.io/badge/Windows-1871bd?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-0078D4?style=flat-square)
 ![macOS](https://img.shields.io/badge/macOS-24292f?style=flat-square&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=flat-square&logo=android&logoColor=black)
@@ -199,7 +199,7 @@ baasx --demo --json status
 <details>
 <summary><b>客户端、脚本和 BAASX 需要分别更新吗？</b></summary>
 
-在「偏好 → 更新」中分别检查客户端和脚本。Android 的 APK 内含 Python 解释器，脚本和 Android 适配代码随后端提供。BAASX 使用 `baasx self update` 更新终端，使用 `baasx update` 更新托管的本地后端。容器用户更新 WebUI 时需要拉取新镜像。
+在「偏好 → 更新」中分别检查客户端和脚本。Android 的 APK 打包了 Python 解释器和后端仓库提供的 Android 适配代码。更新适配代码需要安装新版 APK，游戏脚本可单独更新。BAASX 使用 `baasx self update` 更新终端，使用 `baasx update` 更新托管的本地后端。容器用户更新 WebUI 时需要拉取新镜像。
 
 </details>
 
@@ -298,22 +298,10 @@ open 'target/debug/bundle/macos/BAAS Tauri.app'
 
 QQ 交流一群 `658302636`　·　交流二群 `1027430247`　·　总力战专用群 `1029563121`
 
-## 💖 贡献者与致谢
-
-感谢参与客户端开发、翻译、测试和问题反馈的每一位老师。
+## 💖 贡献者
 
 <p align="center">
   <a href="https://github.com/Kiramei"><img src="https://avatars.githubusercontent.com/u/54705837?s=112&amp;v=4" alt="Kiramei" width="56" height="56"></a>&nbsp;&nbsp;<a href="https://github.com/pur1fying"><img src="https://avatars.githubusercontent.com/u/139786997?s=112&amp;v=4" alt="pur1fying" width="56" height="56"></a>&nbsp;&nbsp;<a href="https://github.com/saki3525"><img src="https://avatars.githubusercontent.com/u/47911458?s=112&amp;v=4" alt="saki3525" width="56" height="56"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Kiramei">Kiramei</a> · <a href="https://github.com/pur1fying">pur1fying</a> · <a href="https://github.com/saki3525">saki3525</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Kiramei/baas-tauri/graphs/contributors">全部客户端贡献者</a> ·
-  <a href="https://baas.wiki/docs/zh/reference/credits/">BAAS 项目致谢名单</a> ·
-  <a href="https://github.com/pur1fying/blue_archive_auto_script/graphs/contributors">后端贡献者</a>
 </p>
 
 ---

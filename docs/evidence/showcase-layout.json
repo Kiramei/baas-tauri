@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-19T06:09:11.012Z",
+  "checkedAt": "2026-12-19T06:23:52.758Z",
   "cases": 40,
   "failures": 0,
   "staticReferences": 228,
@@ -13,8 +13,8 @@
     "docs/lib/remark-doc-links.mjs": "c5fe1c58ad85243c363c21e7ba9fbec349b8dc17caefda356079f57a1edd6f05",
     "docs/components/MotionDemo.tsx": "b8e35756c1170e00bb4cfcd31820f64a1abab2263dd836f1ab0ce98c0805216b",
     "docs/public/media/desktop/dark-manifest.json": "be34f2c21779833d49e348ed98cdeb0ab98df75d51ed46fbb7f4f81a6c852a82",
-    "README.md": "1291872b34a997eb8a9ae13181f3f8278993065fec35b1b098624e26317a9538",
-    "README_zh.md": "a20967ff03fe69b7126c67fee0c68a8ff03036ec53dbc9f54d9ed6b67d9b23b3"
+    "README.md": "151e5887a8fe8d6606e7c01bb3bde1608bd1770d46297e21668a044410789df4",
+    "README_zh.md": "0c64c98af048c6c068b9d1d539d24a3650c3c09354c7fc02989cca354ec8f4b0"
   },
   "results": [
     {

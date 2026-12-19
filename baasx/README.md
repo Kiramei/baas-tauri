@@ -7,8 +7,8 @@
 **Manage your Blue Archive routine from the terminal.**<br>
 Open the workbench to manage profiles, schedules and logs, or get JSON from a single command.
 
-[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=163e40&color=13b7ad&logo=npm)](https://www.npmjs.com/package/baasx-cli)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=163e40&color=13b7ad&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
 
 <p><kbd><b>English</b></kbd> <a href="README_zh.md"><kbd>简体中文</kbd></a></p>
 <p>
