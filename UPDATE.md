@@ -1,3 +1,13 @@
+## 0.0.15
+
+> Review shop changes before purchases resume, and trace startup problems with a log for each launch.
+
+- When the shop catalog changes, check your saved selections and confirm the list before automatic purchases resume. New items start unchecked.
+- The client gives the backend more time to start and cleans up processes left behind by failed or cancelled launches. Desktop and Android retain logs for the last ten launches.
+- Windows can stop the backend before an update even if PowerShell fails to load its modules.
+- macOS restores native paste, cut and select-all shortcuts and fixes notification permissions. Linux AppImages include the missing menu libraries.
+- Android fixes native screen capture initialization and task startup with older OpenCV versions. The startup screen tracks backend setup and APK checks separately. The APK now bundles the Android adapter from the script repository. Game scripts update independently.
+
 ## 0.0.14.post2
 
 > More reliable Windows script updates and Android startup.
