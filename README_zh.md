@@ -1,22 +1,36 @@
+<div align="center">
+
+<img src="docs/public/baas-icon.webp" alt="BAAS Tauri" width="112" />
+
 # BAAS Tauri
 
-<p>
-  <a href="README.md"><kbd>English README</kbd></a>
-  <a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>下载最新版</kbd></a>
-  <a href="https://baas.wiki/docs/zh/"><kbd>文档站</kbd></a>
-  <a href="PRIVACY_zh.md"><kbd>隐私政策</kbd></a>
-  <a href="LICENSE"><kbd>GPL-3.0-only</kbd></a>
-</p>
+**《碧蓝档案》跨平台多配置档客户端**<br>
+在 Windows、macOS、Linux 和 Android 上安排每日任务，查看运行日志，随时切换配置档。
 
-BAAS Tauri 是 [Blue Archive Auto Script](https://github.com/pur1fying/blue_archive_auto_script) 的客户端，支持 Windows、macOS、Linux 和 Android。可管理配置档、任务调度、功能配置、日志、更新和远程设备画面，设备连接、识别与任务执行由 BAAS 后端完成。
+[![GitHub stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=github)](https://github.com/Kiramei/baas-tauri/stargazers)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=0.*)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&label=baasx)](https://www.npmjs.com/package/baasx-cli)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-4aa8ff?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff)](LICENSE)
 
-<p>
-  <img src="docs/public/baas-icon.webp" width="72" alt="BAAS 图标" />
-</p>
+<p><a href="README.md"><kbd>English</kbd></a> <kbd><b>简体中文</b></kbd></p>
+<p><a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>下载客户端</kbd></a> · <a href="https://baas.wiki/docs/zh/"><kbd>使用指南</kbd></a> · <a href="baasx/README_zh.md"><kbd>BAASX</kbd></a> · <a href="https://github.com/pur1fying/blue_archive_auto_script"><kbd>脚本后端</kbd></a> · <a href="PRIVACY_zh.md"><kbd>隐私政策</kbd></a></p>
 
-## 界面预览
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/public/media/desktop/zh/scheduler-list.webp" />
+  <img src="docs/public/media/desktop/zh/dark/scheduler-list.webp" alt="按配置档查看每日任务与下次运行时间" width="100%" />
+</picture>
 
-<img src="docs/public/media/desktop/zh/dark/scheduler-list.webp" alt="BAAS Tauri 任务调度界面" />
+</div>
+
+## 选择使用方式
+
+三种客户端都连接 [Blue Archive Auto Script](https://github.com/pur1fying/blue_archive_auto_script)，由后端连接设备、识别画面并执行任务。
+
+| 使用场景 | 从这里开始 |
+| --- | --- |
+| 电脑或安卓设备上管理日常任务 | [BAAS Tauri](https://github.com/Kiramei/baas-tauri/releases/latest) · [Android](https://baas.wiki/docs/zh/guide/android/) |
+| 在终端里管理任务和日志 | [BAASX](baasx/README_zh.md) · `npx baasx-cli --demo` |
+| 用浏览器连接已部署的服务 | [WebUI & Docker](https://baas.wiki/docs/zh/guide/webui/) |
 
 ## 🧭 它负责什么
 
@@ -52,6 +66,7 @@ BAAS Tauri 是 [Blue Archive Auto Script](https://github.com/pur1fying/blue_arch
 | Linux Debian/Ubuntu         | `BAAS.Tauri_*_amd64.deb` 或 `*_arm64.deb`     |
 | Linux Fedora/RHEL           | `BAAS.Tauri_*_x86_64.rpm` 或 `*_aarch64.rpm`  |
 | Linux x64 / ARM64 AppImage | `BAAS.Tauri_*_x86_64.AppImage` / `*_aarch64.AppImage` |
+| Android ARM64 | `BAAS.Tauri_*_android_arm64-v8a.apk` |
 
 文档站中也提供动态下载面板，会读取最新 GitHub Release 并展示可直接下载的安装包。
 
@@ -152,6 +167,8 @@ open 'target/debug/bundle/macos/BAAS Tauri.app'
 baas-tauri/
 ├─ src/                    # React 客户端
 ├─ src-tauri/              # Tauri 2 Rust 外壳、命令、窗口和权限
+├─ crates/                 # Android 桥接、更新器等 Rust 组件
+├─ baasx/                  # 终端工作台与共享服务客户端
 ├─ public/locales/         # 应用 UI 多语言文件
 ├─ docs/                   # Fumadocs 文档站
 └─ .github/workflows/      # 发布和文档部署工作流
@@ -164,10 +181,8 @@ baas-tauri/
 | [`main`](https://github.com/Kiramei/baas-tauri/tree/main) | 发版与线上文档。 |
 | [`dev`](https://github.com/Kiramei/baas-tauri/tree/dev) | 桌面端、Android、WebUI、BAASX 和文档开发。 |
 
-最新 debug 候选已在 Android 12 ARM64 真机的 root Shizuku 模式下完成限定验证：
-游戏冷启动至邮件流程、预览横屏进入/返回、Activity 重建及配置 ZIP 往返。
-Android 15 shell 模式输入、完整手势矩阵、release 构建及整体提速尚未通过验收，
-不代表通用兼容或发布验收通过。详见
+Android 客户端通过 Shizuku 截图和输入。原生桥接由 `crates/baas-android` 维护，Python 运行时代码由[后端](https://github.com/pur1fying/blue_archive_auto_script/tree/master/service/android/backend)提供。请先更新脚本，再按指南配置权限。
+
 [Android 使用指南](https://baas.wiki/docs/zh/guide/android/)与
 [故障排查](https://baas.wiki/docs/zh/reference/troubleshooting/)。
 

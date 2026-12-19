@@ -1,10 +1,22 @@
-# baasx · Automation Terminal
+<div align="center">
 
-**English** | [简体中文](README_zh.md)
+# BAASX
 
-baasx is BAAS's standalone terminal workbench for managing Blue Archive Auto Script profiles, tasks, schedules, devices, and runtime logs. The CLI runs independently of the Tauri desktop app and shares its headless service client and backend protocol.
+**Manage profiles, tasks, schedules and logs from your terminal.**<br>
+Connect directly to the BAAS service or try the workbench in demo mode.
 
-The installed command is `baasx`, and the npm package is `baasx-cli`. Source code lives in `baasx/`. Repository scripts use `bun run baasx`, `baasx:build`, and related names.
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+
+<p><a href="README_zh.md"><kbd>简体中文</kbd></a> · <a href="../README.md"><kbd>BAAS Tauri</kbd></a> · <a href="https://baas.wiki/docs/en/"><kbd>Docs</kbd></a></p>
+
+</div>
+
+Try the demo without connecting to a backend.
+
+```bash
+npx baasx-cli --demo
+```
 
 ## Install
 

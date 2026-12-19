@@ -1,34 +1,36 @@
 <div align="center">
 
-  <img alt="BAAS icon" height="64" src="docs/public/baas-icon.webp" width="64" />
+<img src="docs/public/baas-icon.webp" alt="BAAS Tauri" width="112" />
 
-  <h1>BAAS Tauri App</h1>
+# BAAS Tauri
 
-  <p><strong>Cross-platform command center for multi-profile Blue Archive automation</strong></p>
+**Cross-platform client for managing multiple Blue Archive profiles**<br>
+Schedule daily tasks, review logs and switch profiles on Windows, macOS, Linux and Android.
 
-  <p>BAAS Tauri is a client for <a href="https://github.com/pur1fying/blue_archive_auto_script">Blue Archive Auto Script</a> on Windows, macOS, Linux and Android. It manages profiles, scheduling, feature settings, logs, updates and remote device display. The BAAS backend handles device connections, recognition and task execution.</p>
+[![GitHub stars](https://img.shields.io/github/stars/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=github)](https://github.com/Kiramei/baas-tauri/stargazers)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=0.*)](https://github.com/Kiramei/baas-tauri/releases/latest)
+[![BAASX](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&label=baasx)](https://www.npmjs.com/package/baasx-cli)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-4aa8ff?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff)](LICENSE)
 
-  <p>
-    <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-38BD78.svg?logo=tauri&logoColor=white" />
-    <img alt="React 19.2" src="https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=white" />
-    <img alt="Vite 8" src="https://img.shields.io/badge/Vite-8.0-646CFF?logo=vite&logoColor=white" />
-    <img alt="Tailwind CSS 4.1" src="https://img.shields.io/badge/Tailwind-4.1-38BDF8?logo=tailwindcss&logoColor=white" />
-    <img alt="License GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" />
-  </p>
+<p><kbd><b>English</b></kbd> <a href="README_zh.md"><kbd>简体中文</kbd></a></p>
+<p><a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>Download</kbd></a> · <a href="https://baas.wiki/docs/en/"><kbd>Guide</kbd></a> · <a href="baasx/README.md"><kbd>BAASX</kbd></a> · <a href="https://github.com/pur1fying/blue_archive_auto_script"><kbd>Backend</kbd></a> · <a href="PRIVACY.md"><kbd>Privacy</kbd></a></p>
 
-  <p>
-    <a href="README_zh.md"><kbd>Chinese README</kbd></a>
-    <a href="https://github.com/Kiramei/baas-tauri/releases/latest"><kbd>Download</kbd></a>
-    <a href="https://baas.wiki/docs/en/"><kbd>Documentation</kbd></a>
-    <a href="PRIVACY.md"><kbd>Privacy policy</kbd></a>
-    <a href="LICENSE"><kbd>License</kbd></a>
-  </p>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/public/media/desktop/en/scheduler-list.webp" />
+  <img src="docs/public/media/desktop/en/dark/scheduler-list.webp" alt="Scheduled tasks and next run times for a profile" width="100%" />
+</picture>
 
 </div>
 
-<img src="docs/public/media/desktop/en/dark/scheduler-list.webp" alt="BAAS Tauri task scheduler" />
+## Choose your client
 
----
+All three clients connect to [Blue Archive Auto Script](https://github.com/pur1fying/blue_archive_auto_script), which connects to your device, reads the game screen and runs tasks.
+
+| Use case | Get started |
+| --- | --- |
+| Manage daily tasks on desktop or Android | [BAAS Tauri](https://github.com/Kiramei/baas-tauri/releases/latest) · [Android](https://baas.wiki/docs/en/guide/android/) |
+| Manage tasks and logs from a terminal | [BAASX](baasx/README.md) · `npx baasx-cli --demo` |
+| Connect to a running service in your browser | [WebUI & Docker](https://baas.wiki/docs/en/guide/webui/) |
 
 ## 🧩 What It Controls
 
@@ -64,6 +66,8 @@ Installers are published on [GitHub Releases](https://github.com/Kiramei/baas-ta
 | Linux Debian/Ubuntu          | `BAAS.Tauri_*_amd64.deb` or `*_arm64.deb`     |
 | Linux Fedora/RHEL            | `BAAS.Tauri_*_x86_64.rpm` or `*_aarch64.rpm`  |
 | Linux x64 / ARM64 AppImage | `BAAS.Tauri_*_x86_64.AppImage` / `*_aarch64.AppImage` |
+| Android ARM64 | `BAAS.Tauri_*_android_arm64-v8a.apk` |
+| Android ARM64 | `BAAS.Tauri_*_android_arm64-v8a.apk` |
 
 The documentation site also includes a dynamic download panel that reads the latest GitHub Release and lists direct installer links.
 
@@ -183,6 +187,10 @@ Keep the native executable together with its `runtime/` directory. New packages 
 baas-tauri/
 |-- src/                    # React client
 |-- src-tauri/              # Tauri 2 Rust shell, commands, windows, capabilities
+|-- crates/                 # Android bridge, updater and shared Rust crates
+|-- baasx/                  # terminal workbench and shared service client
+|-- crates/                 # Android bridge, updater and shared Rust crates
+|-- baasx/                  # terminal workbench and shared service client
 |-- public/                 # application assets, fonts and locales
 |-- docs/                   # Fumadocs documentation site
 |-- scripts/                # packaging, updater, font, and maintenance scripts
@@ -196,12 +204,8 @@ baas-tauri/
 | [`main`](https://github.com/Kiramei/baas-tauri/tree/main) | Releases and published documentation. |
 | [`dev`](https://github.com/Kiramei/baas-tauri/tree/dev) | Desktop, Android, WebUI, BAASX and documentation development. |
 
-The latest debug candidate has scoped
-Android 12 ARM64 physical-device validation with root Shizuku: cold game startup
-through the mail flow, preview fullscreen entry/return, Activity recreation, and
-configuration ZIP round trips. Android 15 shell-mode input, the full gesture
-matrix, release builds, and overall performance gains remain unverified. These
-results do not establish general compatibility or release acceptance. See the
+Android uses Shizuku for screen capture and input. The native bridge lives in `crates/baas-android`. The [backend](https://github.com/pur1fying/blue_archive_auto_script/tree/master/service/android/backend) supplies the Python runtime code. Update the scripts before configuring permissions.
+
 [Android guide](https://baas.wiki/docs/en/guide/android/) and
 [troubleshooting](https://baas.wiki/docs/en/reference/troubleshooting/).
 

@@ -1,10 +1,22 @@
-# baasx · 自动化终端
+<div align="center">
 
-[English](README.md) | **简体中文**
+# BAASX
 
-baasx 是 BAAS 的独立终端工作台，直接管理 Blue Archive Auto Script 的配置档、任务、调度、设备和运行日志。CLI 与 Tauri 桌面端独立运行，共享无界面服务客户端和后端协议。
+**在终端里管理配置档、任务、调度和运行日志。**<br>
+独立连接 BAAS 后端服务，也可以用演示模式体验工作台。
 
-安装后的命令名为 `baasx`，npm 包为 `baasx-cli`。源码位于 `baasx/`，仓库开发脚本使用 `bun run baasx`、`baasx:build` 等名称。
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+
+<p><a href="README.md"><kbd>English</kbd></a> · <a href="../README_zh.md"><kbd>BAAS Tauri</kbd></a> · <a href="https://baas.wiki/docs/zh/"><kbd>文档</kbd></a></p>
+
+</div>
+
+安装前可先体验演示模式，无需连接后端。
+
+```bash
+npx baasx-cli --demo
+```
 
 ## 安装
 
