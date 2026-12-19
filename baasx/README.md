@@ -1,31 +1,54 @@
 <div align="center">
 
+<img src="https://baas.wiki/baas-icon.webp" width="88" alt="BAAS">
+
 # BAASX
 
-**Manage profiles, tasks, schedules and logs from your terminal.**<br>
-Connect directly to the BAAS service or try the workbench in demo mode.
+**Manage your Blue Archive routine from the terminal.**<br>
+Open the workbench to manage profiles, schedules and logs, or get JSON from a single command.
 
-[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=npm)](https://www.npmjs.com/package/baasx-cli)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=163e40&color=13b7ad&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=163e40&color=13b7ad&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
 
-<p><a href="README_zh.md"><kbd>简体中文</kbd></a> · <a href="../README.md"><kbd>BAAS Tauri</kbd></a> · <a href="https://baas.wiki/docs/en/"><kbd>Docs</kbd></a></p>
+<p><kbd><b>English</b></kbd> <a href="README_zh.md"><kbd>简体中文</kbd></a></p>
+<p>
+  <a href="https://baas.wiki/docs/en/baasx/"><kbd>Handbook</kbd></a>
+  <a href="https://baas.wiki/docs/en/baasx/cli/"><kbd>CLI reference</kbd></a>
+  <a href="https://baas.wiki/docs/en/baasx/troubleshooting/"><kbd>Troubleshooting</kbd></a>
+  <a href="https://github.com/Kiramei/baas-tauri/blob/main/README.md"><kbd>BAAS Tauri</kbd></a>
+</p>
+
+<img src="https://baas.wiki/media/baasx/en/quickstart.webp" alt="BAASX command palette in demo mode" width="86%">
 
 </div>
 
-Try the demo without connecting to a backend.
+## 🚀 Try it first
 
-```bash
-npx baasx-cli --demo
+With Node.js 20.3 or newer, use the first command for the interactive workbench or the second for machine-readable status.
+
+```sh
+npx baasx-cli --demo --lang en
+npx baasx-cli --demo --json status
 ```
 
+> [!TIP]
+> Demo mode uses temporary sample data and never connects to a game. Press **/** to search commands, **Tab** to complete one and **Esc** to go back.
+
 ## Install
+
+```sh
+npm install -g baasx-cli
+baasx --help
+```
+
+The npm package is `baasx-cli`. Run `baasx` after installation. For a standalone build, download an archive from [Releases](https://github.com/Kiramei/baas-tauri/releases?q=baasx) and keep the adjacent `runtime/` directory.
+
+<details>
+<summary><b>📦 Bun, pnpm, Yarn, cnpm and Deno</b></summary>
 
 Install Node.js 20.3 or newer when using npm, Bun, pnpm, Yarn, or cnpm. Deno can run the package directly. Choose one installed tool:
 
 ```sh
-# npm
-npm install -g baasx-cli
-
 # Bun
 bun add -g baasx-cli
 
@@ -42,6 +65,11 @@ cnpm install -g baasx-cli
 deno install -g -A --name baasx npm:baasx-cli
 ```
 
+</details>
+
+<details>
+<summary><b>🔧 Migrate from the old package and check PATH</b></summary>
+
 If you installed the old npm package globally, run `npm uninstall -g @kiramei/baasx` and then `npm install -g baasx-cli`. Both packages provide the `baasx` command.
 
 Run `baasx --help` or `baasx --demo --lang en` after installation. Ensure the chosen package manager's global executable directory is on PATH. If pnpm reports a missing global directory, run `pnpm setup` and reopen the terminal. Yarn 1 reports its executable directory with `yarn global bin`. Bun defaults to `~/.bun/bin`, which can be changed in its configuration.
@@ -56,6 +84,11 @@ cnpm uses an npm mirror by default. A new version may take time to appear there.
 
 Deno's `-A` grants all permissions to the launcher. Ensure Deno and its global executable directory (by default `~/.deno/bin`) are on PATH. Deno 2.9 and newer wait 24 hours after publication by default. To install immediately, add `--min-dep-age=0` to the command on Deno 2.9 or newer.
 
+</details>
+
+<details>
+<summary><b>🖥️ Platforms, ARM32 and local OCR</b></summary>
+
 `baasx-cli` installs the JavaScript CLI. The package manager selects an exact-version optional runtime for your OS and CPU. Linux, macOS and Windows each have x64 and ARM64 CLI builds; Linux also supports ARMv7 hard-float from v0.1.5. `armv7l` and Debian `armhf` select the same `@kiramei/baasx-linux-arm` package, using npm's `arm` CPU value. The CLI is available on GitHub Packages as `@kiramei/baasx`.
 
 For Linux ARM32, use npm with an ARM32 Node.js 20.3+ installation, or extract `baasx-<version>-Linux-ARMV7L.tar.gz`. The standalone archive bundles Node.js 22.23.5, the Node-compatible CLI, and the ARMv7 Rust helper; it needs no installed Node.js, Bun, or Rust. Preserve `baasx`, `dist/baasx-node.mjs`, and `runtime/` together, including `runtime/node` and `runtime/NODE_LICENSE`. Bun does not support ARM32. The `-Linux-ARMV7L-node.tgz` attachment uses your installed Node.js instead.
@@ -63,6 +96,11 @@ For Linux ARM32, use npm with an ARM32 Node.js 20.3+ installation, or extract `b
 ARM32 distributions require GNU/Linux ARMv7 hard-float, glibc 2.35+, `libstdc++6`, and `libatomic1`. On a compatible Debian/Ubuntu system, install missing runtime libraries with `sudo apt install libstdc++6 libatomic1`. The `armhf` label alone does not establish the CPU minimum; some distributions use it for ARMv6. ARMv6, soft-float `armel`, and musl Linux are unsupported.
 
 ARM32 supports the terminal workbench, remote service connections, configuration, task and scheduler control, logs, and demo mode. Managed local installation and local recognition are unavailable: upstream provides no ARM32 OCR prebuild, and the backend's Python/dependency/OCR stack has not been validated for ARM32. Connect to a compatible existing service with `--server` or `--pipe`. Local OCR currently supports Linux x64, macOS ARM64 and Windows x64.
+
+</details>
+
+> [!NOTE]
+> BAASX and the desktop app share profiles when connected to the same backend. Use `baasx self update` for the terminal and `baasx update` for its managed backend.
 
 ## Getting started from source
 
@@ -232,7 +270,10 @@ bun run baasx --profile default_config --dry-run pack daily-wait
 
 `--json` emits machine-readable results; continuous monitoring emits individual JSON events. Ordinary commands emit one JSON document, with progress messages on stderr.
 
-## Independent command packs
+## Extensions and development
+
+<details>
+<summary><b>Independent command packs</b></summary>
 
 Command packs are separate from desktop plugin packages. The built-in `briefing` reads status and tasks, `connection-check` checks the service and devices, `daily` starts the existing schedule, and `daily-wait` starts it and waits up to 120 seconds for that run.
 
@@ -261,7 +302,10 @@ Allowed actions are `status`, `profiles`, `tasks`, `config_get`, `config_set`, `
 
 The complete plan is checked before execution. An already active run, a rejected step, or a failed step stops subsequent execution. `--read-only` rejects a pack containing mutations before any of its steps run. Packs declare BAAS actions and do not execute JS, Python, or shell code. Duplicate commands, unknown arguments, and conflicts with built-in commands are errors. Use `packs/baas-core.json` as a reference, with distinct IDs and command names for your extensions.
 
-## Configuration and packaging
+</details>
+
+<details>
+<summary><b>Configuration and packaging</b></summary>
 
 baasx keeps the existing CLI configuration directory and `BAAS_*` environment variables, so existing settings and local environments do not need migration. Preferences are separate from the desktop app and default to `$XDG_CONFIG_HOME/baas/settings.json` or `~/.config/baas/settings.json`. Override the directory with `BAAS_CLI_HOME` / `--config-home`. Preferences support the server address, pipe, profile, language, connection mode, and command-pack directory; they do not store the key.
 
@@ -295,8 +339,10 @@ Both distribution formats must include the installation helper:
 
 CI checks and builds on Windows, Linux, and macOS. Uploaded artifacts contain a JavaScript `.tgz` package and standalone `.tar.gz` distribution for each target, each with its platform's helper, both README languages, and the license. ARM32 standalone archives additionally contain `dist/baasx-node.mjs`, `runtime/node`, and `runtime/NODE_LICENSE`. Preserve every directory and executable permission when extracting or upgrading. `SHA256SUMS` covers the distributions; BAASX publishes no `.sig` files. A Rust toolchain is unnecessary on the target machine. Managed local BAAS installation is supported only where its backend and OCR dependencies are available.
 
+</details>
 
-## Development and verification
+<details>
+<summary><b>Development and verification</b></summary>
 
 ```bash
 bun run baasx:check
@@ -307,3 +353,9 @@ bunx eslint baasx/src baasx/tests baasx/packages/baas-client/src baasx/packages/
 `workspace-view.tsx` implements the terminal interface, `terminal.ts` handles terminal and mouse protocols, and `field-editor.tsx` supplies typed editors. `configuration.ts` and `scheduler.ts` define editable fields, validation, and serialization. `workspace.ts` controls the workbench, `index.ts` implements script commands, `actions.ts` defines the shared action boundary, and `monitor.ts` correlates runs and follows logs. `runtime.ts` wraps the local installation helper, `installation.ts` retains bounded step progress and logs, and `installation-view.tsx` presents per-step progress and log tails. `baasx/packages/baas-client` is the shared headless client.
 
 Tests cover socket framing, signed and encrypted connections, confirmation and read-only behavior, command-pack preflight checks, run correlation, log recovery, configuration allowlists and types, schedule conflicts, seven-language text, mouse protocols, terminal sanitization, structured installation progress, and CLI subprocesses. Simulated checks do not replace acceptance testing of actual game tasks; connect a device and verify them with your intended configuration.
+
+</details>
+
+---
+
+[Contributors](https://github.com/Kiramei/baas-tauri/graphs/contributors) · [GPL-3.0-only](https://github.com/Kiramei/baas-tauri/blob/main/LICENSE) · [Report a bug](https://github.com/Kiramei/baas-tauri/issues/new/choose)

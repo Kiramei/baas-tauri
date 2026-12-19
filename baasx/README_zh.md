@@ -1,31 +1,54 @@
 <div align="center">
 
+<img src="https://baas.wiki/baas-icon.webp" width="88" alt="BAAS">
+
 # BAASX
 
-**在终端里管理配置档、任务、调度和运行日志。**<br>
-独立连接 BAAS 后端服务，也可以用演示模式体验工作台。
+**在终端里管理《蔚蓝档案》的日常任务。**<br>
+用交互工作台切换配置档、安排调度、追踪日志，或用单条命令读取 JSON。
 
-[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&logo=npm)](https://www.npmjs.com/package/baasx-cli)
-[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=1b2a3a&color=4aa8ff&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
+[![npm](https://img.shields.io/npm/v/baasx-cli?style=for-the-badge&labelColor=163e40&color=13b7ad&logo=npm)](https://www.npmjs.com/package/baasx-cli)
+[![Release](https://img.shields.io/github/v/release/Kiramei/baas-tauri?style=for-the-badge&labelColor=163e40&color=13b7ad&filter=baasx-*)](https://github.com/Kiramei/baas-tauri/releases?q=baasx)
 
-<p><a href="README.md"><kbd>English</kbd></a> · <a href="../README_zh.md"><kbd>BAAS Tauri</kbd></a> · <a href="https://baas.wiki/docs/zh/"><kbd>文档</kbd></a></p>
+<p><a href="README.md"><kbd>English</kbd></a> <kbd><b>简体中文</b></kbd></p>
+<p>
+  <a href="https://baas.wiki/docs/zh/baasx/"><kbd>终端手册</kbd></a>
+  <a href="https://baas.wiki/docs/zh/baasx/cli/"><kbd>命令参考</kbd></a>
+  <a href="https://baas.wiki/docs/zh/baasx/troubleshooting/"><kbd>故障排查</kbd></a>
+  <a href="https://github.com/Kiramei/baas-tauri/blob/main/README_zh.md"><kbd>BAAS Tauri</kbd></a>
+</p>
+
+<img src="https://baas.wiki/media/baasx/zh/quickstart.webp" alt="BAASX 演示模式下的命令列表" width="86%">
 
 </div>
 
-安装前可先体验演示模式，无需连接后端。
+## 🚀 先试一试
 
-```bash
-npx baasx-cli --demo
+使用 Node.js 20.3+ 运行下面任意一条命令。第一条打开工作台，第二条输出适合脚本读取的状态。
+
+```sh
+npx baasx-cli --demo --lang zh
+npx baasx-cli --demo --json status
 ```
 
+> [!TIP]
+> 演示模式使用内存中的示例数据，退出后不会保存，也不会连接游戏。按 **/** 搜索命令，按 **Tab** 补全，按 **Esc** 返回。
+
 ## 安装
+
+```sh
+npm install -g baasx-cli
+baasx --help
+```
+
+安装包名是 `baasx-cli`，安装后运行 `baasx`。也可从 [Releases](https://github.com/Kiramei/baas-tauri/releases?q=baasx) 下载独立归档，解压后保留同目录下的 `runtime/`。
+
+<details>
+<summary><b>📦 Bun、pnpm、Yarn、cnpm 和 Deno</b></summary>
 
 使用 npm、Bun、pnpm、Yarn 或 cnpm 安装时需要 Node.js 20.3+。Deno 可直接运行。选择一种已安装的工具：
 
 ```sh
-# npm
-npm install -g baasx-cli
-
 # Bun
 bun add -g baasx-cli
 
@@ -42,6 +65,11 @@ cnpm install -g baasx-cli
 deno install -g -A --name baasx npm:baasx-cli
 ```
 
+</details>
+
+<details>
+<summary><b>🔧 从旧包迁移与 PATH 排查</b></summary>
+
 如果曾通过 npm 全局安装旧包，先运行 `npm uninstall -g @kiramei/baasx`，再运行 `npm install -g baasx-cli`。两个包提供的命令名都是 `baasx`。
 
 安装完成后运行 `baasx --help` 或 `baasx --demo --lang zh`。请确保所用包管理器的全局可执行文件目录已加入 PATH。pnpm 提示找不到全局目录时可运行 `pnpm setup` 并重新打开终端。Yarn 1 可用 `yarn global bin` 查看目录。Bun 默认使用 `~/.bun/bin`，也可能由配置指定其他目录。
@@ -56,6 +84,11 @@ cnpm 默认使用 npm 镜像，新版本可能需要等待镜像同步。若暂�
 
 Deno 的 `-A` 为启动器授予全部权限。安装后需将 Deno 和其全局可执行目录（默认 `~/.deno/bin`）加入 PATH。Deno 2.9 起默认等待版本发布满 24 小时；如需立即安装，可在 Deno 2.9 或更新版本的命令中加入 `--min-dep-age=0`。
 
+</details>
+
+<details>
+<summary><b>🖥️ 支持的平台、ARM32 与本地 OCR</b></summary>
+
 `baasx-cli` 安装 JavaScript CLI。包管理器根据系统和 CPU 自动选择同版本的运行时。Linux、macOS 和 Windows 各提供 x64、ARM64 CLI；从 v0.1.5 起另支持 Linux ARMv7 硬浮点。`armv7l` 与 Debian `armhf` 使用同一个 `@kiramei/baasx-linux-arm` 包，对应 npm 的 `arm` CPU 值。GitHub Packages 上的 CLI 包名为 `@kiramei/baasx`。
 
 Linux ARM32 可在安装 ARM32 Node.js 20.3+ 后使用 npm，或下载 `baasx-<版本>-Linux-ARMV7L.tar.gz`。独立归档内置 Node.js 22.23.5、兼容 Node.js 的 CLI 和 ARMv7 Rust 组件，无需另装 Node.js、Bun 或 Rust。请保留 `baasx`、`dist/baasx-node.mjs` 与整个 `runtime/`，包括 `runtime/node` 和 `runtime/NODE_LICENSE`。Bun 不支持 ARM32；`-Linux-ARMV7L-node.tgz` 附件使用系统已安装的 Node.js。
@@ -63,6 +96,11 @@ Linux ARM32 可在安装 ARM32 Node.js 20.3+ 后使用 npm，或下载 `baasx-<�
 ARM32 发行物需要 GNU/Linux ARMv7 硬浮点、glibc 2.35+、`libstdc++6` 和 `libatomic1`。兼容的 Debian／Ubuntu 系统可用 `sudo apt install libstdc++6 libatomic1` 补齐运行库。`armhf` 这一名称本身不能确定 CPU 下限，部分发行版也用它表示 ARMv6；此发行物不支持 ARMv6、软浮点 `armel` 和 musl Linux。
 
 ARM32 支持终端工作台、远程服务连接、配置编辑、任务与调度控制、日志及演示模式。目前不支持托管本地安装和本地识别：上游没有 ARM32 OCR 预构建，后端的 Python／依赖／OCR 整体环境也尚未在 ARM32 验证。请通过 `--server` 或 `--pipe` 连接兼容的已有服务。本地 OCR 当前支持 Linux x64、macOS ARM64 和 Windows x64。
+
+</details>
+
+> [!NOTE]
+> BAASX 与桌面客户端可以连接同一后端并共用配置档。更新终端用 `baasx self update`，更新托管的本地脚本用 `baasx update`。
 
 ## 从源码开始使用
 
@@ -234,7 +272,10 @@ bun run baasx --profile default_config --dry-run pack daily-wait
 
 `--json` 输出机器可读结果；持续监控输出逐条 JSON 事件。普通命令输出一个 JSON 文档，过程信息进入 stderr。
 
-## 独立指令包
+## 扩展与开发
+
+<details>
+<summary><b>独立指令包</b></summary>
 
 指令包独立于桌面插件包。内置 `briefing` 查看状态与任务，`connection-check` 检查服务和设备，`daily` 启动已有调度，`daily-wait` 启动后等待本次运行最多 120 秒。
 
@@ -263,7 +304,10 @@ bun run baasx --profile default_config --dry-run pack daily-wait
 
 执行前检查完整计划；已有运行、被拒绝或失败的步骤会中止后续执行。`--read-only` 在混合包执行前拒绝修改。包只声明 BAAS 动作，不执行 JS/Python/shell。重复命令、未知参数和内置命令冲突会报错。`packs/baas-core.json` 为内置包参考；扩展包应使用不同 ID 和命令名。
 
-## 配置与打包
+</details>
+
+<details>
+<summary><b>配置与打包</b></summary>
 
 baasx 沿用原 CLI 配置目录和 `BAAS_*` 环境变量，无需迁移已有设置或本地环境。偏好独立于桌面端，默认位于 `$XDG_CONFIG_HOME/baas/settings.json` 或 `~/.config/baas/settings.json`；可用 `BAAS_CLI_HOME` / `--config-home` 覆盖。支持服务地址、管道、配置档、语言、运行方式和指令包目录，不保存 Key。
 
@@ -297,8 +341,10 @@ JS 发行包经过压缩，x64、ARM64 二进制采用 ESM 和浅层 bytecode �
 
 CI 在 Windows、Linux、macOS 上检查并构建，每个目标上传 JavaScript 包 `.tgz` 与独立发行包 `.tar.gz`，两种归档都带有对应平台的组件、中英文 README 和许可文件。ARM32 独立归档还包含 `dist/baasx-node.mjs`、`runtime/node` 和 `runtime/NODE_LICENSE`。解压及升级时请保留全部目录与可执行权限。`SHA256SUMS` 覆盖发行归档，BAASX 不发布 `.sig` 文件。目标电脑无需 Rust 编译工具链；托管本地 BAAS 安装仅适用于后端和 OCR 依赖可用的平台。
 
+</details>
 
-## 开发与验证
+<details>
+<summary><b>开发与验证</b></summary>
 
 ```bash
 bun run baasx:check
@@ -309,3 +355,9 @@ bunx eslint baasx/src baasx/tests baasx/packages/baas-client/src baasx/packages/
 `workspace-view.tsx` 为终端界面，`terminal.ts` 处理终端与鼠标协议，`field-editor.tsx` 提供类型化编辑器；`configuration.ts` 和 `scheduler.ts` 定义可编辑字段、校验与序列化。`workspace.ts` 为工作台控制器，`index.ts` 提供脚本命令，`actions.ts` 为统一能力边界，`monitor.ts` 负责运行关联与日志跟随。`runtime.ts` 包装本地安装组件，`installation.ts` 保存有界步骤进度与日志，`installation-view.tsx` 展示每步进度与日志尾部。`baasx/packages/baas-client` 是共用无界面客户端。
 
 测试覆盖 socket 分帧、签名加密连接、审批与只读、指令包预检、运行关联、日志恢复、配置白名单与类型、调度冲突、七语言文案、鼠标协议、终端净化、结构化安装进度和 CLI 子进程。模拟验证不等于真机游戏任务验收，需连接设备按实际配置验证。
+
+</details>
+
+---
+
+[贡献者](https://github.com/Kiramei/baas-tauri/graphs/contributors) · [GPL-3.0-only](https://github.com/Kiramei/baas-tauri/blob/main/LICENSE) · [反馈问题](https://github.com/Kiramei/baas-tauri/issues/new/choose)

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-15T04:52:48.545Z",
+  "checkedAt": "2026-12-19T06:09:11.012Z",
   "cases": 40,
   "failures": 0,
   "staticReferences": 228,
@@ -7,14 +7,14 @@
   "testedSources": {
     "docs/scripts/check-showcase.mjs": "7808c4e8902e337f0ae523f7623fc482bebec49c9eafbb2666b9bf0ead487845",
     "docs/lib/reviewed-desktop-assets.mjs": "1bdaaabd7621280291d80579eee56429c1ce188bbff79c0d3bc52dd32c77cd48",
-    "docs/evidence/webp-publication.json": "fb6ed06583627ddf60a750a631bf63dccc0dc69944781837e476b3a2d952dfd9",
+    "docs/evidence/webp-publication.json": "87b2760d0b2268179aef7f22d2e43f748a39756b7e4be2fea6820d2685599d7c",
     "docs/lib/showcase-media.mjs": "7754f36ce8b51a68147e3ecef93e9dbdf05dc940241a946bd524a2dd8a3b0ef9",
     "docs/lib/showcase-assets.json": "a49133241a1c9ae045f28f4fc14efb71f5d8ef206d6c927543a1ae1982730177",
     "docs/lib/remark-doc-links.mjs": "c5fe1c58ad85243c363c21e7ba9fbec349b8dc17caefda356079f57a1edd6f05",
     "docs/components/MotionDemo.tsx": "b8e35756c1170e00bb4cfcd31820f64a1abab2263dd836f1ab0ce98c0805216b",
     "docs/public/media/desktop/dark-manifest.json": "be34f2c21779833d49e348ed98cdeb0ab98df75d51ed46fbb7f4f81a6c852a82",
-    "README.md": "0d09cf0a858a127c1d1568d3ea36dacf943791a24c6b13a1e3cb9d05c61a4f07",
-    "README_zh.md": "a557a34704300f1310ac7849a3b7ac3e93d5bd9cfcd7e3207bbfeab11deeefb0"
+    "README.md": "1291872b34a997eb8a9ae13181f3f8278993065fec35b1b098624e26317a9538",
+    "README_zh.md": "a20967ff03fe69b7126c67fee0c68a8ff03036ec53dbc9f54d9ed6b67d9b23b3"
   },
   "results": [
     {
