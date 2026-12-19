@@ -871,7 +871,7 @@ fn copy_package_file(source: &Path, target: &Path) -> UpdaterResult<()> {
     Ok(())
 }
 
-pub(crate) fn copy_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
+pub fn copy_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
     fs::create_dir_all(target)?;
     let mut dirs = vec![PathBuf::new()];
     let mut files = Vec::new();

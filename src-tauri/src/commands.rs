@@ -5,10 +5,7 @@ use crate::system_logs::system_log;
 use baas_shortcut::{
     apply_shortcut_bindings, ShortcutBindingRequest, ShortcutRegistrationReport, ShortcutRegistry,
 };
-use baas_term::{
-    processor::capture_detached_process_output,
-    types::{RendererEvent, SessionMetadata},
-};
+use baas_term::types::{RendererEvent, SessionMetadata};
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
     backend_source::{git_sources, installed_version, BackendSource},
@@ -19,6 +16,7 @@ use baas_updater::{
     },
     legacy_ui::{self, LegacyAppearance},
     repo::{git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor, SourceSelector},
+    workflow::{wait_for_backend_ready, SpawnedBackend, BACKEND_READY_TIMEOUT},
     BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, UpdaterError, WorkflowOptions,
 };
 use chrono::Utc;
@@ -26,8 +24,7 @@ use crate::{mirrorc_credentials, mirrorc_validation::{validate, MirrorCValidateR
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::{Read, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{mpsc::Sender, Mutex},
@@ -1391,21 +1388,29 @@ pub fn updater_reset_backend_auth_and_restart(
 
     let port = available_backend_port()?;
     let capture = setup.capture_sender();
-    match manager.config.general.transport {
+    backend.remember_config(&manager.config)?;
+    let mut spawned = match manager.config.general.transport {
         BackendTransport::Shm => {
             start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
         }
         BackendTransport::Pipe => {
             let name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &name, capture.as_ref())?;
+            let child = start_backend_pipe_detached(&manager.config, port, &name, capture.as_ref())?;
             pipe.configure(name)?;
+            child
         }
         BackendTransport::Websocket => {
             start_backend_detached(&manager.config, port, capture.as_ref())?
         }
-    }
-    backend.remember_config(&manager.config)?;
-    wait_for_backend_transport_ready(port, manager.config.general.transport, &shm)?;
+    };
+    wait_for_backend_transport_ready(
+        &mut spawned,
+        port,
+        manager.config.general.transport,
+        &pipe,
+        &shm,
+    )?;
+    spawned.detach();
     system_log(
         "INFO",
         "backend_process",
@@ -1439,21 +1444,24 @@ pub fn backend_transport_start(
 
     let port = available_backend_port()?;
     let capture = setup.capture_sender();
-    match transport {
+    backend.remember_config(&manager.config)?;
+    let mut spawned = match transport {
         BackendTransport::Websocket => {
             start_backend_detached(&manager.config, port, capture.as_ref())?
         }
         BackendTransport::Pipe => {
             let pipe_name = backend_pipe_endpoint();
-            start_backend_pipe_detached(&manager.config, port, &pipe_name, capture.as_ref())?;
+            let child =
+                start_backend_pipe_detached(&manager.config, port, &pipe_name, capture.as_ref())?;
             pipe.configure(pipe_name)?;
+            child
         }
         BackendTransport::Shm => {
             start_backend_shm_detached(&manager.config, port, &shm, capture.as_ref())?
         }
-    }
-    backend.remember_config(&manager.config)?;
-    wait_for_backend_transport_ready(port, transport, &shm)?;
+    };
+    wait_for_backend_transport_ready(&mut spawned, port, transport, &pipe, &shm)?;
+    spawned.detach();
     system_log(
         "INFO",
         "backend_process",
@@ -2084,7 +2092,7 @@ fn start_backend_detached(
     config: &UpdaterConfig,
     port: u16,
     capture: Option<&Sender<RendererEvent>>,
-) -> Result<(), String> {
+) -> Result<SpawnedBackend, String> {
     let command = launch_backend_command(config, port);
     spawn_backend_detached(config, port, command, capture)
 }
@@ -2108,33 +2116,48 @@ fn start_backend_shm_detached(
     port: u16,
     shm: &BackendShmManager,
     capture: Option<&Sender<RendererEvent>>,
-) -> Result<(), String> {
+) -> Result<SpawnedBackend, String> {
     validate_backend_shm_support(config).map_err(|error| error.message())?;
     let name = backend_shm_endpoint();
     shm.configure(name.clone())?;
     let command = launch_backend_shm_command(config, port, &name);
-    if let Err(error) = spawn_backend_detached(config, port, command, capture) {
-        let _ = shm.close_all();
-        return Err(error);
+    match spawn_backend_detached(config, port, command, capture) {
+        Ok(spawned) => Ok(spawned),
+        Err(error) => {
+            let _ = shm.close_all();
+            Err(error)
+        }
     }
-    Ok(())
 }
 
 /// Verifies the selected native endpoint before reporting a restarted backend ready.
 fn wait_for_backend_transport_ready(
+    spawned: &mut SpawnedBackend,
     port: u16,
     transport: BackendTransport,
+    pipe: &BackendPipeManager,
     shm: &BackendShmManager,
 ) -> Result<(), String> {
-    let result = wait_for_backend_auth_endpoint(port).and_then(|_| {
-        if transport == BackendTransport::Shm {
-            shm.wait_ready(Duration::from_secs(10))
-        } else {
-            Ok(())
+    let result = wait_for_backend_ready(spawned, port, BACKEND_READY_TIMEOUT, || false)
+        .map_err(|error| error.message())
+        .and_then(|_| {
+            if transport == BackendTransport::Shm {
+                shm.wait_ready(Duration::from_secs(10))
+            } else {
+                Ok(())
+            }
+        });
+    if result.is_err() {
+        spawned.terminate();
+        match transport {
+            BackendTransport::Pipe => {
+                let _ = pipe.close_all();
+            }
+            BackendTransport::Shm => {
+                let _ = shm.close_all();
+            }
+            BackendTransport::Websocket => {}
         }
-    });
-    if result.is_err() && transport == BackendTransport::Shm {
-        let _ = shm.close_all();
     }
     result
 }
@@ -2145,7 +2168,7 @@ fn start_backend_pipe_detached(
     port: u16,
     pipe_name: &str,
     capture: Option<&Sender<RendererEvent>>,
-) -> Result<(), String> {
+) -> Result<SpawnedBackend, String> {
     let command = launch_backend_pipe_command(config, port, pipe_name);
     spawn_backend_detached(config, port, command, capture)
 }
@@ -2154,9 +2177,14 @@ fn start_backend_pipe_detached(
 fn spawn_backend_detached(
     config: &UpdaterConfig,
     port: u16,
-    command: baas_updater::environ::CommandSpec,
+    mut command: baas_updater::environ::CommandSpec,
     capture: Option<&Sender<RendererEvent>>,
-) -> Result<(), String> {
+) -> Result<SpawnedBackend, String> {
+    let pid_file = command
+        .detached_pid_file
+        .clone()
+        .unwrap_or_else(|| backend_pid_path(config));
+    command.detached_pid_file = Some(pid_file.clone());
     system_log(
         "INFO",
         "backend_process",
@@ -2167,78 +2195,17 @@ fn spawn_backend_detached(
             command.cwd
         ),
     );
-    let mut process = Command::new(&command.program);
-    process.args(&command.args);
-    if let Some(cwd) = &command.cwd {
-        process.current_dir(cwd);
-    }
-    for (key, value) in &command.env {
-        process.env(key, value);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        process.creation_flags(0x08000000);
-    }
-    process.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = process.spawn().map_err(|error| error.to_string())?;
-    capture_detached_process_output(&mut child, "restart-backend", "restart-backend", capture);
-    let pid_file = command
-        .detached_pid_file
-        .clone()
-        .unwrap_or_else(|| backend_pid_path(config));
-    if let Some(parent) = pid_file.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    fs::write(&pid_file, child.id().to_string()).map_err(|error| error.to_string())?;
+    let spawned = SpawnedBackend::spawn(&command, "restart-backend", "restart-backend", capture)?;
     system_log(
         "INFO",
         "backend_process",
         format!(
             "Backend process spawned pid={} pid_file={}",
-            child.id(),
+            spawned.pid(),
             pid_file.display()
         ),
     );
-    Ok(())
-}
-
-/// Performs the wait for backend auth endpoint operation.
-fn wait_for_backend_auth_endpoint(port: u16) -> Result<(), String> {
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(30) {
-        if backend_auth_endpoint_ready(port) {
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    Err(format!(
-        "backend auth endpoint did not become ready on 127.0.0.1:{port}"
-    ))
-}
-
-/// Handles the backend auth endpoint ready workflow.
-fn backend_auth_endpoint_ready(port: u16) -> bool {
-    // Windows may spend ~1 second in a blocking refused loopback connect.
-    // Bound the connect itself, not just reads after a successful connection.
-    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(20)) else {
-        return false;
-    };
-    let timeout = Some(Duration::from_millis(700));
-    let _ = stream.set_read_timeout(timeout);
-    let _ = stream.set_write_timeout(timeout);
-    if stream
-        .write_all(b"GET /auth/remember HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
-        .is_err()
-    {
-        return false;
-    }
-    let mut response = [0_u8; 16];
-    stream
-        .read(&mut response)
-        .map(|read| read > 0 && response.starts_with(b"HTTP/"))
-        .unwrap_or(false)
+    Ok(spawned)
 }
 
 /// Performs the stop backend pid file operation.
@@ -2321,35 +2288,76 @@ fn kill_backend_pid(
         .output()
         .map_err(|error| error.to_string())?;
     let diagnostics = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if output.status.success() {
-        if diagnostics.starts_with("backend-stop: stale pid") {
-            system_log("INFO", "backend_process", diagnostics);
+    let code = output.status.code();
+    if windows_stop_completed(code, &diagnostics) {
+        if let Some(stale) = diagnostics
+            .lines()
+            .next()
+            .filter(|s| s.starts_with("backend-stop: stale pid"))
+        {
+            system_log("INFO", "backend_process", stale);
         }
         return Ok(());
     }
+    let stderr = windows_stop_stderr(&output.stderr);
     system_log(
         "WARNING",
         "backend_process",
         format!(
-            "backend process pid={pid} stop verification failed (exit code {:?}): {diagnostics}",
-            output.status.code()
+            "backend process pid={pid} stop verification failed (exit code {code:?}): stderr={stderr}; stdout={diagnostics}"
         ),
     );
-    if output.status.code() == Some(3) {
-        return Err(format!(
-            "backend process {pid} ownership could not be verified ({diagnostics}). Close the old backend and retry the update"
-        ));
-    }
-    if output.status.code() == Some(2) {
-        return Err(format!(
-            "backend process {pid} could not be verified (process query failed); \
-             check permissions and retry"
-        ));
-    }
-    Err(format!(
-        "backend process {pid} is still running; close it and retry the update"
-    ))
+    Err(windows_stop_error(pid, code, &diagnostics))
 }
+
+#[cfg(windows)]
+const WINDOWS_STOP_COMPLETE: &str = "backend-stop: complete";
+
+// A zero status alone cannot prove the script reached a safe return path.
+#[cfg(windows)]
+fn windows_stop_completed(code: Option<i32>, diagnostics: &str) -> bool {
+    code == Some(0) && diagnostics.lines().last() == Some(WINDOWS_STOP_COMPLETE)
+}
+
+#[cfg(windows)]
+fn windows_stop_stderr(bytes: &[u8]) -> String {
+    // PowerShell may follow the error with a source excerpt containing local paths.
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .chars()
+        .take(512)
+        .collect()
+}
+
+#[cfg(windows)]
+fn windows_stop_error(pid: u32, code: Option<i32>, diagnostics: &str) -> String {
+    match code {
+        Some(2) => format!(
+            "backend process {pid} could not be verified (module initialization or process query failed); \
+             check the system log and retry"
+        ),
+        Some(3) => format!(
+            "backend process {pid} ownership could not be verified ({diagnostics}). Close the old backend and retry the update"
+        ),
+        Some(4) => format!(
+            "backend process tree for pid {pid} is still running; close it and retry the update"
+        ),
+        _ => format!(
+            "backend shutdown script failed for pid {pid}; check the system log and retry the update"
+        ),
+    }
+}
+
+// An unreadable directory on PSModulePath can abort command discovery. CimCmdlets
+// itself needs Set-Alias from Utility, so load both inbox manifests in this order.
+#[cfg(windows)]
+const WINDOWS_STOP_IMPORTS: &str = r#"
+    Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop;
+    Import-Module "$PSHOME\Modules\CimCmdlets\CimCmdlets.psd1" -ErrorAction Stop;
+"#;
 
 /// Builds the PowerShell verification script used by `kill_backend_pid`.
 ///
@@ -2373,8 +2381,8 @@ fn windows_backend_kill_script(
             if ($null -ne $recordedMs -and $created -is [datetime]) {
                 $createdMs = ([DateTimeOffset]$created).ToUnixTimeMilliseconds()
                 if ($createdMs -gt ($recordedMs + 2000)) {
-                    Write-Output "backend-stop: stale pid=$targetPid createdMs=$createdMs recordedMs=$recordedMs"
-                    exit 0
+                    [Console]::Out.WriteLine("backend-stop: stale pid=$targetPid createdMs=$createdMs recordedMs=$recordedMs")
+                    Complete-BackendStop
                 }
             }
         }
@@ -2387,38 +2395,42 @@ fn windows_backend_kill_script(
                    Write-Output 'backend-stop: command line unavailable'; exit 3
                }};
                $parsed = [regex]::Match($cmdline, '^(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))\s+--host(?:\s|$)');
-               if (-not $parsed.Success) {{ exit 0 }};
+               if (-not $parsed.Success) {{ Complete-BackendStop }};
                $entry = $parsed.Groups['entry'].Value;
-               if ([IO.Path]::GetFileName($entry) -ine 'main.service.py') {{ exit 0 }};
+               if ([IO.Path]::GetFileName($entry) -ine 'main.service.py') {{ Complete-BackendStop }};
                if ($entry -notmatch '^(?:[a-z]:[\\/]|[\\/]{{2}})') {{
                    Exit-IfReused $process.CreationDate;
                    Write-Output 'backend-stop: backend entry has a relative path'; exit 3
                }};
                try {{ $actual = [IO.Path]::GetFullPath($entry) }} catch {{ Write-Output $_.Exception.Message; exit 3 }};
-               if (-not [string]::Equals($actual, [IO.Path]::GetFullPath('{expected}'), [StringComparison]::OrdinalIgnoreCase)) {{ exit 0 }};"#
+               if (-not [string]::Equals($actual, [IO.Path]::GetFullPath('{expected}'), [StringComparison]::OrdinalIgnoreCase)) {{ Complete-BackendStop }};"#
         )
     } else {
-        "if ($cmdline -notlike '*main.service.py*') { exit 0 };".into()
+        "if ($cmdline -notlike '*main.service.py*') { Complete-BackendStop };".into()
     };
     format!(
         "$targetPid = {pid}; \
          $recordedMs = {recorded_ms}; \
          $ErrorActionPreference = 'Stop'; \
+         function Complete-BackendStop {{ [Console]::Out.WriteLine('{WINDOWS_STOP_COMPLETE}'); exit 0 }}; \
          {check_stale} \
          try {{ \
+             $stage = 'module initialization'; \
+             {WINDOWS_STOP_IMPORTS} \
+             $stage = 'process query'; \
              $process = Get-CimInstance Win32_Process -Filter \"ProcessId = $targetPid\"; \
          }} catch {{ \
              $reason = $_.Exception.Message; \
              try {{ \
                  $candidate = [Diagnostics.Process]::GetProcessById($targetPid); \
-             }} catch [ArgumentException] {{ exit 0 }} catch {{ $candidate = $null }}; \
+             }} catch [ArgumentException] {{ Complete-BackendStop }} catch {{ $candidate = $null }}; \
              if ($null -ne $candidate) {{ \
                  try {{ Exit-IfReused $candidate.StartTime }} catch {{}}; \
              }}; \
-             Write-Output (\"backend-stop: process query failed: \" + $reason); \
+             [Console]::Error.WriteLine(\"backend-stop: $stage failed: \" + $reason); \
              exit 2; \
          }}; \
-         if ($null -eq $process) {{ exit 0 }}; \
+         if ($null -eq $process) {{ Complete-BackendStop }}; \
          $cmdline = [string]$process.CommandLine; \
          {ownership} \
          $snapshot = @($process); \
@@ -2464,8 +2476,8 @@ fn windows_backend_kill_script(
                  Write-Output (\"backend-stop: liveness query failed: \" + $_.Exception.Message); \
                  exit 2; \
              }}; \
-             if ($allGone) {{ exit 0 }}; \
-             if ((Get-Date) -ge $deadline) {{ exit 1 }}; \
+             if ($allGone) {{ Complete-BackendStop }}; \
+             if ((Get-Date) -ge $deadline) {{ exit 4 }}; \
              Start-Sleep -Milliseconds 250; \
          }}"
     )
@@ -2616,7 +2628,7 @@ mod tests {
     fn wait_tree_children(parent: u32, at_least: Option<usize>) -> usize {
         use std::os::windows::process::CommandExt;
         let script = format!(
-            "@(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
+            "{WINDOWS_STOP_IMPORTS} @(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
         );
         let mut last = 0;
         for _ in 0..40 {
@@ -2658,7 +2670,7 @@ mod tests {
                 "-NonInteractive",
                 "-Command",
                 &format!(
-                    "@(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
+                    "{WINDOWS_STOP_IMPORTS} @(Get-CimInstance Win32_Process -Filter \"ParentProcessId = {parent}\").Count"
                 ),
             ])
             .creation_flags(0x08000000)
@@ -2812,9 +2824,18 @@ mod tests {
     /// touching the real process table.
     #[cfg(target_os = "windows")]
     fn run_kill_script_with_fake_cim(composed: &str) -> (i32, String) {
+        let output = run_windows_stop_script(composed);
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        )
+    }
+
+    #[cfg(windows)]
+    fn run_windows_stop_script(composed: &str) -> std::process::Output {
         use std::os::windows::process::CommandExt;
         let encoded = base64_encode_utf16(composed);
-        let output = std::process::Command::new("powershell.exe")
+        std::process::Command::new("powershell.exe")
             .args([
                 "-NoLogo",
                 "-NoProfile",
@@ -2824,11 +2845,89 @@ mod tests {
             ])
             .creation_flags(0x08000000)
             .output()
-            .unwrap();
-        (
-            output.status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        )
+            .unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_loads_inbox_commands_without_autodiscovery() {
+        let output = run_windows_stop_script(&format!(
+            r#"$PSModuleAutoLoadingPreference = 'None'; $ErrorActionPreference = 'Stop';
+               {WINDOWS_STOP_IMPORTS}
+               $null = Get-Command Get-CimInstance, Write-Output, New-Object, Get-Date, Start-Sleep;
+               Write-Output 'ready'"#
+        ));
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ready");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_import_failure_preserves_stale_pid_fallback() {
+        let fake = "$PSModuleAutoLoadingPreference = 'None'; \
+                    function global:Import-Module { throw 'blocked import' }; \
+                    function global:Get-CimInstance { exit 98 }; \
+                    function global:taskkill.exe { exit 99 }; ";
+        for (recorded, expected) in [(None, 2), (Some(UNIX_EPOCH), 0)] {
+            let script = windows_backend_kill_script(std::process::id(), None, recorded);
+            let output = run_windows_stop_script(&format!("{fake}{script}"));
+            assert_eq!(output.status.code(), Some(expected));
+            if expected == 2 {
+                assert!(output.stdout.is_empty());
+                assert!(windows_stop_stderr(&output.stderr)
+                    .contains("module initialization failed: blocked import"));
+            } else {
+                assert!(String::from_utf8_lossy(&output.stdout).contains("stale pid="));
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_distinguishes_script_errors_from_timeout() {
+        for code in [Some(0), Some(1), Some(99), None] {
+            assert!(windows_stop_error(42, code, "").contains("script failed"));
+        }
+        assert!(windows_stop_error(42, Some(4), "").contains("still running"));
+        assert_eq!(windows_stop_stderr(b"\r\nerror\r\nscript excerpt"), "error");
+        assert_eq!(windows_stop_stderr(&[b'x'; 600]).len(), 512);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_requires_explicit_completion() {
+        assert!(!windows_stop_completed(Some(0), ""));
+        assert!(!windows_stop_completed(
+            Some(0),
+            "backend-stop: tracked pid=42"
+        ));
+        assert!(!windows_stop_completed(Some(1), WINDOWS_STOP_COMPLETE));
+        let script = windows_backend_kill_script(424242, None, None);
+        let fake = "function global:Get-CimInstance { return $null }; function global:taskkill.exe { exit 99 }; ";
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert!(
+            windows_stop_completed(Some(code), &output),
+            "{code}: {output}"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_stop_timeout_requires_a_live_snapshot_entry() {
+        let fake = r#"function global:Get-CimInstance {
+            param($ClassName, $Filter, $ErrorAction)
+            if ($Filter -like 'ParentProcessId*') { return }
+            [PSCustomObject]@{ProcessId=424242; CommandLine='python main.service.py'; CreationDate=[datetime]'2026-01-01'}
+        }; function global:taskkill.exe {}; "#;
+        let script = windows_backend_kill_script(424242, None, None)
+            .replace("AddSeconds(10)", "AddSeconds(0)");
+        let (code, output) = run_kill_script_with_fake_cim(&format!("{fake}{script}"));
+        assert_eq!(code, 4, "{output}");
+        assert!(output.contains("still alive pid=424242"), "{output}");
     }
 
     #[cfg(windows)]

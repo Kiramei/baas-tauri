@@ -98,7 +98,7 @@ const files = ["docs/scripts/check-client-api.mjs", "docs/source.config.ts", "do
   "docs/lib/build-search-index.ts", "docs/lib/search-artifact.server.ts",
   "src/transport/factory.ts", "src/platform/macos/transport.ts", "src-tauri/src/lib.rs",
   "src-tauri/src/platform/desktop.rs", "src-tauri/src/platform/android.rs",
-  "src-tauri/src/commands.rs", "src-tauri/src/mobile_commands.rs", "src-tauri/src/launch_log.rs",
+  "src-tauri/src/commands.rs", "crates/baas-android/src/commands.rs", "src-tauri/src/launch_log.rs",
   ".github/workflows/docs-validation.yml",
   ...["en", "zh"].map(locale => `docs/content/docs/${locale}/reference/client-api.mdx`)];
 const sha = file => createHash("sha256").update(readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n")).digest("hex");

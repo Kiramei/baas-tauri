@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
 import { useGlobalLogStore } from "@/store/GlobalLogStore";
 import { formatIsoToReadableTime } from "@/shared/GlobalUtilities.ts";
-import { resolveHttpBase, useWebSocketStore } from "@/store/WebsocketStore";
+import { invoke } from "@/shared/TauriInvoke";
+import { useWebSocketStore } from "@/store/WebsocketStore";
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
 import { getAndroidAutoPassword } from "@/shared/AndroidAuth";
 import StartupShellHandoff from "@/components/StartupShellHandoff";
@@ -80,13 +81,11 @@ const LoadingPage: React.FC<LoadingPageProps> = ({ message }) => {
     if (!authError?.includes("Password proof verification failed")) return;
     androidAuthResetAttemptedRef.current = true;
     const password = getAndroidAutoPassword();
-    void fetch(`${resolveHttpBase()}/android/reset-auth`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    }).finally(() => {
-      void startAuthFlow();
-    });
+    void invoke("updater_reset_backend_auth_and_restart", { password })
+      .catch(() => undefined)
+      .finally(() => {
+        void startAuthFlow();
+      });
   }, [authError, startAuthFlow]);
 
   const loadingMessage =

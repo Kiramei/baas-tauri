@@ -7871,6 +7871,22 @@
       "visibleRgbaSha256": "5742dac93cbbaf01a62701ff1e2255e16734de115620b64dc3c535cee57cd74d",
       "changedVisiblePixels": 0,
       "changedFullyTransparentRgbPixels": 0
+    },
+    {
+      "file": "baas-tauri.webp",
+      "sourceFile": "baas-tauri.png",
+      "sourceSha256": "56885aad1a1daef1d82dcd6b1ecf7cd9be78f9c758224243ffc4c74e99910bb6",
+      "sha256": "afd154d8a66fad6a64815277d8827599f6cf5141cada83b490367d604b5c63aa",
+      "sourceBytes": 220066,
+      "bytes": 122144,
+      "width": 2160,
+      "height": 546,
+      "frames": 1,
+      "delay": [],
+      "loop": 0,
+      "visibleRgbaSha256": "030db727348b4233c351b8687e32e720fddd65a664aaaf7972c3f17c28c0f571",
+      "changedVisiblePixels": 0,
+      "changedFullyTransparentRgbPixels": 466
     }
   ],
   "additions": [

@@ -66,6 +66,7 @@ export function serializeConfigurationDraft<T>(draft: T): ConfigurationValues | 
 export class ConfigurationHistory {
   private readonly profiles = new Map<string, ProfileHistory>();
   private readonly persist: (profileId: string, patch: ConfigurationValues) => void;
+  private readonly fieldGroups: readonly (readonly string[])[];
   private readonly delayMs: number;
   private readonly limit: number;
   private readonly schedule: (callback: () => void, delayMs: number) => unknown;
@@ -73,12 +74,14 @@ export class ConfigurationHistory {
 
   constructor(options: {
     persist: (profileId: string, patch: ConfigurationValues) => void;
+    fieldGroups?: readonly (readonly string[])[];
     delayMs?: number;
     limit?: number;
     schedule?: (callback: () => void, delayMs: number) => unknown;
     cancel?: (timer: unknown) => void;
   }) {
     this.persist = options.persist;
+    this.fieldGroups = options.fieldGroups ?? [];
     this.delayMs = options.delayMs ?? 300;
     this.limit = options.limit ?? 100;
     this.schedule = options.schedule ?? ((callback, delay) => setTimeout(callback, delay));
@@ -132,6 +135,13 @@ export class ConfigurationHistory {
       Object.entries(next).filter(([key, value]) => !equal(value, entry.persisted?.[key]))
     );
     if (Object.keys(patch).length === 0) return;
+    // Some values only have meaning together, including when undoing or redoing an edit.
+    for (const group of this.fieldGroups) {
+      if (!group.some((key) => Object.hasOwn(patch, key))) continue;
+      for (const key of group) {
+        if (Object.hasOwn(next, key)) patch[key] = next[key];
+      }
+    }
     this.persist(profileId, patch);
     entry.persisted = { ...next };
     entry.sent.push({ values: entry.persisted, patch });

@@ -28,9 +28,9 @@ node scripts/set-release-version.mjs 0.0.9.post2 --dry-run
 node scripts/check-release-version.mjs 0.0.9.post2
 ```
 
-BAAS Tauri 的 QQ 中文摘要放在 `release-notes/<公开版本>.md`。QQ 最多展示三条含中文的列表项，每条最多 65 个字符。没有对应摘要时，QQ 使用默认发版提示。
+BAAS Tauri 的 QQ 中文摘要放在 `docs/release-notes/<公开版本>.md`。QQ 最多展示三条含中文的列表项，每条最多 65 个字符。没有对应摘要时，QQ 使用默认发版提示。
 
-BAASX 的版本写入 `baasx/package.json`，并同步 `bun.lock` 的工作区版本。发行说明放在 `baasx/release-notes/<版本>.md`。
+BAASX 的版本写入 `baasx/package.json`，并同步 `bun.lock` 的工作区版本。发行说明放在 `baasx/docs/release-notes/<版本>.md`。
 
 ## 合并与发布
 
@@ -80,7 +80,9 @@ macOS 的短版本保留三个数字的基准版本；构建号将有序整数�
 
 ## 发布渠道
 
-RC 不成为 GitHub/Docker 的稳定 latest；post 可以成为稳定 latest。任何 `major = 0` 的版本（包括正式、RC 和 post）都跳过 Winget；`major >= 1` 的正式版和 post 才进入 Winget。
+RC 不成为 GitHub/Docker 的稳定 latest，也会跳过 WinGet。post 可以成为稳定 latest。
+
+CNB 同步成功后，所有正式版和 post 版本（包括 `0.x`）都会进入 WinGet 发布流程。工作流确认 `Kiramei.BAASTauri` 已在 `microsoft/winget-pkgs` 注册后，才会提交 Windows x64 和 ARM64 安装包的清单更新。
 
 ## QQ 发版通知
 

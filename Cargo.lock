@@ -262,8 +262,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "baas-android"
+version = "0.0.15"
+dependencies = [
+ "baas-term",
+ "baas-updater",
+ "base64 0.22.1",
+ "git2",
+ "minisign-verify",
+ "minreq",
+ "rand 0.8.6",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha1 0.10.6",
+ "tauri",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "baas-cli-runtime"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "baasx-runtime",
  "serde_json",
@@ -272,11 +293,11 @@ dependencies = [
 
 [[package]]
 name = "baas-i18n"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 
 [[package]]
 name = "baas-notifier"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "serde",
  "tauri",
@@ -287,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "baas-shortcut"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "serde",
  "tauri",
@@ -296,8 +317,9 @@ dependencies = [
 
 [[package]]
 name = "baas-tauri"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
+ "baas-android",
  "baas-i18n",
  "baas-notifier",
  "baas-shortcut",
@@ -310,14 +332,9 @@ dependencies = [
  "gdkx11",
  "gtk",
  "libc",
- "minisign-verify",
- "minreq",
  "objc2",
- "rand 0.8.6",
- "rsa",
  "serde",
  "serde_json",
- "sha1 0.10.6",
  "sha2 0.11.0",
  "tauri",
  "tauri-build",
@@ -339,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "baas-term"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "chrono",
  "portable-pty",
@@ -351,9 +368,10 @@ dependencies = [
 
 [[package]]
 name = "baas-updater"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "baas-term",
+ "chrono",
  "flate2",
  "git2",
  "minreq",
@@ -373,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "baasx-runtime"
-version = "0.0.15-0.post.2"
+version = "0.0.15"
 dependencies = [
  "baas-term",
  "baas-updater",

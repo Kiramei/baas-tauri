@@ -6,6 +6,7 @@ import remarkParse from "remark-parse";
 import captures from "../public/media/desktop/installer-manifest.json";
 import privacyReview from "../evidence/privacy-review.json";
 import baasxScreenshots from "../evidence/baasx-screenshots.json";
+import readmeBanner from "../evidence/readme-banner.json";
 import macosPrivacyReview from "../evidence/macos-gatekeeper-privacy-review.json";
 import legacyBlur from "../evidence/legacy-media-blur.json";
 import { readPublishedMedia } from "../scripts/published-media.mjs";
@@ -121,7 +122,16 @@ test("privacy review covers the current image inventory without publishing OCR t
     expect(capture.frames).toBe(1);
     expect(capture.visualReview).toBeTruthy();
   }
-  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles]);
+  // The README illustration has a vector original, independent of the historical screen captures.
+  expect(readmeBanner.source).toBe("docs/assets/baas-tauri.svg");
+  expect(digest(read(readmeBanner.source).replaceAll("\r\n", "\n"))).toBe(readmeBanner.sourceSha256);
+  expect(readmeBanner.file).toBe("baas-tauri.webp");
+  expect(inventory.find(item => item.file === readmeBanner.file)?.sha256).toBe(readmeBanner.sha256);
+  expect(publication.files.find(item => item.file === readmeBanner.file)).toMatchObject({
+    sha256: readmeBanner.sha256, width: 2160, height: 546, frames: 1, changedVisiblePixels: 0,
+  });
+  expect(readmeBanner.visualReview).toBeTruthy();
+  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles, readmeBanner.file]);
   const baselineInventory = inventory.filter((file) => !addedNames.has(file.file));
   const baselinePublication = {
     ...publication,
