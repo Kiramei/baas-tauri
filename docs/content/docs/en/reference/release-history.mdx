@@ -5,6 +5,16 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.15
+
+[Download 0.0.15](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.15) · [BAASX 0.1.10](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.10)
+
+- **Shop purchases** pause when the catalog changes. Your previous selections are preserved and new items start unchecked. Review and confirm the list in [Shop settings](../features/shop) to resume automatic purchases.
+- **Startup logs** cover the last ten launches. The client allows more time for a cold start and cleans up processes left behind by failed or cancelled launches.
+- **Desktop** fixes cover stopping the backend before Windows updates, native editing shortcuts and notification permissions on macOS, and missing menu libraries in Linux AppImages.
+- **Android** fixes native screen capture initialization and task startup with older OpenCV versions. The startup screen tracks backend setup and APK checks separately. The Android adapter ships in the APK. Game scripts update independently.
+- **BAASX** keeps a log for each workbench session or standalone command. Reconnecting preserves that log. Entries include elapsed time, and the updater redacts complete lines before logging them.
+
 ## Client 0.0.14.post2
 
 [Download 0.0.14.post2](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post2)
