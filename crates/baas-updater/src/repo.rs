@@ -12,7 +12,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::mpsc,
+    sync::{OnceLock, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -596,9 +596,7 @@ impl SourceProbe for GitSourceProbe {
     /// Handles the measure workflow.
     fn measure(&self, url: &str) -> UpdaterResult<Duration> {
         let start = Instant::now();
-        let mut command = Command::new("git");
-        hide_command_window(&mut command);
-        configure_git_cli_command(&mut command);
+        let mut command = git_cli_command()?;
         let status = command
             .arg("-c")
             .arg("credential.interactive=never")
@@ -660,14 +658,7 @@ impl GitExecutor for RealGitExecutor {
     }
     /// Returns the has cli result.
     fn has_cli(&self) -> bool {
-        let mut command = Command::new("git");
-        hide_command_window(&mut command);
-        configure_git_cli_command(&mut command);
-        command
-            .arg("--version")
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
+        git_cli_executable().is_some()
     }
 
     /// Handles the clone cli workflow.
@@ -700,9 +691,7 @@ impl GitExecutor for RealGitExecutor {
 
     /// Handles the local sha cli workflow.
     fn local_sha_cli(&self, target: &Path) -> UpdaterResult<String> {
-        let mut cmd = Command::new("git");
-        hide_command_window(&mut cmd);
-        configure_git_cli_command(&mut cmd);
+        let mut cmd = git_cli_command()?;
         let output = cmd
             .arg("rev-parse")
             .arg("HEAD")
@@ -721,9 +710,7 @@ impl GitExecutor for RealGitExecutor {
 
     /// Handles the remote sha workflow.
     fn remote_sha(&self, url: &str, branch: &str) -> UpdaterResult<String> {
-        let mut cmd = Command::new("git");
-        hide_command_window(&mut cmd);
-        configure_git_cli_command(&mut cmd);
+        let mut cmd = git_cli_command()?;
         let output = cmd
             .arg("-c")
             .arg("credential.interactive=never")
@@ -1467,11 +1454,170 @@ pub fn save_ranking(path: &Path, ranking: &SourceRanking) -> UpdaterResult<()> {
     Ok(())
 }
 
-/// Performs the run git operation.
-fn run_git(args: &[&str], cwd: Option<&Path>) -> UpdaterResult<()> {
-    let mut command = Command::new("git");
+static GIT_CLI_EXECUTABLE: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+const MACOS_GIT_SHIM_PATH: &str = "/usr/bin/git";
+
+/// Returns the cached path to a usable Git CLI executable, if available.
+///
+/// On macOS, skips the `/usr/bin/git` shim when Xcode Command Line Tools are
+/// not installed (checked silently via `xcode-select -p`) so launching from
+/// Finder/Dock never triggers the interactive CLT installer dialog, and falls
+/// back to standard Homebrew/local binary locations.
+pub fn git_cli_executable() -> Option<&'static Path> {
+    cached_git_cli(&GIT_CLI_EXECUTABLE, detect_git_cli)
+}
+
+fn cached_git_cli<F>(cache: &OnceLock<Option<PathBuf>>, detect: F) -> Option<&Path>
+where
+    F: FnOnce() -> Option<PathBuf>,
+{
+    cache.get_or_init(detect).as_deref()
+}
+
+fn git_cli_command() -> UpdaterResult<Command> {
+    let git = git_cli_executable()
+        .ok_or_else(|| UpdaterError::Git("git CLI executable not found".to_string()))?;
+    let mut command = Command::new(git);
     hide_command_window(&mut command);
     configure_git_cli_command(&mut command);
+    Ok(command)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn detect_git_cli() -> Option<PathBuf> {
+    let git = PathBuf::from("git");
+    verify_git_cli(&git).then_some(git)
+}
+
+#[cfg(target_os = "macos")]
+fn detect_git_cli() -> Option<PathBuf> {
+    let fallback_dirs = [Path::new("/opt/homebrew/bin"), Path::new("/usr/local/bin")];
+    discover_macos_git_cli(
+        std::env::var_os("PATH").as_deref(),
+        &fallback_dirs,
+        Path::new(MACOS_GIT_SHIM_PATH),
+        macos_has_xcode_clt,
+        verify_git_cli,
+    )
+}
+
+fn verify_git_cli(git: &Path) -> bool {
+    let mut command = Command::new(git);
+    hide_command_window(&mut command);
+    configure_git_cli_command(&mut command);
+    command
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_has_xcode_clt() -> bool {
+    let Ok(output) = Command::new("/usr/bin/xcode-select")
+        .arg("-p")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let developer_dir = String::from_utf8_lossy(&output.stdout);
+    let developer_dir = developer_dir.trim();
+    !developer_dir.is_empty() && has_macos_developer_git(Path::new(developer_dir))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn has_macos_developer_git(developer_dir: &Path) -> bool {
+    developer_dir.is_dir()
+        && (is_executable_file(&developer_dir.join("usr/bin/git"))
+            || is_executable_file(
+                &developer_dir.join("Toolchains/XcodeDefault.xctoolchain/usr/bin/git"),
+            ))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn is_macos_git_shim(candidate: &Path, shim_path: &Path) -> bool {
+    if candidate == shim_path {
+        return true;
+    }
+    let canonical_shim = fs::canonicalize(shim_path).unwrap_or_else(|_| shim_path.to_path_buf());
+    fs::canonicalize(candidate)
+        .ok()
+        .is_some_and(|resolved| resolved == canonical_shim)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn discover_macos_git_cli<FClt, FVerify>(
+    path_env: Option<&std::ffi::OsStr>,
+    fallback_dirs: &[&Path],
+    shim_path: &Path,
+    has_xcode_clt: FClt,
+    verify_git: FVerify,
+) -> Option<PathBuf>
+where
+    FClt: Fn() -> bool,
+    FVerify: Fn(&Path) -> bool,
+{
+    let mut seen = HashSet::new();
+    let mut clt_available: Option<bool> = None;
+
+    let path_candidates = path_env
+        .into_iter()
+        .flat_map(std::env::split_paths)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join("git"));
+    let fallback_candidates = fallback_dirs.iter().map(|dir| dir.join("git"));
+
+    for candidate in path_candidates.chain(fallback_candidates) {
+        if !seen.insert(candidate.clone()) {
+            continue;
+        }
+        if !is_executable_file(&candidate) {
+            continue;
+        }
+        if is_macos_git_shim(&candidate, shim_path) {
+            let available = *clt_available.get_or_insert_with(&has_xcode_clt);
+            if !available {
+                continue;
+            }
+        }
+        if verify_git(&candidate) {
+            return Some(candidate);
+        }
+    }
+
+    None
+}
+
+/// Performs the run git operation.
+fn run_git(args: &[&str], cwd: Option<&Path>) -> UpdaterResult<()> {
+    let mut command = git_cli_command()?;
     command
         .arg("-c")
         .arg("credential.interactive=never")
@@ -3621,5 +3767,250 @@ or the lock file may be stale";
         .unwrap();
 
         assert!(loaded.all_disabled());
+    }
+
+    fn write_test_executable(path: &Path) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(path, permissions).unwrap();
+        }
+    }
+
+    #[test]
+    fn macos_git_discovery_prefers_path_over_fallbacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path_bin = dir.path().join("custom-bin");
+        let fallback_bin = dir.path().join("homebrew-bin");
+        let path_git = path_bin.join("git");
+        let fallback_git = fallback_bin.join("git");
+        let shim_git = dir.path().join("usr-bin/git");
+        write_test_executable(&path_git);
+        write_test_executable(&fallback_git);
+
+        let path_env = std::env::join_paths([&path_bin]).unwrap();
+        let clt_checks = Arc::new(AtomicUsize::new(0));
+        let clt_checks_ref = Arc::clone(&clt_checks);
+
+        let found = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[fallback_bin.as_path()],
+            &shim_git,
+            || {
+                clt_checks_ref.fetch_add(1, Ordering::SeqCst);
+                false
+            },
+            |candidate| candidate == path_git,
+        );
+
+        assert_eq!(found.as_deref(), Some(path_git.as_path()));
+        assert_eq!(clt_checks.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn macos_git_discovery_skips_shim_without_clt_and_uses_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let usr_bin = dir.path().join("usr-bin");
+        let homebrew_bin = dir.path().join("homebrew-bin");
+        let shim_git = usr_bin.join("git");
+        let homebrew_git = homebrew_bin.join("git");
+        write_test_executable(&shim_git);
+        write_test_executable(&homebrew_git);
+
+        let path_env = std::env::join_paths([&usr_bin]).unwrap();
+        let clt_checks = Arc::new(AtomicUsize::new(0));
+        let clt_checks_ref = Arc::clone(&clt_checks);
+        let verified = Arc::new(Mutex::new(Vec::new()));
+        let verified_ref = Arc::clone(&verified);
+
+        let found = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[homebrew_bin.as_path()],
+            &shim_git,
+            || {
+                clt_checks_ref.fetch_add(1, Ordering::SeqCst);
+                false
+            },
+            |candidate| {
+                verified_ref.lock().unwrap().push(candidate.to_path_buf());
+                true
+            },
+        );
+
+        assert_eq!(found.as_deref(), Some(homebrew_git.as_path()));
+        assert_eq!(clt_checks.load(Ordering::SeqCst), 1);
+        assert_eq!(*verified.lock().unwrap(), vec![homebrew_git]);
+    }
+
+    #[test]
+    fn macos_git_discovery_never_invokes_shim_without_clt_when_no_fallback_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let usr_bin = dir.path().join("usr-bin");
+        let missing_fallback = dir.path().join("missing-bin");
+        let shim_git = usr_bin.join("git");
+        write_test_executable(&shim_git);
+
+        let path_env = std::env::join_paths([&usr_bin]).unwrap();
+        let verified = Arc::new(AtomicUsize::new(0));
+        let verified_ref = Arc::clone(&verified);
+
+        let found = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[missing_fallback.as_path()],
+            &shim_git,
+            || false,
+            |_| {
+                verified_ref.fetch_add(1, Ordering::SeqCst);
+                true
+            },
+        );
+
+        assert_eq!(found, None);
+        assert_eq!(verified.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn macos_git_discovery_uses_shim_when_clt_present_and_falls_back_if_verify_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let usr_bin = dir.path().join("usr-bin");
+        let homebrew_bin = dir.path().join("homebrew-bin");
+        let shim_git = usr_bin.join("git");
+        let homebrew_git = homebrew_bin.join("git");
+        write_test_executable(&shim_git);
+        write_test_executable(&homebrew_git);
+
+        let path_env = std::env::join_paths([&usr_bin]).unwrap();
+
+        let accepted = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[homebrew_bin.as_path()],
+            &shim_git,
+            || true,
+            |_| true,
+        );
+        assert_eq!(accepted.as_deref(), Some(shim_git.as_path()));
+
+        let fell_back = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[homebrew_bin.as_path()],
+            &shim_git,
+            || true,
+            |candidate| candidate == homebrew_git,
+        );
+        assert_eq!(fell_back.as_deref(), Some(homebrew_git.as_path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn macos_git_discovery_guards_shim_symlink_and_skips_non_executable_files() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = tempfile::tempdir().unwrap();
+        let usr_bin = dir.path().join("usr-bin");
+        let link_bin = dir.path().join("link-bin");
+        let non_exec_bin = dir.path().join("non-exec-bin");
+        let dir_entry_bin = dir.path().join("dir-entry-bin");
+        let fallback_bin = dir.path().join("homebrew-bin");
+
+        let shim_git = usr_bin.join("git");
+        write_test_executable(&shim_git);
+        fs::create_dir_all(&link_bin).unwrap();
+        symlink(&shim_git, link_bin.join("git")).unwrap();
+
+        fs::create_dir_all(&non_exec_bin).unwrap();
+        let non_exec_git = non_exec_bin.join("git");
+        fs::write(&non_exec_git, "not executable").unwrap();
+        fs::set_permissions(&non_exec_git, fs::Permissions::from_mode(0o644)).unwrap();
+
+        fs::create_dir_all(dir_entry_bin.join("git")).unwrap();
+
+        let fallback_git = fallback_bin.join("git");
+        write_test_executable(&fallback_git);
+
+        let path_env =
+            std::env::join_paths([&link_bin, &non_exec_bin, &dir_entry_bin, &usr_bin]).unwrap();
+        let verified = Arc::new(Mutex::new(Vec::new()));
+        let verified_ref = Arc::clone(&verified);
+
+        let found = discover_macos_git_cli(
+            Some(path_env.as_os_str()),
+            &[fallback_bin.as_path()],
+            &shim_git,
+            || false,
+            |candidate| {
+                verified_ref.lock().unwrap().push(candidate.to_path_buf());
+                true
+            },
+        );
+
+        assert_eq!(found.as_deref(), Some(fallback_git.as_path()));
+        assert_eq!(*verified.lock().unwrap(), vec![fallback_git]);
+    }
+
+    #[test]
+    fn macos_developer_dir_check_requires_git_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty_dev = dir.path().join("empty");
+        fs::create_dir_all(&empty_dev).unwrap();
+        assert!(!has_macos_developer_git(&empty_dev));
+
+        let clt_dev = dir.path().join("clt");
+        write_test_executable(&clt_dev.join("usr/bin/git"));
+        assert!(has_macos_developer_git(&clt_dev));
+
+        let toolchain_dev = dir.path().join("xcode");
+        write_test_executable(
+            &toolchain_dev.join("Toolchains/XcodeDefault.xctoolchain/usr/bin/git"),
+        );
+        assert!(has_macos_developer_git(&toolchain_dev));
+    }
+
+    #[test]
+    fn git_cli_cache_runs_detection_once_across_concurrent_callers() {
+        use std::sync::Barrier;
+
+        let cache = Arc::new(OnceLock::new());
+        let calls = Arc::new(AtomicUsize::new(0));
+        let barrier = Arc::new(Barrier::new(8));
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let cache = Arc::clone(&cache);
+            let calls = Arc::clone(&calls);
+            let barrier = Arc::clone(&barrier);
+            handles.push(thread::spawn(move || {
+                barrier.wait();
+                cached_git_cli(&cache, || {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Some(PathBuf::from("/opt/homebrew/bin/git"))
+                })
+                .map(Path::to_path_buf)
+            }));
+        }
+        for handle in handles {
+            assert_eq!(
+                handle.join().unwrap(),
+                Some(PathBuf::from("/opt/homebrew/bin/git"))
+            );
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let empty_cache = OnceLock::new();
+        let empty_calls = AtomicUsize::new(0);
+        for _ in 0..4 {
+            assert_eq!(
+                cached_git_cli(&empty_cache, || {
+                    empty_calls.fetch_add(1, Ordering::SeqCst);
+                    None
+                }),
+                None
+            );
+        }
+        assert_eq!(empty_calls.load(Ordering::SeqCst), 1);
     }
 }

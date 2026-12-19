@@ -15,7 +15,10 @@ use baas_updater::{
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
-    repo::{git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor, SourceSelector},
+    repo::{
+        git_cli_executable, git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor,
+        SourceSelector,
+    },
     workflow::{wait_for_backend_ready, SpawnedBackend, BACKEND_READY_TIMEOUT},
     BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, UpdaterError, WorkflowOptions,
 };
@@ -1611,7 +1614,8 @@ fn git_ls_remote_with_timeout(
     branch: &str,
     timeout: Duration,
 ) -> Result<String, String> {
-    let mut command = Command::new("git");
+    let git = git_cli_executable().ok_or_else(|| "git CLI executable not found".to_string())?;
+    let mut command = Command::new(git);
     hide_command_window(&mut command);
     configure_git_environment(&mut command);
     command
@@ -1693,8 +1697,106 @@ fn normalized_adb_serial(serial: Option<&str>) -> Result<String, String> {
     Ok(serial.to_string())
 }
 
+#[cfg(not(target_os = "macos"))]
+fn adb_executable() -> PathBuf {
+    PathBuf::from("adb")
+}
+
+#[cfg(target_os = "macos")]
+fn adb_executable() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let android_home = std::env::var_os("ANDROID_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let android_sdk_root = std::env::var_os("ANDROID_SDK_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let fallbacks = macos_adb_fallback_candidates(
+        home.as_deref(),
+        android_home.as_deref(),
+        android_sdk_root.as_deref(),
+    );
+    discover_macos_adb(std::env::var_os("PATH").as_deref(), &fallbacks)
+        .unwrap_or_else(|| PathBuf::from("adb"))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn macos_adb_fallback_candidates(
+    home: Option<&Path>,
+    android_home: Option<&Path>,
+    android_sdk_root: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/opt/homebrew/bin/adb"),
+        PathBuf::from("/usr/local/bin/adb"),
+    ];
+    for sdk_root in [android_home, android_sdk_root].into_iter().flatten() {
+        candidates.push(sdk_root.join("platform-tools").join("adb"));
+    }
+    if let Some(home) = home {
+        candidates.push(home.join("Library/Android/sdk/platform-tools/adb"));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+    ));
+    if let Some(home) = home {
+        candidates.push(home.join(
+            "Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+        ));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayer.app/Contents/MacOS/tools/adb",
+    ));
+    if let Some(home) = home {
+        candidates.push(home.join("Applications/MuMuPlayer.app/Contents/MacOS/tools/adb"));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayerPro.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+    ));
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayerPro.app/Contents/MacOS/tools/adb",
+    ));
+    candidates
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn discover_macos_adb(
+    path_env: Option<&std::ffi::OsStr>,
+    fallback_candidates: &[PathBuf],
+) -> Option<PathBuf> {
+    let path_candidates = path_env
+        .into_iter()
+        .flat_map(std::env::split_paths)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join("adb"));
+    path_candidates
+        .chain(fallback_candidates.iter().cloned())
+        .find(|candidate| is_executable_file(candidate))
+}
+
 fn adb_output(serial: &str, args: &[&str], log: &mut Vec<String>) -> Result<String, String> {
-    let mut command = Command::new("adb");
+    let mut command = Command::new(adb_executable());
     command.arg("-s").arg(serial).args(args);
     hide_command_window(&mut command);
     let output = command.output().map_err(|error| {
@@ -2554,6 +2656,86 @@ mod tests {
         assert!(!path_exists_non_empty(dir.path()));
         fs::write(dir.path().join("marker.txt"), "ok").unwrap();
         assert!(path_exists_non_empty(dir.path()));
+    }
+
+    fn write_test_executable(path: &Path) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(path, permissions).unwrap();
+        }
+    }
+
+    #[test]
+    fn macos_adb_discovery_prefers_path_hit_over_fallbacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path_bin = dir.path().join("path-bin");
+        let path_adb = path_bin.join("adb");
+        let fallback_adb = dir.path().join("homebrew/bin/adb");
+        write_test_executable(&path_adb);
+        write_test_executable(&fallback_adb);
+
+        let path_env = std::env::join_paths([&path_bin]).unwrap();
+        let found = discover_macos_adb(Some(path_env.as_os_str()), &[fallback_adb]);
+        assert_eq!(found, Some(path_adb));
+    }
+
+    #[test]
+    fn macos_adb_discovery_falls_back_when_path_lacks_adb() {
+        let dir = tempfile::tempdir().unwrap();
+        let minimal_path_bin = dir.path().join("usr-bin");
+        fs::create_dir_all(&minimal_path_bin).unwrap();
+        let dir_adb = dir.path().join("dir-entry/adb");
+        fs::create_dir_all(&dir_adb).unwrap();
+        let missing_adb = dir.path().join("missing/adb");
+        let mumu_adb = dir.path().join(
+            "Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+        );
+        write_test_executable(&mumu_adb);
+
+        let mut fallbacks = vec![dir_adb, missing_adb];
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let non_exec_adb = dir.path().join("non-exec/adb");
+            fs::create_dir_all(non_exec_adb.parent().unwrap()).unwrap();
+            fs::write(&non_exec_adb, "not executable").unwrap();
+            fs::set_permissions(&non_exec_adb, fs::Permissions::from_mode(0o644)).unwrap();
+            fallbacks.push(non_exec_adb);
+        }
+        fallbacks.push(mumu_adb.clone());
+
+        let path_env = std::env::join_paths([&minimal_path_bin]).unwrap();
+        let found = discover_macos_adb(Some(path_env.as_os_str()), &fallbacks);
+        assert_eq!(found, Some(mumu_adb));
+    }
+
+    #[test]
+    fn macos_adb_fallback_candidates_cover_homebrew_sdk_and_mumu() {
+        let candidates = macos_adb_fallback_candidates(
+            Some(Path::new("/Users/tester")),
+            Some(Path::new("/opt/android-sdk")),
+            Some(Path::new("/opt/android-sdk-alt")),
+        );
+        assert_eq!(candidates[0], PathBuf::from("/opt/homebrew/bin/adb"));
+        assert_eq!(candidates[1], PathBuf::from("/usr/local/bin/adb"));
+        assert!(candidates.contains(&PathBuf::from("/opt/android-sdk/platform-tools/adb")));
+        assert!(candidates.contains(&PathBuf::from("/opt/android-sdk-alt/platform-tools/adb")));
+        assert!(candidates.contains(&PathBuf::from(
+            "/Users/tester/Library/Android/sdk/platform-tools/adb"
+        )));
+        assert!(candidates.contains(&PathBuf::from(
+            "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
+        )));
+        assert!(candidates.contains(&PathBuf::from(
+            "/Users/tester/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
+        )));
     }
 
     /// Returns the parses non empty path only result.
