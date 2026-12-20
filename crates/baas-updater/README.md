@@ -158,17 +158,17 @@ are handled with a shared SHA-256 name scheme. Kernel names are unlinked after
 both peers attach, while open handles keep the mapping alive. Interrupted
 readers/writers notice stop and peer exit without requiring new data.
 
-The desktop preflight installs `runtime/shm_macos.py` into the matching backend
-and adds a Darwin-only dispatch to `shm_native.py`. It repairs these files after
-backend updates, while retaining the existing Windows implementation and wire
-protocol. A backend without the SHM entry point is still rejected with an
+The backend selects its own Darwin peer in `service/transport/shm_native.py`.
+For legacy installations the updater stages a separate launcher and peer in
+`.baas-updater/darwin/` without rewriting the backend package. These two files
+come from the backend revision in `scripts/docker/backend-runtime.rev`. A backend without the SHM entry point is still rejected with an
 actionable error. WebSocket remains available as an explicit alternative.
 
 Native regression commands (using a prepared backend):
 
 ```sh
 BAAS_SHM_TEST_BACKEND=/path/to/BAAS cargo test -p baas-tauri shm_ --lib
-BAAS_SHM_TEST_BACKEND=/path/to/BAAS /path/to/BAAS/.venv/bin/python scripts/tests/test_macos_shm.py
+BAAS_SHM_TEST_BACKEND=/path/to/BAAS /path/to/BAAS/.venv/bin/python /path/to/BAAS/tests/core/test_macos_shm.py
 ```
 
 ## Testing

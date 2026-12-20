@@ -10,12 +10,21 @@ if [[ ! -f "$CHANGELOG_FILE" ]]; then
 fi
 
 UPDATE_LOGS=$(node --input-type=module <<'NODE'
-import { resolveUpdateLog, resolveUpdateLogDefault } from './scripts/update-log.mjs';
+import { readFileSync } from 'node:fs';
+import { parseUpdateLog, resolveUpdateLog, resolveUpdateLogDefault } from './scripts/update-log.mjs';
 import { parseReleaseVersion } from './src/shared/ReleaseVersion.mjs';
 const tag = process.env.GITHUB_REF_NAME;
-console.log(parseReleaseVersion(tag, { allowLegacy: true })
-  ? await resolveUpdateLog(tag)
-  : await resolveUpdateLogDefault());
+const version = parseReleaseVersion(tag, { allowLegacy: true });
+// Only manual recovery on main can supply a missing section for an existing tag.
+// Prefer the tagged notes and never substitute another version's changelog.
+if (version && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    process.env.GITHUB_REF === 'refs/heads/main' &&
+    !parseUpdateLog(readFileSync('UPDATE.md', 'utf8')).get(version.canonical)) {
+  process.chdir(process.env.GITHUB_WORKSPACE);
+}
+const notes = version ? await resolveUpdateLog(tag) : await resolveUpdateLogDefault();
+if (version && !notes) throw new Error(`Empty update notes for ${tag}`);
+console.log(notes);
 NODE
 )
 

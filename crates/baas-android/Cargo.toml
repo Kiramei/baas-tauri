@@ -1,0 +1,28 @@
+[package]
+name = "baas-android"
+version = "0.0.15"
+edition = "2024"
+publish = false
+description = "Android client commands, native service bridge and embedded backend updater"
+
+[dependencies]
+baas-updater = { workspace = true }
+baas-term = { workspace = true }
+git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tauri = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+tempfile = { workspace = true }
+base64 = "0.22.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+minreq = { version = "3.0.0", features = ["https-rustls"] }
+minisign-verify = "0.2.4"
+rand = "0.8.5"
+rsa = { version = "0.9.8", features = ["pem"] }
+sha1 = { version = "0.10.6", features = ["oid"] }
+
+[dev-dependencies]
+minisign-verify = "0.2.4"

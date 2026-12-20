@@ -1,12 +1,10 @@
 use crate::{
-    android_backend_service,
     behavior::{disable_f5_press_event, BehaviorState},
-    mobile_commands,
     pipe_commands::BackendPipeManager,
     shm_commands::BackendShmManager,
     system_logs::{initialize_system_logs, system_log},
 };
-use baas_updater::android::AndroidUpdaterTermManager;
+use baas_android::{ConfigureTransport, commands, updater::AndroidUpdaterTermManager};
 use tauri::{Builder, Manager, Wry};
 
 pub(crate) fn trace(stage: &str) {
@@ -26,7 +24,7 @@ pub(crate) fn trace(stage: &str) {
 }
 
 pub(crate) fn run(builder: Builder<Wry>) {
-    let builder = builder.plugin(android_backend_service::init());
+    let builder = builder.plugin(baas_android::init(system_log));
     trace("context_start");
     let context = tauri::generate_context!();
     trace("context_ready");
@@ -37,9 +35,17 @@ pub(crate) fn run(builder: Builder<Wry>) {
             system_log("INFO", "lifecycle", "Mobile setup started");
             app.manage(BehaviorState);
             app.manage(AndroidUpdaterTermManager::default());
-            mobile_commands::start_android_bootstrap_installer(app.handle())
+            commands::start_android_bootstrap_installer(app.handle())
                 .map_err(std::io::Error::other)?;
             app.manage(BackendPipeManager::default());
+            app.manage(ConfigureTransport(|app, pipe_path| {
+                let pipe = app.state::<BackendPipeManager>();
+                pipe.close_all()?;
+                if let Some(path) = pipe_path {
+                    pipe.configure(path)?;
+                }
+                Ok(())
+            }));
             app.manage(BackendShmManager::default());
             disable_f5_press_event(app);
             system_log("INFO", "lifecycle", "Mobile setup completed");

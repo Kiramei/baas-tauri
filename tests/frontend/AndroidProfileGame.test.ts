@@ -42,7 +42,7 @@ describe("Android game selection belongs to the profile server", () => {
     const plugin = readNative(
       `${androidMain}/java/io/github/kiramei/baas_tauri/BackendServicePlugin.kt`
     );
-    const commands = readNative("src/mobile_commands.rs");
+    const commands = readNative("../crates/baas-android/src/commands.rs");
     const queries = manifest.match(/<queries>([\s\S]*?)<\/queries>/)?.[1] ?? "";
     const listing = plugin.match(/val gamePackages = linkedMapOf\(([\s\S]*?)\n\s*\)/)?.[1] ?? "";
     const candidates =

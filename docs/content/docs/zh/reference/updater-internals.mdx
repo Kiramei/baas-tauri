@@ -5,6 +5,8 @@ description: 桌面与 Android 更新的进程归属、选源、阶段、取消�
 
 后端代码、Python 环境和客户端安装包分别更新。查询版本不会安装更新，磁盘文件替换后还需确认服务重新加载了代码。[更新指南](../features/update)介绍界面入口，[setup.toml](./setup-toml)记录配置字段。
 
+当前 Android 客户端的原生桥、命令和更新流程位于 Rust 工作区的 `crates/baas-android/`。Python 服务由后端维护，Android 专用代码集中在 `service/android/`。构建时按 `scripts/docker/backend-runtime.rev` 指定的后端提交，把 `service/android/backend/` 打包为 `android_backend`。安装后优先加载所选后端的适配器，缺少该目录的旧版本使用 APK 内的副本。下文标注提交号的源码链接保留当时的目录结构。
+
 ## 归属与入口
 
 | 层 | 归属与完成边界 |
@@ -67,7 +69,7 @@ flowchart TD
 
 桌面启动阶段向 `/auth/remember` 发请求，看到 HTTP 响应即满足该层就绪探测；此时还未证明身份认证、配置同步、设备连接或任务执行成功。
 
-Android 原生仓库工作流仍包含配置、主仓/Cpp 并行同步和 SHA 保存。当前前端启动路径随后调用 `updater_restart_backend`，等待旧就绪周期退出并完成新的资源检查，再恢复记录的调度状态。旧 `updater_reset_backend_auth_and_restart` 仅确保服务存在，返回 `restarted: false`、`restart_deferred: true`，不卸载原 Python 模块。
+Android 原生仓库工作流仍包含配置、主仓/Cpp 并行同步和 SHA 保存。当前前端启动路径随后调用 `updater_restart_backend`，等待旧就绪周期退出并完成新的资源检查，再恢复记录的调度状态。旧 `updater_reset_backend_auth_and_restart` 在无参数时确保服务已启动。自动认证恢复时，客户端用应用私有目录中的一次性请求传递密码，回环 HTTP 只传请求编号。命令返回 `restarted: false`、`restart_deferred: true`，不卸载原 Python 模块。
 
 ### 受管 UV 缓存
 

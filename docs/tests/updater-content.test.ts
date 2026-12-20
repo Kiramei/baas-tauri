@@ -87,10 +87,22 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...desktopSetupTransport.sources, ...desktopBackendSources.sources, ...desktopUpdateRecovery.sources,
     ...bridgeAndPid.sources, ...launchLogs.sources,
   ];
-  for (const source of new Map(checkedSources.map(source => [source.file, source])).values()) {
+  const current = new Map(checkedSources.map(source => [source.file, source]));
+  const revision = read("scripts/docker/backend-runtime.rev").trim();
+  const overrides = new Map(audit.runtimeMigrationSupplement.sources.map(source => [source.previousFile, source]));
+  for (const key of overrides.keys()) expect(current.has(key)).toBe(true);
+  for (const [file, original] of current) {
+    const migrated = overrides.get(file);
+    const source = migrated ?? original;
     expect(source.gitContentVerified).toBe(true);
     expect(source.revision).toMatch(/^[a-f0-9]{40}$/);
-    expect(sha(read(source.file))).toBe(source.sha256);
+    if (migrated?.repository === "Kiramei/baas-dev") {
+      expect(source.revision).toBe(revision);
+      expect(source.file).toStartWith("service/android/backend/");
+      expect(sha(read(`.cache/backend-runtime/${revision}/${source.file}`))).toBe(source.sha256);
+    } else {
+      expect(sha(read(source.file))).toBe(source.sha256);
+    }
   }
   // Preserve the historical pinned audit; later source inspections supersede
   // only the pages they reviewed.
@@ -99,6 +111,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...releasePolicy.testedPages, ...desktopStartup.testedPages, ...desktopSetupTransport.testedPages,
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
+    ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");

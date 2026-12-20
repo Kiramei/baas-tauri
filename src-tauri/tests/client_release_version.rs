@@ -1,7 +1,6 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-#[path = "../src/client_version.rs"]
-mod client_version;
+use baas_updater::client_version;
 
 use tauri_plugin_updater::RemoteRelease;
 

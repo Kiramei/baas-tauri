@@ -3,16 +3,10 @@
     windows_subsystem = "windows"
 )]
 
-#[cfg(target_os = "android")]
-mod android_backend_service;
-#[cfg(target_os = "android")]
-mod android_bootstrap_installer;
-#[cfg(any(target_os = "android", test))]
-mod android_client_update;
-use baas_updater::mirrorc_credentials;
-mod mirrorc_validation;
+use baas_updater::client_version;
+#[cfg(not(mobile))]
+use baas_updater::{mirrorc_credentials, mirrorc_validation};
 mod behavior;
-mod client_version;
 #[cfg(target_os = "linux")]
 #[path = "platform/linux_package.rs"]
 mod linux_package;
@@ -20,12 +14,6 @@ mod linux_package;
 mod commands;
 mod file_commands;
 mod launch_log;
-#[cfg(target_os = "android")]
-mod mobile_commands;
-#[cfg(any(target_os = "android", test))]
-mod mobile_plugin_ack;
-#[cfg(any(target_os = "android", test))]
-mod mobile_update_query;
 mod native_window_controls;
 mod notifier_commands;
 #[cfg(windows)]
@@ -76,22 +64,8 @@ use crate::commands::{
 use crate::file_commands::open_backend_config_folder;
 use crate::launch_log::{launch_logs_list, launch_logs_open, launch_logs_record};
 #[cfg(target_os = "android")]
-use crate::mobile_commands::{
-    android_cleanup_scrcpy_virtual_display, android_game_fullscreen, android_game_gesture,
-    android_game_native_preview, android_game_preview, android_game_resume_automation,
-    android_game_screenshot, android_game_stream_info, android_launch_game, android_list_games,
-    android_list_profile_folder, android_pick_profile_folder,
-    android_open_shizuku, android_prepare_scrcpy_virtual_display,
-    android_request_shizuku_permission, android_scrcpy_virtual_display_status,
-    android_set_system_bars, android_shizuku_status, backend_transport_start, open_main_devtools,
-    shortcut_apply_bindings, tauri_client_check_update, tauri_client_download_and_install,
-    updater_abort_workflow, updater_check_version, updater_get_commit_history,
-    updater_get_startup_state, updater_get_storage_state, updater_path_exists_non_empty,
-    updater_reset_backend_auth_and_restart, updater_resize_term, updater_restart_backend,
-    updater_select_channel, updater_start_workflow, updater_terminal_snapshot,
-    updater_test_sha_method, updater_test_sha_methods, updater_update_config,
-    updater_validate_mirrorc_cdk,
-};
+// Public Tauri commands also export their generated IPC macros.
+use baas_android::commands::*;
 use crate::native_window_controls::{
     native_window_controls_set_blocked, native_window_controls_state,
 };

@@ -257,6 +257,7 @@ MEMBERS = {
     "src-tauri/Cargo.toml": ("baas-tauri", NATIVE | ANDROID),
     "crates/baasx-runtime/Cargo.toml": ("baasx-runtime", BAASX),
     "crates/baas-cli-runtime/Cargo.toml": ("baas-cli-runtime", BAASX),
+    "crates/baas-android/Cargo.toml": ("baas-android", ANDROID | {"native:linux"}),
     "crates/baas-updater/Cargo.toml": ("baas-updater", NATIVE | ANDROID | BAASX),
     "crates/baas-term/Cargo.toml": ("baas-term", NATIVE | ANDROID | BAASX),
     "crates/baas-notifier/Cargo.toml": ("baas-notifier", NATIVE | ANDROID),

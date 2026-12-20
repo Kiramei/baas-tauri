@@ -15,7 +15,7 @@ class Routing(unittest.TestCase):
             "README.md": {"readme"},
             "crates/baas-updater/README.md": {"readme"},
             "docs/development/CI.md": {"readme"},
-            "baasx/release-notes/v1.md": {"readme"},
+            "baasx/docs/release-notes/v1.md": {"readme"},
             "docs/content/docs/en/guide.mdx": {"site"},
             "docs/components/Terminal.tsx": {"site"},
             ".github/actions/sync-cnb-release/action.yml": {"contracts"},
@@ -47,6 +47,7 @@ class Routing(unittest.TestCase):
             "src-tauri/src/platform/windows/arm64/adapter.rs": {"native:windows:arm64"},
             "src-tauri/gen/android/app/src/main/python/adapter.py": {"android-tests"},
             "crates/baas-notifier/src/platform/windows.rs": {"native:windows"},
+            "crates/baas-android/src/commands.rs": {"native:linux", "android:arm64", "android-tests"},
             "crates/baas-notifier/src/platform/android.rs": {"android:arm64", "android-tests"},
             "baasx/scripts/platform/windows/runtime-alias.rs": {"baasx-native:windows"},
             "crates/baasx-runtime/src/platform/windows/process.rs": {"baasx-native:windows"},
@@ -54,6 +55,7 @@ class Routing(unittest.TestCase):
             "crates/baasx-runtime/src/progress.rs": {"baasx-native:windows","baasx-native:linux","baasx-native:macos"},
             "crates/baas-updater/src/mirrorc.rs": {"native:windows", "native:linux", "native:macos", "android:arm64", "android-tests", "baasx-native:windows", "baasx-native:linux", "baasx-native:macos"},
             "scripts/docker/entrypoint.sh": {"docker"},
+            "scripts/docker/backend-runtime.rev": {"docker", "native:macos", "baasx-native:macos", "android:arm64", "android-tests"},
         }
         for path, expected in cases.items():
             with self.subTest(path=path):

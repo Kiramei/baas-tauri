@@ -26,6 +26,11 @@ price and currency. Normal goods may spend credits or Pyroxene; tactical goods
 use tactical coins. The selected profile's server supplies the goods list, so
 UI language does not necessarily translate every item name.
 
+`CommonShopCatalog` and `TacticalChallengeShopCatalog` store the item lists
+used when you saved your selections. After a catalog change, review the
+matched items and confirm the new selection. Newly added items start
+unchecked. Purchases pause until you confirm.
+
 The four-column grid preserves in-game item positions. Selection is a positional
 0/1 list, not a ranked purchase-priority list or an arbitrary quantity input.
 Recheck the positions when changing game server, importing an old profile or
