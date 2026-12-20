@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { create } from "zustand";
 import { useUISetting } from "@/context/UISettingsProvider";
-import { isTauriNoUpdateEnabled, useWebSocketStore } from "@/store/WebsocketStore";
+import {
+  checkAndroidClientAlongsideBackend,
+  isTauriNoUpdateEnabled,
+  useWebSocketStore,
+} from "@/store/WebsocketStore";
 import StorageUtil from "@/shared/StorageManager";
 import { androidManualControl } from "@/shared/AndroidManualControl";
 import { command } from "@/shared/BackendUpdateCommands";
@@ -98,6 +102,7 @@ export function useAndroidStartupBackendUpdate(resourcesReady: boolean): boolean
         context: () => inputProvider?.() ?? unavailable,
         noUpdate: isTauriNoUpdateEnabled,
         check: async () => {
+          checkAndroidClientAlongsideBackend();
           const { invoke } = await import("@/shared/TauriInvoke");
           const original = useWebSocketStore.getState();
           const report = await invoke<any>("updater_check_version", { request: {} });

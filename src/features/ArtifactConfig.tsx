@@ -12,6 +12,11 @@ import { PriorityListEditor } from "@/components/configuration/PriorityListEdito
 import StudentSelectorModal from "@/components/StudentSelectorModal";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { serverMap } from "@/shared/GlobalUtilities";
+import {
+  isCraftingCountValid,
+  MAX_CRAFTING_COUNT,
+  MIN_CRAFTING_COUNT,
+} from "@/shared/CraftingCount";
 import { artifactPhaseKey } from "@/shared/I18nKeys";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
 
@@ -37,12 +42,9 @@ const priorityList = (value: unknown): string[] =>
           .filter(Boolean)
       : [];
 const serialize = (draft: Draft) =>
-  draft.createTime === "" ||
-  !Number.isInteger(Number(draft.createTime)) ||
-  Number(draft.createTime) < 1 ||
-  Number(draft.createTime) > 10
-    ? null
-    : { ...draft, createTime: String(Number(draft.createTime)) };
+  isCraftingCountValid(draft.createTime)
+    ? { ...draft, createTime: String(Number(draft.createTime)) }
+    : null;
 
 /** Crafting behavior and material priorities are edited inline and saved automatically. */
 const ArtifactConfig: React.FC<ArtifactConfigProps> = ({ profileId }) => {
@@ -112,15 +114,10 @@ const ArtifactConfig: React.FC<ArtifactConfigProps> = ({ profileId }) => {
               label={t("artifact.createTime")}
               description={t("configurationHelp.artifactCreateTimes")}
               type="number"
-              min={1}
-              max={10}
+              min={MIN_CRAFTING_COUNT}
+              max={MAX_CRAFTING_COUNT}
               value={draft.createTime}
-              aria-invalid={
-                draft.createTime !== "" &&
-                (!Number.isInteger(Number(draft.createTime)) ||
-                  Number(draft.createTime) < 1 ||
-                  Number(draft.createTime) > 10)
-              }
+              aria-invalid={draft.createTime !== "" && !isCraftingCountValid(draft.createTime)}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, createTime: event.target.value }))
               }

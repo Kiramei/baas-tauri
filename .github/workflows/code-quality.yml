@@ -124,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - run: python3 -m unittest discover -s scripts/tests -p 'test_docker*.py'
+      - run: PYTHON=python3 node scripts/backend-runtime.mjs docker
 
   quality-gate:
     name: Dev quality gate

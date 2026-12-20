@@ -761,7 +761,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
                 <Button
                   variant="outline"
                   onClick={() =>
-                    void invoke("open_backend_config_folder", { logs: true }).catch((error) =>
+                    void invoke("launch_logs_open").catch((error) =>
                       toast.error(String(error))
                     )
                   }

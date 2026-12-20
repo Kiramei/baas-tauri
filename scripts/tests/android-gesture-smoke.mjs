@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 
 const [serial, packageName = "io.github.kiramei.baas_tauri", port = "17912"] = process.argv.slice(2);
 assert(serial, "Specify the connected Android device serial");
-execFileSync("adb", ["-s", serial, "forward", `tcp:${port}`, "tcp:7912"]);
+const devicePort = Number(execFileSync("adb", ["-s", serial, "shell", "run-as", packageName,
+  "cat", "files/android-local-device-port"], { encoding: "utf8" }).trim());
+assert(Number.isInteger(devicePort) && devicePort > 0 && devicePort <= 65535);
+execFileSync("adb", ["-s", serial, "forward", `tcp:${port}`, `tcp:${devicePort}`]);
 const token = execFileSync("adb", ["-s", serial, "shell", "run-as", packageName,
   "cat", "files/android-local-device-token"], { encoding: "utf8" }).trim();
 async function rpc(method, params) {

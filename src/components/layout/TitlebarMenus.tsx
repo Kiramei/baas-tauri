@@ -10,6 +10,8 @@ import { useEditActions } from "@/shared/useEditActions";
 import type { EditAction } from "@/shared/EditActions";
 import { useConfigurationHistoryActions } from "@/shared/useConfigurationHistoryActions";
 import { useConfigurationWorkspace } from "@/shared/useConfigurationWorkspace";
+import { requestPluginOpen } from "@/shared/Plugins";
+import { AUTO_PUSH_PLUGIN_ID } from "@/features/autoPushSettings";
 import { useViewActions } from "@/shared/useViewActions";
 import { invoke } from "@/shared/TauriInvoke";
 import { useWindowLayout } from "@/context/WindowLayoutProvider";
@@ -176,7 +178,8 @@ export default function TitlebarMenus() {
   const performEdit = (action: EditAction) => {
     if (configurationEdit && configurationProfile && (action === "undo" || action === "redo")) {
       const section = configurationHistory[action]();
-      if (section) configuration.select(section);
+      if (section === "stage") requestPluginOpen(AUTO_PUSH_PLUGIN_ID);
+      else if (section) configuration.select(section);
       return;
     }
     void edit

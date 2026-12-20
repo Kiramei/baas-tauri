@@ -76,6 +76,7 @@
     "eventName.restart",
     "eventName.rewardedTask",
     "eventName.scrimmage",
+    "eventName.startEventRecapStory",
     "eventName.startExploreActivityChallenge",
     "eventName.startExploreActivityMission",
     "eventName.startExploreActivityStory",
@@ -193,6 +194,7 @@
   ],
   "allowedUiLiterals": {
     "BAAS": "Product name.",
+    "APK": "Android application package file format.",
     "Blue Archive Auto Script": "Official product name.",
     "BAAS Raid": "Product name.",
     "Ctrl+Shift+K": "Literal keyboard shortcut example.",
@@ -213,6 +215,7 @@
     "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…": "Example webhook endpoint; preserve its protocol and path.",
     "http://127.0.0.1:7890": "Example local proxy endpoint.",
     "https://api.telegram.org": "API endpoint.",
+    "https://push.example.com": "Example Gotify server URL.",
     "C:\\\\Path\\\\to\\\\emulator.exe": "Example executable path.",
     "tactical_challenge_coin": "Backend currency identifier used only as the fallback for an unknown currency.",
     "max": {

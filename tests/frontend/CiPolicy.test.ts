@@ -123,5 +123,5 @@ test("publication queues retain pending versions and run side effects only after
     "publish-registry",
     "sync-cnb-release",
   ]);
-  expect(workflow("release-docker").jobs.mirror.needs).toBe("build-and-push");
+  expect(workflow("release-docker").jobs.mirror.needs).toEqual(["prepare", "build-and-push"]);
 });

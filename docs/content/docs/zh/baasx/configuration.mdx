@@ -7,7 +7,15 @@ BAASX 的配置页决定任务**怎样执行**，例如邀请哪些学生、每�
 
 终端编辑器使用显式保存：单值通常按 Enter，列表和表格按 Ctrl+S，再按提示确认提交。打开字段或改变本地草稿不会自动写入后端。
 
-<BaasxTerminalDemo locale="zh" scenario="configuration" />
+在 `/config` 中打开「制造 → 第一节点 · 优先级」。用 ↑↓ 选择条目，按 ←→ 调整顺序，再按 Ctrl+S 保存。
+
+<img
+  className="baas-screenshot"
+  src="/media/baasx/zh/configuration.webp"
+  alt="制造第一节点的优先级编辑器，花排在金属前面"
+  width="1646"
+  height="1008"
+/>
 
 实际分类、区域和选项由当前配置档及后端数据决定。
 
@@ -52,7 +60,19 @@ BAASX 的配置页决定任务**怎样执行**，例如邀请哪些学生、每�
 
 提交确认默认选中 Yes。Enter 确认，`n` 或方向键切换取消，也可点击按钮。等待出现保存成功反馈；仅回到列表或关闭确认窗口不能当作成功证明。
 
+## Gotify
+
+在 BAASX 0.1.9 或更高版本中，使用 `/profiles` 选择配置档，进入 `/config` → **推送通知**。若找不到下面的字段，请先更新脚本后端，再重新打开配置。
+
+1. 在 `push_gotify_url` 中填写后端可访问的基址，例如 `https://push.example.com/gotify`，不加 `/message`。按 Enter 并确认。
+2. 在 `push_gotify_token` 中填写 Gotify **Apps** 下的应用令牌并确认保存。令牌默认隐藏，建议用工作台输入，避免把令牌留在终端历史中。
+3. 按需开启 `push_after_error` 或 `push_after_completion`，也可同时开启。每个字段都要单独确认。
+
+保存配置不会发送测试消息。清空地址或令牌即可单独停用此渠道。收到 HTTP 错误时，参见 [Gotify 发送排查](../features/maintenance#gotify)。
+
 ## 调整制造和学生优先级
+
+制造次数（`createTime`）允许输入 1–999 的整数。它决定尝试次数，不改变材料的使用顺序。
 
 制造优先级、咖啡厅学生偏好、日程收藏学生等有序列表按当前保存顺序显示，并标出 `1.`、`2.`、`3.`。靠上的项目优先，未选择的候选项排在已选列表之后。
 

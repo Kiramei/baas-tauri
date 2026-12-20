@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import StudentSelectorModal from "@/components/StudentSelectorModal";
 import {
   ConfigurationGroup,
@@ -263,9 +263,14 @@ const CafeConfig: React.FC<CafeConfigProps> = ({ profileId }) => {
               ]}
             />
             {draft.patStyle === "拖动礼物" ? (
-              <details className="border-t border-border/60">
-                <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-ring">
+              <details className="group">
+                <summary className="settings-label flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-muted-foreground hover:text-foreground focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                   {t("cafe.advancedSettings")}
+                  <ChevronDown
+                    size={14}
+                    className="shrink-0 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
                 <ConfigurationInput
                   label={t("cafe.interactionShotDelay")}
@@ -290,7 +295,7 @@ const CafeConfig: React.FC<CafeConfigProps> = ({ profileId }) => {
                   }
                 />
                 {invalidDelay ? (
-                  <p id={delayErrorId} role="alert" className="px-4 pb-3 text-xs text-destructive">
+                  <p id={delayErrorId} role="alert" className="pb-3 text-xs text-destructive">
                     {t("cafe.invalidInteractionShotDelay")}
                   </p>
                 ) : null}

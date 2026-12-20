@@ -55,6 +55,11 @@ export default function BuiltinToolForm({
   return (
     <PluginSchemaForm
       {...props}
+      records={
+        actionId === "plan" && isBuiltinTool(plugin, "baas.equipment-planner")
+          ? { "$.needs": { addLabel: t("pluginTools.equipment.addTarget") } }
+          : undefined
+      }
       formatEnum={
         plugin.source === "builtin"
           ? (value) => (typeof value === "string" ? labels[value] : undefined)

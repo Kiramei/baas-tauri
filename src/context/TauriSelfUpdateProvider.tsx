@@ -4,6 +4,7 @@ import React, {
   ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -131,6 +132,24 @@ export const TauriSelfUpdateProvider: React.FC<{
       }
     }
   }, [backendReady, stopAllTasks, t]);
+
+  // On Android the loading page can finish before the APK check returns.
+  // Keep a single install action available once the app's toaster has mounted.
+  const availableApk = useWebSocketStore((state) => {
+    const apk = state.versionStore.tauri;
+    return __WITH_ANDROID__ && apk?.updateAvailable && !apk.missingPackage && !apk.checking
+      ? apk.version
+      : null;
+  });
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!availableApk || announced.current === availableApk) return;
+    announced.current = availableApk;
+    toast.info(t("update.tauriAvailable"), {
+      description: "APK " + availableApk,
+      action: { label: t("update.tauriInstallTitle"), onClick: () => void runUpdate() },
+    });
+  }, [availableApk, runUpdate, t]);
 
   const value = useMemo(() => ({ updating, runUpdate }), [runUpdate, updating]);
 

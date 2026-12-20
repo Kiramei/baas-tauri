@@ -5,7 +5,15 @@ description: Choose single runs, one-off progression or daily automation, edit t
 
 BAASX separates task configuration, daily scheduling and runtime control. First choose how a task should behave in [Configuration](./configuration), then decide whether to run one task or start the selected profile's daily scheduler.
 
-<BaasxTerminalDemo locale="en" scenario="scheduler" />
+Enter `/scheduler` to see the next run time for each task. Select **Cafe** and press Enter to edit its schedule.
+
+<img
+  className="baas-screenshot"
+  src="/media/baasx/en/scheduler.webp"
+  alt="Scheduler with the Cafe task selected and its next run time visible"
+  width="1646"
+  height="1008"
+/>
 
 ## Choose the Right Run Command
 
@@ -47,6 +55,7 @@ Choose the One-off tasks tab at the top of `/tasks`, or enter `/oneoff`. These a
 | Main story               | `/run start_main_story`                 |
 | Group story              | `/run start_group_story`                |
 | Mini story               | `/run start_mini_story`                 |
+| Event Recap              | `/run start_event_recap_story`          |
 | Activity story           | `/run start_explore_activity_story`     |
 | Activity missions        | `/run start_explore_activity_mission`   |
 | Activity challenges      | `/run start_explore_activity_challenge` |

@@ -87,7 +87,7 @@ export interface MainStorySelection {
 /** The backend accepts comma-separated IDs, with an empty string meaning all episodes. */
 export function parseMainStoryRegions(
   value: string,
-  availableEpisodes: readonly number[]
+  availableEpisodes: readonly number[] | undefined
 ): MainStorySelection {
   if (!value.trim()) return { episodes: [], value: "", error: null };
   const parts = value.split(",").map((part) => part.trim());
@@ -99,7 +99,7 @@ export function parseMainStoryRegions(
     new Set(episodes).size !== episodes.length
   )
     return { episodes, value, error: "format" };
-  if (episodes.some((episode) => !availableEpisodes.includes(episode)))
+  if (availableEpisodes && episodes.some((episode) => !availableEpisodes.includes(episode)))
     return { episodes, value, error: "unavailable" };
   return { episodes, value: episodes.join(","), error: null };
 }
@@ -175,9 +175,10 @@ export async function runStageTaskAfterSave(
   const sync = initial.connections.sync;
   const trigger = initial.connections.trigger;
   const patch = supportedConfigurationPatch(expected, initial.configStore[profileId] ?? {});
+  const needsSave = Object.keys(patch).length > 0;
   if (
     initial._auth_phase !== "authenticated" ||
-    sync?.readyState !== 1 ||
+    (needsSave && sync?.readyState !== 1) ||
     trigger?.readyState !== 1
   )
     throw new StageLaunchError("save_unconfirmed");
@@ -187,9 +188,8 @@ export async function runStageTaskAfterSave(
     if (
       state._auth_phase !== "authenticated" ||
       state._session !== session ||
-      state.connections.sync !== sync ||
       state.connections.trigger !== trigger ||
-      sync.readyState !== 1 ||
+      (needsSave && (state.connections.sync !== sync || sync?.readyState !== 1)) ||
       trigger.readyState !== 1
     )
       throw new StageLaunchError("session_changed");
@@ -198,7 +198,7 @@ export async function runStageTaskAfterSave(
     flush();
     assertSession();
     // Use this write's ACK: an older snapshot may happen to contain the same values.
-    if (Object.keys(patch).length)
+    if (needsSave)
       await saveConfigurationPatch(getState, profileId, patch, {
         signal,
         timeoutMs: saveTimeoutMs,

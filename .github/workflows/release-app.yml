@@ -187,7 +187,13 @@ jobs:
           # ad hoc before Tauri creates the DMG, archive and updater signature.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-        run: bun tauri build --target ${{ matrix.target }}
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            config=$(python3 scripts/ci/appimage-tray.py)
+            args+=(--config "$config")
+          fi
+          bun tauri build --target ${{ matrix.target }} "${args[@]}"
 
       - name: Normalize Windows artifacts
         if: matrix.os == 'windows-latest'
@@ -347,6 +353,7 @@ jobs:
           cd "$VERIFY_DIR"
           "$IMAGE" --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+          python3 "$GITHUB_WORKSPACE/scripts/ci/appimage-tray.py" verify squashfs-root
 
       - name: Attest release bundles
         uses: actions/attest-build-provenance@v4
@@ -579,7 +586,7 @@ jobs:
             echo "Using found update logs"
           fi
 
-          qq_notes_file="$RELEASE_SOURCE_ROOT/release-notes/$VERSION.md"
+          qq_notes_file="$RELEASE_SOURCE_ROOT/docs/release-notes/$VERSION.md"
           qq_notes=""
           if [[ -f "$qq_notes_file" ]]; then
             qq_notes=$(<"$qq_notes_file")
@@ -838,8 +845,7 @@ jobs:
           overwrite-assets: "true"
 
   submit-to-winget:
-    # Do not submit 0.x previews or release candidates to Winget.
-    if: ${{ always() && !cancelled() && needs.sync-to-cnb-release.result == 'success' && !startsWith(needs.sync-to-cnb-release.outputs.tag, '0.') && !startsWith(needs.sync-to-cnb-release.outputs.tag, 'v0.') && !contains(needs.sync-to-cnb-release.outputs.tag, '.rc') }}
+    if: ${{ always() && !cancelled() && needs.sync-to-cnb-release.result == 'success' && !contains(needs.sync-to-cnb-release.outputs.tag, '.rc') }}
     name: Submit to Winget
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -38,4 +38,4 @@ Service 使用 `START_NOT_STICKY`，任务完成、取消或超时后退出；�
 
 从后端示例复制包结构，保持插件 ID 稳定，先校验 manifest 和设置迁移，再测试动作成功、异常、超时、取消及会话更换。不要在测试夹具或 ZIP 中加入真实登录凭据、设备标识、私人路径或账号截图。
 
-Android 桥接的本地回归入口为 `python3 scripts/tests/test_android_plugin_worker.py`；静态或模拟进程测试不等于真实设备兼容性验收。客户端协议与平台边界另见[客户端 API](./client-api)和[客户端架构](./client-architecture)。
+在 Python 后端仓库根目录运行 Android 桥接回归测试，命令为 `python3 -m unittest tests.android_runtime.test_android_plugin_worker`；静态或模拟进程测试不等于真实设备兼容性验收。客户端协议与平台边界另见[客户端 API](./client-api)和[客户端架构](./client-architecture)。

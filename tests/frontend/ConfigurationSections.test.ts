@@ -6,7 +6,7 @@ import {
   resolveConfigurationSection,
   resolveConfigurationSearchTab,
 } from "../../src/shared/ConfigurationSections";
-import { featureTranslationKey } from "../../src/shared/I18nKeys";
+import { eventNameKey, featureTranslationKey } from "../../src/shared/I18nKeys";
 import type { TranslationKey } from "../../src/types/i18n";
 import zh from "../../public/locales/zh.json";
 import en from "../../public/locales/en.json";
@@ -41,10 +41,11 @@ describe("profile configuration navigation", () => {
         ["push.telegram", "push"],
         ["push.feishu", "push"],
         ["push.wecom", "push"],
+        ["push.gotify", "push"],
+        ["push.gotifyUrl", "push"],
+        ["push.gotifyToken", "push"],
         ["push.telegramChatId", "push"],
         ["arena.stopAtFirstPlace", "arena"],
-        ["stage.simpleMode", "stage"],
-        ["stage.mainStoryEpisodes", "stage"],
         ["cafe.interactionShotDelay", "cafe"],
       ] as const) {
         for (const platform of ["desktop", "android", "webui"] as const) {
@@ -54,11 +55,19 @@ describe("profile configuration navigation", () => {
         }
       }
       expect(
-        resolveConfigurationSearchTab("stage", translate("stage.mainStoryEpisodes"), translate)
-      ).toBe("explore");
-      expect(
         resolveConfigurationSearchTab("cafe", translate("cafe.interactionShotDelay"), translate)
       ).toBe("basic");
+    }
+  });
+
+  test("Event Recap keeps both backend task names without a duplicate configuration entry", () => {
+    for (const locale of locales) {
+      const translate = translator(locale);
+      const label = translate("stage.story.eventRecap");
+      expect(matches(label, locale)).not.toContain("stage");
+      expect(translate(eventNameKey("start_event_recap_story"))).toBe(label);
+      expect(translate(eventNameKey("event_recap_story"))).toBe(label);
+      expect(translate(eventNameKey("start_explore_activity_story"))).not.toBe(label);
     }
   });
 
@@ -99,14 +108,12 @@ describe("profile configuration navigation", () => {
       ...CONFIGURATION_SECTIONS.filter(({ id }) => id !== "emulator").map(({ id }) => id),
       "plugins",
     ]);
-    expect(android).toHaveLength(17);
+    expect(android).toHaveLength(15);
     expect(android.filter(({ group }) => group === "general").map(({ id }) => id)).toEqual([
       "server",
       "script",
-      "stage",
       "team",
       "push",
-      "other",
       "plugins",
     ]);
     expect(getConfigurationSections("desktop")).toBe(CONFIGURATION_SECTIONS);
@@ -180,7 +187,7 @@ describe("profile configuration navigation", () => {
     }
   });
 
-  test("retains all configuration panels in their existing group and display order", () => {
+  test("keeps the remaining configuration panels in their existing order", () => {
     expect(
       CONFIGURATION_SECTIONS.filter((section) => section.group === "feature").map((s) => s.id)
     ).toEqual([
@@ -197,8 +204,8 @@ describe("profile configuration navigation", () => {
     ]);
     expect(
       CONFIGURATION_SECTIONS.filter((section) => section.group === "general").map((s) => s.id)
-    ).toEqual(["server", "script", "emulator", "stage", "team", "push", "other"]);
-    expect(new Set(CONFIGURATION_SECTIONS.map((section) => section.id)).size).toBe(17);
+    ).toEqual(["server", "script", "emulator", "team", "push"]);
+    expect(new Set(CONFIGURATION_SECTIONS.map((section) => section.id)).size).toBe(15);
     for (const section of CONFIGURATION_SECTIONS) {
       expect(section.title).toBe(featureTranslationKey(section.id));
       expect(section.description).toBe(featureTranslationKey(`${section.id}Desc`));
@@ -206,7 +213,18 @@ describe("profile configuration navigation", () => {
   });
 
   test("missing, malformed and removed selections safely open Cafe", () => {
-    for (const value of [undefined, null, "", "removed", "__proto__", {}, [], 0]) {
+    for (const value of [
+      undefined,
+      null,
+      "",
+      "removed",
+      "stage",
+      "other",
+      "__proto__",
+      {},
+      [],
+      0,
+    ]) {
       expect(resolveConfigurationSection(value).id).toBe("cafe");
     }
     for (const section of CONFIGURATION_SECTIONS) {
@@ -271,8 +289,6 @@ describe("profile configuration navigation", () => {
       ["artifact", "artifact.materialSelect", "phase1"],
       ["artifact", "artifact.phase2.recommend", "phase2"],
       ["artifact", "artifact.phase3", "phase3"],
-      ["stage", "stage.manualBoss", "explore"],
-      ["stage", "stage.challenge", "event"],
     ] as const;
     for (const locale of locales) {
       const translate = translator(locale);
@@ -296,7 +312,6 @@ describe("profile configuration navigation", () => {
     expect(resolveConfigurationSearchTab("shop", "Tactical Challenge Shop", translate)).toBe(
       "tactical"
     );
-    expect(resolveConfigurationSearchTab("stage", "Current Event", translate)).toBe("event");
     expect(resolveConfigurationSearchTab("cafe", "邀请模式", translate)).toBeNull();
     expect(matches("咖啡厅2", zh)).toEqual(["cafe"]);
     expect(matches("Node 2", en)).toEqual(["artifact"]);
@@ -351,12 +366,9 @@ describe("profile configuration navigation", () => {
 
   test("stage-list terms open the sweep plan rather than the count settings", () => {
     expect(matches("关卡", zh)).toContain("dailySweep");
-    expect(matches("关卡", zh)).toContain("stage");
     expect(resolveConfigurationSearchTab("dailySweep", "关卡", translator(zh))).toBe("daily");
     expect(resolveConfigurationSearchTab("dailySweep", "添加关卡", translator(zh))).toBe("daily");
     expect(resolveConfigurationSearchTab("dailySweep", "Add stage", translator(en))).toBe("daily");
-    expect(resolveConfigurationSearchTab("stage", "整章", translator(zh))).toBe("explore");
-    expect(resolveConfigurationSearchTab("stage", "Whole chapter", translator(en))).toBe("explore");
   });
 
   test("priority-list words locate crafting phases and respect explicit phase names", () => {

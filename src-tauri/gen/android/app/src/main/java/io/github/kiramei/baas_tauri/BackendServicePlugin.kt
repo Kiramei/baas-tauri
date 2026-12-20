@@ -157,6 +157,7 @@ class BackendServicePlugin(initialActivity: Activity) : Plugin(initialActivity) 
   @Command fun requestShizukuPermission(invoke: Invoke) = dispatch(invoke) { it.requestShizukuPermission(invoke) }
   @Command fun shizukuShell(invoke: Invoke) = dispatch(invoke) { it.shizukuShell(invoke) }
   @Command fun installPackage(invoke: Invoke) = dispatch(invoke) { it.installPackage(invoke) }
+  @Command fun shareLaunchLog(invoke: Invoke) = dispatch(invoke) { it.shareLaunchLog(invoke) }
 }
 
 /** Activity references and asynchronous continuations never migrate to a new owner. */
@@ -385,6 +386,7 @@ private class BackendActivitySession(
     background(invoke) {
       val context = activity.applicationContext
       ShizukuController.prebind(context)
+      val (videoStreamUrl, videoStreamToken) = BaasLocalDeviceServer.videoStreamAccess(context)
       val intent = Intent(context, BaasForegroundService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         context.startForegroundService(intent)
@@ -393,7 +395,6 @@ private class BackendActivitySession(
       }
       val result = JSObject()
       result.put("pipePath", File(context.filesDir, "baas-service.sock").absolutePath)
-      val (videoStreamUrl, videoStreamToken) = BaasLocalDeviceServer.videoStreamAccess(context)
       result.put("videoStreamUrl", videoStreamUrl)
       result.put("videoStreamToken", videoStreamToken)
       result
@@ -512,6 +513,7 @@ private class BackendActivitySession(
     val args = invoke.getArgs()
     background(invoke, changesSession = true) {
       val result = JSObject()
+      result.put("localDevicePort", BaasLocalDeviceServer.start(activity))
       result.put(
         "displayId",
         ShizukuController.startVirtualDisplay(
@@ -579,6 +581,24 @@ private class BackendActivitySession(
       val result = JSObject()
       result.put("output", ShizukuController.execute(activity, command))
       result
+    }
+  }
+
+  fun shareLaunchLog(invoke: Invoke) {
+    val name = invoke.getArgs().getString("name")
+    background(invoke) {
+      val root = File(activity.filesDir, "logs/launches").canonicalFile
+      require(name.matches(Regex("""baas-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{8}\.log""")))
+      val file = File(root, name)
+      require(file.canonicalFile == file && file.isFile)
+      val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file)
+      val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(Intent.createChooser(intent, null))
+      JSObject()
     }
   }
 

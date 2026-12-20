@@ -317,4 +317,77 @@ describe("macOS native application menu", () => {
     expect(fake.installs.at(-1)).toBe(fake.existing);
     expect(fake.resources.every(({ closes }) => closes === 1)).toBe(true);
   });
+
+  test("clipboard and select-all edit items use AppKit predefined items and update translations", async () => {
+    const fake = menuApi();
+    let customActionCalls = 0;
+    const onSelect = () => {
+      customActionCalls++;
+    };
+    const editModel = (labels: {
+      cut: string;
+      copy: string;
+      paste: string;
+      selectAll: string;
+    }): MacMenuModel => {
+      const base = model(onSelect);
+      base.groups[1].entries = [
+        { id: "undo", label: "Undo", shortcut: "Cmd+Z", onSelect },
+        { id: "redo", label: "Redo", shortcut: "Cmd+Shift+Z", onSelect },
+        { id: "history-separator", separator: true },
+        { id: "cut", label: labels.cut, shortcut: "Cmd+X", onSelect },
+        { id: "copy", label: labels.copy, shortcut: "Cmd+C", onSelect },
+        { id: "paste", label: labels.paste, shortcut: "Cmd+V", onSelect },
+        { id: "delete", label: "Delete", shortcut: "Fn+Delete", onSelect },
+        { id: "selection-separator", separator: true },
+        { id: "select-all", label: labels.selectAll, shortcut: "Cmd+A", onSelect },
+        { id: "settings-separator", separator: true },
+        { id: "settings", label: "Settings", shortcut: "Cmd+,", onSelect },
+      ];
+      return base;
+    };
+
+    const session = mountMacNativeMenu(
+      editModel({ cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select All" }),
+      async () => fake.api
+    );
+    expect(await session.ready).toBe(true);
+
+    const editItems = fake.find("baas-menu-edit").options.items ?? [];
+    expect(
+      editItems.map((item) =>
+        item.kind === "Predefined"
+          ? { kind: item.kind, item: item.options.item, text: item.options.text }
+          : { kind: item.kind, id: item.options.id }
+      )
+    ).toEqual([
+      { kind: "MenuItem", id: "baas-edit-undo" },
+      { kind: "MenuItem", id: "baas-edit-redo" },
+      { kind: "Predefined", item: "Separator", text: undefined },
+      { kind: "Predefined", item: "Cut", text: "Cut" },
+      { kind: "Predefined", item: "Copy", text: "Copy" },
+      { kind: "Predefined", item: "Paste", text: "Paste" },
+      { kind: "MenuItem", id: "baas-edit-delete" },
+      { kind: "Predefined", item: "Separator", text: undefined },
+      { kind: "Predefined", item: "SelectAll", text: "Select All" },
+    ]);
+
+    await session.update(
+      editModel({ cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选" })
+    );
+    const predefinedEditItems = editItems.filter(
+      (item) => item.kind === "Predefined" && item.options.item !== "Separator"
+    );
+    expect(predefinedEditItems.map(({ options }) => [options.item, options.text])).toEqual([
+      ["Cut", "剪切"],
+      ["Copy", "复制"],
+      ["Paste", "粘贴"],
+      ["SelectAll", "全选"],
+    ]);
+    expect(fake.resources.filter(({ kind }) => kind === "Menu")).toHaveLength(1);
+    expect(customActionCalls).toBe(0);
+
+    await session.dispose();
+    expect(fake.resources.every(({ closes }) => closes === 1)).toBe(true);
+  });
 });

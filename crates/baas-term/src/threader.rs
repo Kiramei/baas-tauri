@@ -960,21 +960,25 @@ mod tests {
     #[test]
     fn scoped_spinner_finishes_success_and_error() {
         let (output, rx) = output();
+        // with_spinner joins its worker before returning. Any number of animation
+        // frames may precede the final status, depending on thread scheduling.
+        let final_line = || match rx.try_iter().last() {
+            Some(RendererEvent::Output { chunk, .. }) => String::from_utf8(chunk).unwrap(),
+            _ => panic!("expected a final spinner status"),
+        };
 
         let ok = output.with_spinner("spin", "done", |spinner| {
             spinner.set_detail("working");
             Ok::<_, String>(7)
         });
         assert_eq!(ok.unwrap(), 7);
-        let final_line = recv_output(&rx);
-        assert!(final_line.contains("\x1b[32mdone\x1b[0m"));
+        assert_eq!(final_line(), "\r\x1b[2K\x1b[32mdone\x1b[0m\r\n");
 
         let err = output.with_spinner("spin", "done", |_spinner| {
             Err::<(), _>("failed".to_string())
         });
         assert_eq!(err.unwrap_err(), "failed");
-        let final_line = recv_output(&rx);
-        assert!(final_line.contains("\x1b[31mfailed\x1b[0m"));
+        assert_eq!(final_line(), "\r\x1b[2K\x1b[31mfailed\x1b[0m\r\n");
     }
 
     /// Performs the spawn thread task completes successfully operation.

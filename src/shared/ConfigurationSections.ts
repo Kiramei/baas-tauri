@@ -14,10 +14,8 @@ export type ConfigurationSection =
   | "server"
   | "script"
   | "emulator"
-  | "stage"
   | "team"
   | "push"
-  | "other"
   | "plugins";
 
 export type ConfigurationPlatform = "desktop" | "android" | "webui";
@@ -105,25 +103,6 @@ const DAILY_SWEEP_COUNT_HELP: readonly TranslationKey[] = [
   "configurationCounts.specialRetrieval",
   "configurationCounts.maximumPurchases",
 ];
-const EXPLORE_PLAN_HELP: readonly TranslationKey[] = [
-  "configurationHelp.manualBoss",
-  "friendlyPriority.chapter",
-  "friendlyPriority.chapterLabel",
-  "friendlyPriority.mission",
-  "friendlyPriority.missionLabel",
-  "friendlyPriority.missionA",
-  "friendlyPriority.wholeChapter",
-  "friendlyPriority.addChapter",
-  "friendlyPriority.emptyExplore",
-];
-const EVENT_HELP: readonly TranslationKey[] = [
-  "property.burst",
-  "property.pierce",
-  "property.mystic",
-  "property.shock",
-];
-
-/** Searchable configuration panels, in the same order as the profile's navigation. */
 export const CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] = [
   {
     id: "cafe",
@@ -519,64 +498,6 @@ export const CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] =
     ],
   },
   {
-    id: "stage",
-    group: "general",
-    title: "stage",
-    description: "description.stage",
-    tabs: [
-      {
-        value: "explore",
-        title: "stage.exploreTab",
-        keywords: [
-          "stage.manualBoss",
-          "stage.simpleMode",
-          "stage.mainStoryEpisodes",
-          "stage.mainStoryEpisodeList",
-          "configurationHelp.exploreSimpleMode",
-          "configurationHelp.mainStoryEpisodes",
-          "stage.story.main",
-          "stage.story.group",
-          "stage.story.mini",
-          "stage.normalTask",
-          "stage.hardTask",
-          ...EXPLORE_PLAN_HELP,
-        ],
-      },
-      {
-        value: "event",
-        title: "stage.eventTab",
-        keywords: [
-          "stage.currentEvent",
-          "stage.story",
-          "stage.mission",
-          "stage.challenge",
-          "stage.attrTable",
-          ...EVENT_HELP,
-        ],
-      },
-    ],
-    keywords: [
-      "stage.exploreTab",
-      "stage.eventTab",
-      "stage.manualBoss",
-      "stage.simpleMode",
-      "stage.mainStoryEpisodes",
-      "stage.mainStoryEpisodeList",
-      "configurationHelp.exploreSimpleMode",
-      "configurationHelp.mainStoryEpisodes",
-      "stage.story.main",
-      "stage.story.group",
-      "stage.story.mini",
-      "stage.normalTask",
-      "stage.hardTask",
-      "stage.currentEvent",
-      "stage.story",
-      "stage.mission",
-      "stage.challenge",
-      "stage.attrTable",
-    ],
-  },
-  {
     id: "team",
     group: "general",
     title: "team",
@@ -603,6 +524,9 @@ export const CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] =
       "push.serverchan",
       "push.feishu",
       "push.wecom",
+      "push.gotify",
+      "push.gotifyUrl",
+      "push.gotifyToken",
       "push.telegram",
       "push.telegramToken",
       "push.telegramChatId",
@@ -614,17 +538,12 @@ export const CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] =
       "configurationHelp.pushServerchan",
       "configurationHelp.pushFeishu",
       "configurationHelp.pushWecom",
+      "configurationHelp.pushGotifyUrl",
+      "configurationHelp.pushGotifyToken",
       "configurationHelp.pushTelegram",
       "configurationHelp.pushTelegramProxy",
       "configurationHelp.pushTelegramApi",
     ],
-  },
-  {
-    id: "other",
-    group: "general",
-    title: "other",
-    description: "description.other",
-    keywords: ["other.fhx", "description.other.fhx"],
   },
 ];
 
@@ -651,7 +570,13 @@ const ANDROID_CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] 
     group: "general",
     title: "plugins.title",
     description: "plugins.description",
-    keywords: ["plugins.settings", "plugins.install", "plugins.actions", "plugins.permissions"],
+    keywords: [
+      "plugins.settings",
+      "plugins.install",
+      "plugins.actions",
+      "plugins.permissions",
+      "description.stage",
+    ],
   },
 ];
 

@@ -1,3 +1,40 @@
+## 0.0.15
+
+> Review shop changes before purchases resume, and trace startup problems with a log for each launch.
+
+- When the shop catalog changes, check your saved selections and confirm the list before automatic purchases resume. New items start unchecked.
+- The client gives the backend more time to start and cleans up processes left behind by failed or cancelled launches. Desktop and Android retain logs for the last ten launches.
+- Windows can stop the backend before an update even if PowerShell fails to load its modules.
+- macOS restores native paste, cut and select-all shortcuts and fixes notification permissions. Linux AppImages include the missing menu libraries.
+- Android fixes native screen capture initialization and task startup with older OpenCV versions. The startup screen tracks backend setup and APK checks separately. The APK now bundles the Android adapter from the script repository. Game scripts update independently.
+
+## 0.0.14.post2
+
+> More reliable Windows script updates and Android startup.
+
+- Windows can now discard a stale backend PID when it can verify that the original process has exited or the PID has been reused. If ownership remains uncertain, the update stops and explains why.
+- Android uses a separate local port so desktop uiautomator2 screenshots can continue on port 7912. The embedded backend picks up the new port when the Android interface restarts.
+- Fixed OCR startup with newer script backends on Android. If initialization fails, the app preserves the original error.
+
+## 0.0.14.post1
+
+> Stage and story tasks now share one place in Plugins.
+
+- Open **Plugins → Auto push** for normal and hard missions, stories, Event Recap and current events. Changes save automatically. Auto push loads existing profile settings on first use and keeps previously saved plugin settings.
+- Find **Restore original artwork** in Plugins. The duplicate Stage and Other sections have been removed from Configuration.
+- On desktop, select plugins below the profile list and use the power button beside each supported plugin to enable or disable it. Team selection, equipment requests and inventory item sizes now take up less space.
+- Dragging Home sections no longer opens profile import. The Reload button now matches adjacent controls, and the Cafe advanced settings align with the other options.
+
+## 0.0.14
+
+> Gotify notifications, past event stories, and more reliable desktop updates.
+
+- On desktop, WebUI and Android, open **Configuration → Push** to receive errors, completion notifications, or both via Gotify. Enter the server base URL and an application token. Update the script backend first if the fields are disabled.
+- Run **Event Recap** for past events separately from the current event's story. This task requires a compatible backend.
+- Crafting now accepts 1–999 attempts instead of 1–10. Available materials and slots still limit how many crafts can run.
+- Switching profiles brings the latest log entries into view and follows new entries. Closing the desktop window now honors the tray preference.
+- Desktop script updates verify that the managed backend has stopped before replacing files. Local Git reset failures now show the underlying error instead of switching mirrors unnecessarily.
+
 ## 0.0.13
 
 > Desktop startup and script updates, Android landscape controls, and configuration improvements.

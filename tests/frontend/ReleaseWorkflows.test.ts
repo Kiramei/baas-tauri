@@ -58,12 +58,13 @@ const evaluate = (expression: string | undefined, ref: string): unknown => {
   );
 };
 
-test("release gates classify optional-v rc/post tags and keep every major-zero release out of Winget", () => {
+test("Winget accepts stable and post tags for every major version and excludes RCs", () => {
   for (const prefix of ["", "v"]) {
     for (const [version, winget] of [
-      ["0.0.9", false],
+      ["0.0.9", true],
       ["0.0.9.rc1", false],
-      ["0.0.9.post2", false],
+      ["0.0.9.post2", true],
+      ["0.9.0", true],
       ["1.0.0.rc1", false],
       ["1.0.0", true],
       ["1.0.0.post2", true],
@@ -106,6 +107,36 @@ test("Linux releases build each native 64-bit target once with signed DEB, RPM a
 
 const shellTest = process.platform === "win32" ? test.skip : test;
 
+shellTest("only main recovery can supply missing notes for the exact release tag", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "release-recovery-"));
+  const source = path.join(workspace, "tag");
+  const run = (event: string, ref: string, tag = "0.0.15") => Bun.spawnSync(
+    ["bash", path.resolve("scripts/gen-update-log.sh")],
+    {
+      cwd: source,
+      env: { ...process.env, GITHUB_WORKSPACE: workspace, GITHUB_EVENT_NAME: event,
+        GITHUB_REF: ref, GITHUB_REF_NAME: tag, GITHUB_ENV: "" },
+      stderr: "pipe",
+    }
+  );
+  try {
+    for (const file of ["scripts/update-log.mjs", "src/shared/ReleaseVersion.mjs"]) {
+      fs.mkdirSync(path.join(source, path.dirname(file)), { recursive: true });
+      fs.copyFileSync(file, path.join(source, file));
+    }
+    fs.writeFileSync(path.join(source, "UPDATE.md"), "## 0.0.14\nPinned notes\n");
+    fs.writeFileSync(path.join(workspace, "UPDATE.md"), "## 0.0.16\nNewer\n## 0.0.15\nRecovered notes\n## 0.0.14\nEdited\n");
+    const recover = (tag: string) => run("workflow_dispatch", "refs/heads/main", tag);
+    expect(run("push", "refs/tags/0.0.15").exitCode).not.toBe(0);
+    expect(run("workflow_dispatch", "refs/heads/dev").exitCode).not.toBe(0);
+    expect(recover("0.0.13").exitCode).not.toBe(0);
+    expect(recover("0.0.14").stdout.toString()).toContain("Pinned notes");
+    expect(recover("0.0.15").stdout.toString()).toContain("Recovered notes");
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test("BAASX release cards open with the versioned update notes", () => {
   const publish = step(workflow("release-baasx"), "publish", "Publish baasx assets without changing the desktop Latest release");
   expect(publish.with?.body).toStartWith("## 更新说明\n\n${{ env.QQ_RELEASE_NOTES }}");
@@ -113,8 +144,8 @@ test("BAASX release cards open with the versioned update notes", () => {
 
 shellTest("app release notes publish a versioned QQ summary before the full changelog and downloads", () => {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), "app-release-notes-"));
-  const notesDirectory = path.join(source, "release-notes");
-  const summary = fs.readFileSync(new URL("../../release-notes/0.0.11.md", import.meta.url), "utf8").trim();
+  const notesDirectory = path.join(source, "docs", "release-notes");
+  const summary = fs.readFileSync(new URL("../../docs/release-notes/0.0.11.md", import.meta.url), "utf8").trim();
   const items = summary.split("\n");
   expect(items).toHaveLength(3);
   for (const item of items) {
@@ -126,7 +157,7 @@ shellTest("app release notes publish a versioned QQ summary before the full chan
   const updateLogs = "> Desktop migration and interaction fixes.\n\n### Fixes\n\n- Example fix.";
 
   try {
-    fs.mkdirSync(notesDirectory);
+    fs.mkdirSync(notesDirectory, { recursive: true });
     fs.writeFileSync(path.join(notesDirectory, "0.0.11.md"), summary);
     fs.writeFileSync(path.join(notesDirectory, "0.0.9.md"), "  \n");
     for (const [version, expectedPrefix] of [
@@ -215,12 +246,12 @@ shellTest("Docker recovery resolves existing main-ancestor tags and keeps defaul
     const mainSha = git("rev-parse", "HEAD");
     git("clone", "--bare", source, path.join(root, "remote.git"));
     git("remote", "add", "origin", path.join(root, "remote.git"));
-    const run = (ref: string, input = "", event = "workflow_dispatch") => {
+    const run = (ref: string, input = "", event = "workflow_dispatch", mirrorOnly = false) => {
       const output = path.join(root, "output");
       fs.writeFileSync(output, "");
       const result = Bun.spawnSync(["bash", "-c", script], {
         cwd: source,
-        env: { ...process.env, INPUT_RELEASE_TAG: input, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REF_NAME: ref.replace(/^refs\/(tags|heads)\//, ""), GITHUB_OUTPUT: output },
+        env: { ...process.env, INPUT_RELEASE_TAG: input, MIRROR_ONLY: String(mirrorOnly), GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REF_NAME: ref.replace(/^refs\/(tags|heads)\//, ""), GITHUB_OUTPUT: output },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -249,6 +280,8 @@ shellTest("Docker recovery resolves existing main-ancestor tags and keeps defaul
       expect(output).toEqual({});
     }
     expect(fs.existsSync(path.join(source, "injected"))).toBe(false);
+    expect(run("refs/heads/main", "", "workflow_dispatch", true).result.exitCode).not.toBe(0);
+    expect(run("refs/heads/main", "0.0.10", "workflow_dispatch", true).result.exitCode).toBe(0);
     expect(run("refs/heads/dev", "0.0.10").result.exitCode).not.toBe(0);
     expect(run("refs/tags/0.0.10", "0.0.10", "push").result.exitCode).not.toBe(0);
   } finally {
@@ -274,8 +307,72 @@ test("Docker recovery pins validated source and runtime for build, version metad
     expect(tags).not.toContain("startsWith(github.ref");
   }
   expect(step(docker, "build-and-push", "Extract GitHub Container Registry metadata").with!.labels).toContain("org.opencontainers.image.revision=${{ needs.prepare.outputs.source-sha }}");
-  expect(step(docker, "mirror", "Mirror Docker Hub image to CNB").env!.IMAGE_VERSION).toBe("${{ needs.build-and-push.outputs.image-version }}");
+  expect(step(docker, "mirror", "Mirror Docker Hub image to CNB").env!.IMAGE_VERSION).toBe("${{ needs.prepare.outputs.image-version }}");
+  expect(step(docker, "build-and-push", "Build and publish Docker image").with!["cache-to"]).toContain("ignore-error=true");
 });
+
+test("mirror-only dispatch skips builds and requires a validated release from main", () => {
+  const github = { event_name: "workflow_dispatch", ref: "refs/heads/main" };
+  const inputs = { "mirror-only": true };
+  const needs = {
+    prepare: { result: "success", outputs: { "publish-image": "true", "release-tag": "0.0.14" } },
+    "build-and-push": { result: "skipped" },
+  };
+  const mirror = docker.jobs.mirror.if;
+  expect(releaseJobAllowed(docker.jobs["build-and-push"].if, github, {}, inputs)).toBe(false);
+  expect(releaseJobAllowed(step(docker, "prepare", "Generate font assets").if, github, {}, inputs)).toBe(false);
+  expect(releaseJobAllowed(mirror, github, needs, inputs)).toBe(true);
+  expect(releaseJobAllowed(mirror, github, needs, inputs, true)).toBe(false);
+  expect(releaseJobAllowed(mirror, { ...github, ref: "refs/heads/dev" }, needs, inputs)).toBe(false);
+  expect(releaseJobAllowed(mirror, github, needs)).toBe(false);
+  needs["build-and-push"].result = "failure";
+  expect(releaseJobAllowed(mirror, github, needs, inputs)).toBe(false);
+  needs["build-and-push"].result = "success";
+  expect(releaseJobAllowed(mirror, { event_name: "push" }, needs)).toBe(true);
+});
+
+const mirrorTest = test.skipIf(process.platform === "win32" && (!Bun.which("bash") || !Bun.which("jq")));
+mirrorTest("CNB recovery pins the source digest, skips duplicates and refuses revision and tag conflicts", () => {
+  const script = step(docker, "mirror", "Mirror Docker Hub image to CNB").run!;
+  const digest = "sha256:" + "a".repeat(64);
+  const other = "sha256:" + "b".repeat(64);
+  const fake = `
+    skopeo() {
+      case "$1:\${!#}" in
+        list-tags:*) printf '%s\\n' "$TAGS" ;;
+        inspect:docker://docker.io/*:latest) echo "$LATEST" ;;
+        inspect:docker://docker.io/*) echo "$IMAGE" ;;
+        inspect:docker://docker.cnb.cool/*) echo "$PRIOR" ;;
+        copy:*) echo "copy $3 $4" ;;
+        *) exit 88 ;;
+      esac
+    }
+  `;
+  const run = (overrides: Record<string, string> = {}) => {
+    const result = Bun.spawnSync(["bash", "-c", fake + script], {
+      env: {
+        ...process.env, MIRROR_ONLY: "true", RELEASE_TAG: "0.0.14", IMAGE_VERSION: "0.0.14", SOURCE_SHA: "abc",
+        PUBLISH_LATEST: "true", DOCKERHUB_USERNAME: "test", DOCKERHUB_TOKEN: "fixture",
+        CNB_DOCKER_TOKEN: "fixture", CNB_IMAGE_NAME: "docker.cnb.cool/test/webui",
+        TAGS: '{"Tags":["latest"]}', PRIOR: other, LATEST: digest,
+        IMAGE: JSON.stringify({ Digest: digest, Labels: {
+          "org.opencontainers.image.version": "0.0.14", "org.opencontainers.image.revision": "abc",
+        } }),
+        ...overrides,
+      },
+    });
+    return { code: result.exitCode, copies: result.stdout.toString().split(/\r?\n/).filter(line => line.startsWith("copy ")) };
+  };
+  const copy = `copy docker://docker.io/test/baas-webui@${digest} docker://docker.cnb.cool/test/webui:`;
+  expect(run()).toEqual({ code: 0, copies: [copy + "0.0.14", copy + "latest"] });
+  expect(run({ LATEST: other })).toEqual({ code: 0, copies: [copy + "0.0.14"] });
+  const TAGS = '{"Tags":["0.0.14","latest"]}';
+  expect(run({ TAGS, PRIOR: digest })).toEqual({ code: 0, copies: [] });
+  const conflicts: Record<string, string>[] = [{ TAGS }, { SOURCE_SHA: "bad" }, { IMAGE_VERSION: "0.0.15" }];
+  for (const args of conflicts) {
+    expect(run(args)).toEqual({ code: 1, copies: [] });
+  }
+}, 20_000);
 
 shellTest("Docker promotion preserves monotonic latest and identifies each failed stage without a pipeline", () => {
   const script = step(docker, "build-and-push", "Avoid promoting an older stable version").run!;
@@ -400,7 +497,7 @@ function releaseJobAllowed(
   cancelled = false
 ): boolean {
   const expression = (condition?.replace(/^\$\{\{\s*|\s*\}\}$/g, "") || "true")
-    .replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]');
+    .replace(/\b(needs|inputs|outputs)\.([\w-]+)/g, '$1["$2"]');
   // Actions adds success() unless a status function is explicitly used.
   if (
     !/\b(always|cancelled|failure|success)\(/.test(expression) &&
@@ -468,14 +565,16 @@ test("publication recovery requires an explicit main write request and resumes o
   const success = simulate("0.0.10");
   for (const id of ["check_tag_version", "create_release", "generate_fonts", "release", "release-android"]) expect(success[id].result).toBe("skipped");
   for (const id of ["update_tag", "release-update", "sync-to-cnb-release", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq"]) expect(success[id].result, id).toBe("success");
-  expect(success["submit-to-winget"].result).toBe("skipped");
+  expect(success["submit-to-winget"].result).toBe("success");
+  expect(simulate("v0.0.14.post2")["submit-to-winget"].result).toBe("success");
   expect(simulate("1.0.0")["submit-to-winget"].result).toBe("success");
+  expect(simulate("0.0.10", true, false, "refs/heads/main", "sync-to-cnb-release")["submit-to-winget"].result).toBe("skipped");
   const rc = simulate("v0.0.10.rc1");
   expect(rc.update_tag.result).toBe("success");
   expect(rc["release-update"].result).toBe("success");
   for (const id of ["sync-to-cnb-release", "submit-to-winget", "notify-qq", "mirror-to-upstream"]) expect(rc[id].result).toBe("skipped");
   for (const results of [simulate("0.0.10", true, true), simulate("0.0.10", true, false, "refs/heads/dev"), simulate("0.0.10", true, false, "refs/heads/main", "update_tag")]) {
-    for (const id of ["release-update", "sync-to-cnb-release", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq", "mirror-to-upstream"]) expect(results[id].result, id).toBe("skipped");
+    for (const id of ["release-update", "sync-to-cnb-release", "submit-to-winget", "mirrorchyan-uploading", "mirrorchyan-release-note", "notify-qq", "mirror-to-upstream"]) expect(results[id].result, id).toBe("skipped");
   }
   const builds = ["release", "release-android"];
   const automatic = (failed: string, result: string) => releaseJobAllowed(mirrorWorkflow.jobs.update_tag.if, { event_name: "push", ref: "refs/tags/0.0.10" }, Object.fromEntries(builds.map(id => [id, { result: id === failed ? result : "success" }])));

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.9"}
       - run: python -m pip install 'numpy<2' opencv-python-headless==4.11.0.86 Pillow tomli requests
-      - run: python -m unittest discover -s scripts/tests -p 'test_android*.py'
+      - run: node scripts/backend-runtime.mjs android
       - name: Test Android command registration and dispatch
         run: |
           rustc --test --edition=2021 src-tauri/tests/android_native_dispatch.rs -o "$RUNNER_TEMP/dispatch"
@@ -92,8 +92,9 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           printf '<!doctype html><title>AppImage packaging smoke</title>' > dist/index.html
+          config=$(python3 scripts/ci/appimage-tray.py '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}')
           bun tauri build --debug --ci --bundles appimage --target '${{ matrix.target }}' \
-            --config '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}'
+            --config "$config"
           IMAGE="$(find "$GITHUB_WORKSPACE/target/${{ matrix.target }}/debug/bundle/appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
           test -n "$IMAGE"
           VERIFY_DIR="$(mktemp -d)"
@@ -101,6 +102,7 @@ jobs:
           cd "$VERIFY_DIR"
           "$IMAGE" --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+          python3 "$GITHUB_WORKSPACE/scripts/ci/appimage-tray.py" verify squashfs-root
           test -x squashfs-root/usr/bin/baas-tauri
 
       - name: Upload AppImage smoke artifact

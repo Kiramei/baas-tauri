@@ -5,6 +5,54 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.15
+
+[Download 0.0.15](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.15) · [BAASX 0.1.10](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.10)
+
+- **Shop purchases** pause when the catalog changes. Your previous selections are preserved and new items start unchecked. Review and confirm the list in [Shop settings](../features/shop) to resume automatic purchases.
+- **Startup logs** cover the last ten launches. The client allows more time for a cold start and cleans up processes left behind by failed or cancelled launches.
+- **Desktop** fixes cover stopping the backend before Windows updates, native editing shortcuts and notification permissions on macOS, and missing menu libraries in Linux AppImages.
+- **Android** fixes native screen capture initialization and task startup with older OpenCV versions. The startup screen tracks backend setup and APK checks separately. The Android adapter ships in the APK. Game scripts update independently.
+- **BAASX** keeps a log for each workbench session or standalone command. Reconnecting preserves that log. Entries include elapsed time, and the updater redacts complete lines before logging them.
+
+## Client 0.0.14.post2
+
+[Download 0.0.14.post2](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post2)
+
+- **Windows updates** discard stale process records when the original backend has verifiably exited or its PID has been reused. If ownership remains uncertain, the update stops and explains why. Close the old backend before retrying.
+- **Android screenshots** use a separate local port, leaving port 7912 available for desktop uiautomator2. The backend reads the new port when the Android interface restarts. Pause game tasks before switching clients to avoid conflicting input.
+- **Android startup** supports the OCR initialization flow used by newer script backends and preserves the original error if initialization fails.
+
+## Client 0.0.14.post1
+
+[Download 0.0.14.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post1)
+
+- Open [Plugins → Auto push](../features/stages) for normal and hard missions, stories, Event Recap and current events. Edits save automatically. Auto push loads profile settings on first use and keeps existing plugin settings unless you choose to import from the profile.
+- Find [Restore original artwork](../features/maintenance) in Plugins. Configuration no longer lists Stage or Other. On desktop, select a plugin below the profile list and use its power button to enable or disable it.
+- The team, equipment and inventory editors use less space. Dragging Home sections no longer opens profile import. The Reload button height and Cafe advanced settings alignment have also been corrected.
+- The [BAASX manual](../baasx) now shows screenshots of the local workbench. Run `baasx --demo` in your terminal to try the sample data.
+
+## Client 0.0.14 and BAASX 0.1.9
+
+The two products update independently: [client downloads](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14) · [standalone BAASX](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.9). For npm, run `npm install -g baasx-cli@0.1.9`.
+
+- **Gotify notifications**: Update the script backend first. Open [Configuration → Push](../features/maintenance#gotify) on desktop, WebUI or Android, or [`/config` → Push](../baasx/configuration#gotify) in BAASX. Enter the server URL and application token, then select errors, completion or both.
+- **Event Recap**: Run past stories from [stage exploration](../features/stages) or `/oneoff` in BAASX. Use the separate event story task for the current event.
+- **Crafting**: The [crafting count](../features/crafting) now accepts 1–999 instead of 1–10. Available slots and materials still limit the actual number of crafts.
+- **Desktop and logs**: Logs follow new entries after switching profiles. Closing the main window respects the tray preference. Desktop updates verify that the managed backend has stopped and report local Git reset errors without blaming the mirror.
+
+## 0.0.13
+
+[Client 0.0.13](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.13) supports client updates during setup and shows full logs on failure. New desktop installations default to WebSocket and start profiles marked for autostart after connecting. Android adds start and stop buttons in landscape mode.
+
+## 0.0.12.post1
+
+[Client 0.0.12.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.12.post1) restores automated taps and fullscreen touch on Android 17, fixes macOS disk image packaging, and improves backend updates and source diagnostics in Docker WebUI.
+
+## 0.0.11 and 0.0.11.post1
+
+[0.0.11](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11) adds migration from the legacy PyQt interface and signed Linux AppImages. [0.0.11.post1](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.11.post1) keeps desktop setup available when the old installation folder is inaccessible.
+
 ## 0.0.10
 
 This version adds signed Android client updates, stable backend defaults and device-local MirrorChyan CDK management, alongside client interaction and release-workflow improvements. See the [0.0.10 release page](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.10) for packages and publication status.

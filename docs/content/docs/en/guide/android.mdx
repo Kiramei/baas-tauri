@@ -22,9 +22,11 @@ Keep network access available on first launch. Confirm **Stable** to install the
 | Configuration synchronization | Finish authenticated profile/task synchronization                                 |
 | Backend update check          | Follow the selected channel and update policy; prepare a restarted backend before restoring scheduler state |
 
-Expand a stage to inspect its stdout/stderr terminal. A preparing indicator is not a completed installation. Home remains blocked until the current backend confirms its required resources are ready; failures stay on this page with logs and retry controls. Preserve the full error output before retrying. Do not force-close during download, extraction or an update.
+Tap the current stage to see all steps. You can expand the startup log to full screen or copy it. A line starting with `+00:01:05.008` was recorded 1 minute and 5.008 seconds after launch. A preparing indicator is not a completed installation. Home remains blocked until the current backend confirms its required resources are ready; failures stay on this page with logs and retry controls. Preserve the full error output before retrying. Do not force-close during download, extraction or an update.
 
-If the version check fails on the network, or startup is waiting for a long-running script, **Continue with verified local resources** is available only while local resources are verified and no backend files have been changed. This is an explicit choice. Once applying an update or restarting has failed, retry preparation; that shortcut cannot bypass recovery. OCR/resource preparation can take up to ten minutes, and post-update readiness has a separate fifteen-minute deadline. APK checks at startup and on the periodic timer are quiet; installing an APK still needs system confirmation.
+If the version check fails on the network, or startup is waiting for a long-running script, **Continue with verified local resources** is available only while local resources are verified and no backend files have been changed. This is an explicit choice. Once applying an update or restarting has failed, retry preparation; that shortcut cannot bypass recovery. OCR/resource preparation can take up to ten minutes, and post-update readiness has a separate fifteen-minute deadline.
+
+The client also checks the APK version when checking the backend at startup or when you check manually in Preferences. The startup page shows the APK result separately. Backend preparation continues while the check runs. If a new package is available, tap the install action in the notification and confirm in the Android installer.
 
 Ordinary runtime/profile data lives in app-private storage; granting broad shared-storage access is not the general fix for startup. Uninstalling/clearing app data can remove that runtime and profiles, so export needed profiles first.
 
@@ -172,7 +174,7 @@ Source/channel selection remains in Preferences. Startup progress distinguishes 
 | Symptom               | Check                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
 | APK cannot install    | Actual CPU ABI, Android version, trusted installation permission and existing package/signature |
-| Preparation fails     | Stage terminal, network/source and app-private storage                                          |
+| Preparation fails     | Startup log, network/source and app-private storage                                          |
 | Missing game          | Selected profile's exact regional package                                                       |
 | Shizuku unavailable   | Installed/running/granted are three separate states                                             |
 | Black screen, No frame updates or an older Live badge stuck at splash | Actual game Activity/display placement, repair build, native capture errors and ABI compatibility |
@@ -181,9 +183,9 @@ Source/channel selection remains in Preferences. Startup progress distinguishes 
 
 ### Sharing a Device with Desktop uiautomator2
 
-Android BAAS's local-device bridge listens on `127.0.0.1:7912` **on the Android device**. Its `/version` returns `baas-shizuku-display-1`. It serves the embedded runtime, requires a private token and has a different API from standard atx-agent. A normal desktop uiautomator2 client forwarding to the same device port can receive HTTP 403 followed by a `PIL.Image.open` decode error.
+In native capture mode, Android BAAS reads the game resolution from a virtual display screenshot. This works without starting atx-agent on the phone. Android BAAS allocates a free port on the device's `127.0.0.1` for the embedded runtime at startup. Desktop uiautomator2 can still reach standard atx-agent on device port `7912` through ADB forwarding. Pause tasks before switching clients to avoid sending conflicting inputs to the same game.
 
-Check which service owns that port. Do not disable bridge authentication or put the app's private token into a normal atx-agent client. To switch to desktop uiautomator2, stop tasks first, stop the Android BAAS process through system app information, verify the listener is released and then prepare standard atx-agent. Backgrounding its UI does not stop its service. Resolve the other service's port ownership before switching back to Android BAAS. Stopping a process interrupts that client's active background work.
+Older Android BAAS builds used a fixed port of `7912`. If startup fails with `EADDRINUSE` or desktop screenshots return HTTP 403, check `/version` on that port. A response of `baas-shizuku-display-1` identifies the BAAS local-device bridge. Upgrade Android BAAS, keep bridge authentication enabled, and keep the private token out of atx-agent clients.
 
 ## Emulator ABI Compatibility
 

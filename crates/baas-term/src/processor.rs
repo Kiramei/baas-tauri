@@ -362,7 +362,7 @@ fn spawn_detached_process_command(
         write_pid_file(Path::new(pid_file), pid)?;
     }
 
-    capture_detached_process_output(&mut child, task_id, region_id, renderer_tx);
+    capture_detached_process_output(&mut child, task_id, region_id, Some(renderer_tx));
 
     thread::spawn(move || {
         let _ = child.wait();
@@ -377,19 +377,19 @@ fn spawn_detached_process_command(
     Ok(0)
 }
 
-/// Drains both pipes and forwards their output to the current setup session.
+/// Keep draining both pipes after Setup hands off to the main window.
 pub fn capture_detached_process_output(
     child: &mut std::process::Child,
     task_id: &str,
     region_id: &str,
-    renderer_tx: &Sender<RendererEvent>,
+    renderer_tx: Option<&Sender<RendererEvent>>,
 ) {
     if let Some(stdout) = child.stdout.take() {
         spawn_output_reader(
             stdout,
             task_id.to_string(),
             region_id.to_string(),
-            renderer_tx.clone(),
+            renderer_tx.cloned(),
             0,
         );
     }
@@ -398,7 +398,7 @@ pub fn capture_detached_process_output(
             stderr,
             task_id.to_string(),
             region_id.to_string(),
-            renderer_tx.clone(),
+            renderer_tx.cloned(),
             0,
         );
     }
@@ -409,7 +409,7 @@ fn spawn_output_reader<R>(
     mut reader: R,
     task_id: String,
     region_id: String,
-    renderer_tx: Sender<RendererEvent>,
+    renderer_tx: Option<Sender<RendererEvent>>,
     tail_limit: usize,
 ) -> thread::JoinHandle<Vec<u8>>
 where
@@ -418,6 +418,8 @@ where
     thread::spawn(move || {
         let mut buffer = [0_u8; PROCESS_READ_BUFFER_BYTES];
         let mut tail = Vec::new();
+        #[cfg(feature = "desktop")]
+        let mut background = crate::renderer::OutputLog::default();
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) => break,
@@ -428,11 +430,22 @@ where
                         let discard = tail.len().saturating_sub(tail_limit);
                         tail.drain(..discard);
                     }
-                    let _ = renderer_tx.send(RendererEvent::Output {
+                    let event = RendererEvent::Output {
                         task_id: task_id.clone(),
                         region_id: region_id.clone(),
                         chunk: chunk.to_vec(),
-                    });
+                    };
+                    let unsent = match &renderer_tx {
+                        Some(tx) => match tx.send(event) {
+                            Ok(()) => continue,
+                            Err(error) => error.0,
+                        },
+                        None => event,
+                    };
+                    #[cfg(feature = "desktop")]
+                    background.record(&unsent);
+                    #[cfg(not(feature = "desktop"))]
+                    drop(unsent);
                 }
                 Err(_) => break,
             }
@@ -502,12 +515,12 @@ pub fn run_piped_command(
         );
         (child, stdout, stderr)
     };
-    spawn_output_reader(stdout, task_id.into(), region_id.into(), renderer_tx.clone(), 0);
+    spawn_output_reader(stdout, task_id.into(), region_id.into(), Some(renderer_tx.clone()), 0);
     let diagnostics = spawn_output_reader(
         stderr,
         task_id.into(),
         region_id.into(),
-        renderer_tx.clone(),
+        Some(renderer_tx.clone()),
         16 * 1024,
     );
     let exit = loop {

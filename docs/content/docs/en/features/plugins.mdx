@@ -1,21 +1,21 @@
 ---
 title: Plugins and Tools
-description: Install and trust plugins, configure the five bundled tools, and inspect job results.
+description: Install and trust plugins, configure bundled tools, and inspect job results.
 ---
 
-On desktop, open **Plugins** from navigation. On Android and narrow layouts, use **Preferences → General → Plugins**. The catalog shows bundled and installed packages, versions, compatibility, and permissions. Browsing or installing a ZIP does not require a selected profile; enabling, trusting, configuring, and running a plugin does.
+On desktop, open **Plugins** from the navigation rail and select a plugin below the profile list. On Android, open **Configuration → Plugins**. On narrow WebUI layouts, use **Settings → General → Plugins**. The catalog shows bundled and installed packages, versions, compatibility, and permissions. Browsing or installing a ZIP does not require a selected profile; enabling, trusting, configuring, and running a plugin does.
 
 ## Enable and Save
 
 1. Select a profile, open the plugin, and review its source and permissions.
-2. Enable it, edit its settings, and click **Save**. Check the result before leaving.
+2. Use the power button beside the plugin name to enable it, then edit its settings. Auto push saves edits automatically. Use **Save** for the other plugins that have settings.
 3. Run a specific action and inspect its queued, running, succeeded, failed, or cancelled state.
 
 Installed packages are shared by the backend. Enablement, settings, and external-code trust belong to each profile. Importing a profile retains its values but clears external-plugin trust and enablement for review.
 
 If another client changes the settings, saving can report a revision conflict. Reload and compare the changes before overwriting anything. Results from a replaced login session are not applied to the new session.
 
-## Five Bundled Tools
+## Bundled Tools
 
 | Plugin | Purpose | Before Running |
 | ------ | ------- | -------------- |
@@ -24,6 +24,8 @@ If another client changes the settings, saving can report a revision conflict. R
 | Equipment farming planner `baas.equipment-planner` | Plan farming from deficits, recalculate edited sweep strings, and calculate Eleph needs | Bundled drop data covers CN. Planning does not run sweeps; CN drop rates must not be assumed valid for other regions |
 | Schale inventory calculator `baas.inventory-calculator` | Solve placement probabilities on a 9×5 search board using revealed rectangles and rotation constraints | This solves a search puzzle; it does not recognize account material inventory. Resource-limit results do not contain invented probability estimates |
 | Home editor `baas.home-editor` | Show, hide, and reorder resources, tasks, and plugin shortcuts per profile | Drag or use movement buttons. Run controls, the Android game panel, and logs remain available |
+
+The client also offers a one-shot command to [restore original artwork](./maintenance) in Plugins.
 
 Future AP income is a forecast, not verified claimed inventory. Recheck and replan after interruption or a backend restart. Large mailboxes can take several minutes to scan. Device actions invalidate previous read caches.
 

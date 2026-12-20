@@ -1,6 +1,6 @@
 {
   "name": "baas-tauri",
-  "version": "0.0.13",
+  "version": "0.0.15",
   "license": "GPL-3.0-only",
   "type": "module",
   "workspaces": [
@@ -26,7 +26,7 @@
     "preview": "vite preview",
     "format": "prettier --write .",
     "lint": "eslint . --ext .ts,.tsx --ignore-pattern 'docs/**' && bun run i18n:check",
-    "test:android-bootstrap": "python scripts/tests/test_android_bootstrap_preserve.py",
+    "test:android-bootstrap": "node scripts/backend-runtime.mjs android bootstrap",
     "test:android-smoke": "bun scripts/android-smoke.mjs",
     "test:transport": "bun test tests/frontend",
     "i18n:check": "bun scripts/i18n.mjs check",
@@ -107,7 +107,7 @@
     "vite": "8.0.5",
     "vite-plugin-compression": "^0.5.1"
   },
-  "releaseVersion": "0.0.13",
+  "releaseVersion": "0.0.15",
   "patchedDependencies": {
     "ink@6.3.1": "baasx/patches/ink@6.3.1.patch"
   }

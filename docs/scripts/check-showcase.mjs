@@ -68,8 +68,11 @@ try {
         await button.click();
         assert.equal(await button.getAttribute("aria-pressed"), "false");
         assert.ok((await img.getAttribute("src")).endsWith("/dark/config-cafe.webp"));
+        await img.evaluate(image => image.decode());
       }
-      await images.first().scrollIntoViewIfNeeded();
+      // Reposition for the screenshot without waiting for a smooth scroll to settle.
+      await images.first().evaluate(image => image.scrollIntoView({ block: "center", behavior: "instant" }));
+      await images.first().waitFor({ state: "visible" });
       await page.screenshot({ path: path.join(cache, `${locale}-${theme}-${mobile ? "mobile" : "desktop"}-${route.replace("/", "-")}.png`) });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       results.push({ locale, theme, mobile, route, images: await images.count(), passed: true });

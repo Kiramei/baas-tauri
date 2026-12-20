@@ -26,6 +26,101 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+static OUTPUT_LOG: std::sync::OnceLock<fn(&str, &str)> = std::sync::OnceLock::new();
+
+/// Observe the original workflow output, before dashboard redraws and clipping.
+pub fn install_output_log(sink: fn(&str, &str)) {
+    let _ = OUTPUT_LOG.set(sink);
+}
+
+#[derive(Default)]
+pub(crate) struct OutputLog {
+    pending: HashMap<String, Vec<u8>>,
+}
+
+impl OutputLog {
+    pub(crate) fn record(&mut self, event: &RendererEvent) {
+        if let Some(log) = OUTPUT_LOG.get() {
+            self.record_to(event, *log);
+        }
+    }
+
+    fn record_to(&mut self, event: &RendererEvent, mut log: impl FnMut(&str, &str)) {
+        match event {
+            RendererEvent::TaskStarted(spec) => log(&spec.task_id, &spec.name),
+            RendererEvent::Output { task_id, chunk, .. } => {
+                let bytes = self.pending.entry(task_id.clone()).or_default();
+                bytes.extend_from_slice(chunk);
+                // Keep split Unicode and escape sequences together, without
+                // retaining an unbounded line from a child without newlines.
+                let end = bytes
+                    .iter()
+                    .rposition(|b| matches!(b, b'\n' | b'\r'))
+                    .map(|i| i + 1)
+                    .unwrap_or_else(|| {
+                        if bytes.len() >= 64 * 1024 {
+                            bytes.len()
+                        } else {
+                            0
+                        }
+                    });
+                if end > 0 {
+                    let mut line = String::new();
+                    append_plain_output(&mut line, &bytes[..end]);
+                    bytes.drain(..end);
+                    if !line.trim().is_empty() {
+                        log(task_id, &line);
+                    }
+                }
+            }
+            RendererEvent::TaskFinished {
+                task_id,
+                status,
+                error,
+                exit_code,
+                ..
+            } => {
+                if let Some(bytes) = self.pending.remove(task_id) {
+                    Self::flush(task_id, &bytes, &mut log);
+                }
+                let mut line = format!("[{status}]");
+                if let Some(code) = exit_code {
+                    let _ = write!(line, " exit code {code}");
+                }
+                if let Some(error) = error {
+                    let _ = write!(line, " {error}");
+                }
+                log(task_id, &line);
+            }
+            RendererEvent::SessionFinished { success } => {
+                for (id, bytes) in self.pending.drain() {
+                    Self::flush(&id, &bytes, &mut log);
+                }
+                log("workflow", if *success { "completed" } else { "failed" });
+            }
+            _ => {}
+        }
+    }
+
+    fn flush(id: &str, bytes: &[u8], mut log: impl FnMut(&str, &str)) {
+        if !bytes.is_empty() {
+            let mut line = String::new();
+            append_plain_output(&mut line, bytes);
+            log(id, &line);
+        }
+    }
+}
+
+impl Drop for OutputLog {
+    fn drop(&mut self) {
+        if let Some(log) = OUTPUT_LOG.get() {
+            for (id, bytes) in self.pending.drain() {
+                Self::flush(&id, &bytes, *log);
+            }
+        }
+    }
+}
+
 /// Returns the is csi final result.
 fn is_csi_final(ch: char) -> bool {
     matches!(ch, '\u{40}'..='\u{7e}')
@@ -360,6 +455,7 @@ pub fn renderer_loop(
     transcript: Option<Arc<Mutex<TerminalTranscript>>>,
 ) {
     let mut renderer = SessionRenderer::new(rows, cols);
+    let mut output_log = OutputLog::default();
     let mut task_started_at = HashMap::<String, DateTime<Utc>>::new();
     let mut pending_chunk = String::new();
     let mut finished = false;
@@ -380,6 +476,7 @@ pub fn renderer_loop(
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         };
+        output_log.record(&event);
         if matches!(event, RendererEvent::Shutdown) {
             emit_dashboard_chunk(&app, &session_id, &mut pending_chunk);
             break;
@@ -1119,6 +1216,33 @@ impl SessionRenderer {
 mod tests {
     use super::*;
     use crate::constants::DEFAULT_TASK_STEP_TOTAL;
+
+    #[test]
+    fn launch_log_captures_split_utf8_and_unfinished_output_before_session_exit() {
+        let mut output = OutputLog::default();
+        let mut lines = Vec::new();
+        let mut collect = |id: &str, line: &str| lines.push((id.to_owned(), line.to_owned()));
+        let bytes = "\x1b[32m更新\x1b[0m\rready\nlast".as_bytes();
+        for chunk in [&bytes[..2], &bytes[2..6], &bytes[6..]] {
+            output.record_to(
+                &RendererEvent::Output {
+                    task_id: "install".into(),
+                    region_id: "install".into(),
+                    chunk: chunk.to_vec(),
+                },
+                &mut collect,
+            );
+        }
+        output.record_to(&RendererEvent::SessionFinished { success: true }, collect);
+        assert_eq!(
+            lines,
+            [
+                ("install".to_owned(), "更新\nready\n".to_owned()),
+                ("install".to_owned(), "last".to_owned()),
+                ("workflow".to_owned(), "completed".to_owned()),
+            ]
+        );
+    }
 
     /// Handles the spec workflow.
     fn spec(task_id: &str, region_id: &str, step_index: u8, name: &str) -> TaskSpec {

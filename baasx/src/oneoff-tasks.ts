@@ -7,6 +7,7 @@ export const ONE_OFF_TASKS = [
   { id: "start_main_story", labelKey: "eventName.startMainStory" },
   { id: "start_group_story", labelKey: "eventName.startGroupStory" },
   { id: "start_mini_story", labelKey: "eventName.startMiniStory" },
+  { id: "start_event_recap_story", labelKey: "eventName.startEventRecapStory" },
   { id: "start_explore_activity_story", labelKey: "eventName.startExploreActivityStory" },
   { id: "start_explore_activity_mission", labelKey: "eventName.startExploreActivityMission" },
   { id: "start_explore_activity_challenge", labelKey: "eventName.startExploreActivityChallenge" },

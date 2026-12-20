@@ -1,24 +1,31 @@
-import React, { useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import React, { useContext, useMemo, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
 import {
   ConfigurationGroup,
   ConfigurationInput,
+  ConfigurationRow,
 } from "@/components/configuration/ConfigurationControls";
+import CButton from "@/components/ui/CButton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/Tabs";
 import { useWebSocketStore } from "@/store/WebsocketStore";
-import { serverMap } from "@/shared/GlobalUtilities";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
-import { toggleShopSlot } from "@/shared/ShopSelection";
-import "./shop-config.css";
+import {
+  getShopState,
+  shopKinds,
+  shopSelectionPatch,
+  toggleShopSlot,
+  type ShopGood,
+  type ShopKind,
+} from "@/shared/ShopSelection";
+import { ShopGoodsGrid, useShopTitles } from "./ShopGoodsGrid";
+import { OpenShopReview } from "./ShopReview";
 
-type TabKey = "common" | "tactical";
-type ShopCurrency = "creditpoints" | "pyroxene" | "tactical_challenge_coin" | "bounty_coin";
-type Goods = [string, number, string?];
 interface Draft {
   CommonShopList: number[];
+  CommonShopCatalog: ShopGood[];
   CommonShopRefreshTime: number | string;
   TacticalChallengeShopList: number[];
+  TacticalChallengeShopCatalog: ShopGood[];
   TacticalChallengeShopRefreshTime: number | string;
 }
 const serialize = (draft: Draft) =>
@@ -26,119 +33,96 @@ const serialize = (draft: Draft) =>
     ? null
     : { ...draft };
 
-/** Item positions follow the game's four-column shop; selection remains an ordered 0/1 array. */
+const refreshCount = (value: unknown) => Math.max(0, Math.min(3, Math.trunc(Number(value)) || 0));
+
 const ShopConfig: React.FC<{ profileId: string; onClose: () => void }> = ({ profileId }) => {
   const { t } = useAppTranslation();
+  const titles = useShopTitles();
+  const openReview = useContext(OpenShopReview);
   const staticConfig = useWebSocketStore((state) => state.staticStore);
   const settings = useWebSocketStore((state) => state.configStore[profileId]);
-  const server = serverMap[settings.server];
-  const commonGoods: Goods[] = staticConfig.common_shop_price_list?.[server] ?? [];
-  const tacticalGoods: Goods[] = staticConfig.tactical_challenge_shop_price_list?.[server] ?? [];
-  const definitions = {
-    common: {
-      title: t("commonShop.title"),
-      listKey: "CommonShopList",
-      refreshKey: "CommonShopRefreshTime",
-      goods: commonGoods,
-    },
-    tactical: {
-      title: t("tacticalShop.title"),
-      listKey: "TacticalChallengeShopList",
-      refreshKey: "TacticalChallengeShopRefreshTime",
-      goods: tacticalGoods,
-    },
-  } as const;
-  const currencyNames: Record<ShopCurrency, string> = {
-    creditpoints: t("property.credits"),
-    pyroxene: t("property.pyroxene"),
-    tactical_challenge_coin: t("property.coin.arena"),
-    bounty_coin: t("property.coin.commission"),
-  };
+  const shops = useMemo(
+    () => shopKinds.map((kind) => getShopState(kind, settings, staticConfig)),
+    [settings, staticConfig]
+  );
   const ext = useMemo<Draft>(
     () => ({
-      CommonShopList: settings.CommonShopList ?? Array(commonGoods.length).fill(0),
-      CommonShopRefreshTime: settings.CommonShopRefreshTime ?? 0,
-      TacticalChallengeShopList:
-        settings.TacticalChallengeShopList ?? Array(tacticalGoods.length).fill(0),
-      TacticalChallengeShopRefreshTime: settings.TacticalChallengeShopRefreshTime ?? 0,
+      CommonShopList: settings.CommonShopList ?? [],
+      CommonShopCatalog: settings.CommonShopCatalog ?? [],
+      CommonShopRefreshTime: refreshCount(settings.CommonShopRefreshTime),
+      TacticalChallengeShopList: settings.TacticalChallengeShopList ?? [],
+      TacticalChallengeShopCatalog: settings.TacticalChallengeShopCatalog ?? [],
+      TacticalChallengeShopRefreshTime: refreshCount(settings.TacticalChallengeShopRefreshTime),
     }),
-    [settings, commonGoods.length, tacticalGoods.length]
+    [settings]
   );
   const [draft, setDraft] = useConfigurationDraft(profileId, "shop", ext, { serialize });
-  const [tab, setTab] = useState<TabKey>("common");
+  const [tab, setTab] = useState<ShopKind>(
+    () => shops.find((shop) => shop.mode !== "none")?.kind ?? "common"
+  );
   return (
     <Tabs
       value={tab}
-      onValueChange={(value) => setTab(value as TabKey)}
+      onValueChange={(value) => setTab(value as ShopKind)}
       className="shop-config space-y-6"
     >
       <TabsList className="grid w-full grid-cols-2">
-        <TabsTrigger value="common">{definitions.common.title}</TabsTrigger>
-        <TabsTrigger value="tactical">{definitions.tactical.title}</TabsTrigger>
+        {shops.map((shop) => (
+          <TabsTrigger key={shop.kind} value={shop.kind}>
+            {titles[shop.kind]}
+          </TabsTrigger>
+        ))}
       </TabsList>
-      {(["common", "tactical"] as const).map((key) => {
-        const definition = definitions[key];
-        return (
-          <TabsContent key={key} value={key}>
-            <ConfigurationGroup title={definition.title}>
-              <ConfigurationInput
-                label={t("commonShop.refreshTimes")}
-                description={t("description.commonShop.refresh")}
-                type="number"
-                min={0}
-                max={5}
-                value={draft[definition.refreshKey]}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === "" || Number.isFinite(Number(value)))
+      {shops.map((shop) => (
+        <TabsContent key={shop.kind} value={shop.kind}>
+          <ConfigurationGroup title={titles[shop.kind]}>
+            {shop.mode !== "none" ? (
+              <ConfigurationRow
+                label={t("shopReview.title")}
+                description={t("shopReview.paused")}
+                className="configuration-row-action"
+              >
+                <CButton variant="secondary" onClick={() => openReview(profileId, shop.kind)}>
+                  {t("shopReview.review")}
+                </CButton>
+              </ConfigurationRow>
+            ) : (
+              <>
+                <ConfigurationInput
+                  label={t("commonShop.refreshTimes")}
+                  description={t("description.commonShop.refresh")}
+                  type="number"
+                  min={0}
+                  max={3}
+                  value={draft[shop.refreshKey]}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === "" || Number.isFinite(Number(value)))
+                      setDraft((current) => ({
+                        ...current,
+                        [shop.refreshKey]: value === "" ? "" : refreshCount(value),
+                      }));
+                  }}
+                />
+                <ShopGoodsGrid
+                  title={titles[shop.kind]}
+                  goods={shop.goods}
+                  selection={draft[shop.listKey]}
+                  onToggle={(index) =>
                     setDraft((current) => ({
                       ...current,
-                      [definition.refreshKey]:
-                        value === "" ? "" : Math.max(0, Math.min(5, Math.trunc(Number(value)))),
-                    }));
-                }}
-              />
-              <div className="shop-goods-grid" role="group" aria-label={definition.title}>
-                {definition.goods.map(([name, price, rawCurrency], index) => {
-                  const currency = rawCurrency ?? "tactical_challenge_coin";
-                  const enabled = draft[definition.listKey][index] === 1;
-                  return (
-                    <button
-                      type="button"
-                      key={`${name}:${index}`}
-                      className="shop-goods-item"
-                      aria-pressed={enabled}
-                      aria-label={`${name}: ${price} ${currencyNames[currency as ShopCurrency] ?? currency}`}
-                      onClick={() =>
-                        setDraft((current) => {
-                          return {
-                            ...current,
-                            [definition.listKey]: toggleShopSlot(
-                              current[definition.listKey],
-                              index
-                            ),
-                          };
-                        })
-                      }
-                    >
-                      <span className="shop-goods-heading">
-                        <span className="shop-goods-name">{name}</span>
-                        <span className="shop-goods-selected" aria-hidden="true">
-                          {enabled && <Check size={12} strokeWidth={2.5} />}
-                        </span>
-                      </span>
-                      <span className="shop-goods-price">
-                        <span>{price.toLocaleString()}</span>
-                        <span>{currencyNames[currency as ShopCurrency] ?? currency}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </ConfigurationGroup>
-          </TabsContent>
-        );
-      })}
+                      ...shopSelectionPatch(
+                        shop,
+                        toggleShopSlot(current[shop.listKey], index, shop.goods.length)
+                      ),
+                    }))
+                  }
+                />
+              </>
+            )}
+          </ConfigurationGroup>
+        </TabsContent>
+      ))}
     </Tabs>
   );
 };

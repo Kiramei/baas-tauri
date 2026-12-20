@@ -30,6 +30,10 @@ test("structured credential fields and their duplicate values are scrubbed witho
 
 test("config pointer credential reads and writes are scrubbed contextually", () => {
   const redactor = createRedactor();
+  const gotify = { path: "/push_gotify_token", value: "private-gotify-token" };
+  assert.equal(redactor.arguments("config_set", gotify).value, REDACTED);
+  assert.equal(redactor.result("config_get", gotify, gotify.value), REDACTED);
+  assert.equal(redactor.text("X-Gotify-Key: untracked-key"), `X-Gotify-Key: ${REDACTED}`);
   const args = {
     profile: "sensei",
     path: "/notifications/push_wecom",

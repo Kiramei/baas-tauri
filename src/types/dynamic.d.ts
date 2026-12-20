@@ -48,6 +48,8 @@ export interface DynamicConfig {
   push_serverchan: string;
   push_feishu: string;
   push_wecom: string;
+  push_gotify_url: string;
+  push_gotify_token: string;
   push_telegram_bot_token: string;
   push_telegram_chat_id: string;
   push_telegram_proxy: string;
@@ -91,8 +93,10 @@ export interface DynamicConfig {
   activity_sweep_times: string;
   TacticalChallengeShopRefreshTime: string;
   TacticalChallengeShopList: number[];
+  TacticalChallengeShopCatalog?: [string, number][];
   CommonShopRefreshTime: string;
   CommonShopList: number[];
+  CommonShopCatalog?: [string, number, string?][];
   final_restriction_rls?: FinalRestrictionRlsStatus;
   final_restriction_rls_employ_formation_method: "default" | "copy_clear_unit";
   final_restriction_rls_employ_formation_copy_clear_unit_max_unavailable_student_count: number;

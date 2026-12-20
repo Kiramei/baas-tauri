@@ -11,6 +11,8 @@ import {
 } from "@/shared/PluginTools";
 import type { JsonValue, PluginSchema } from "@/shared/Plugins";
 
+const ITEM_GROUPS = Array.from("ABC");
+
 export function InventoryToolForm({
   schema,
   value,
@@ -41,10 +43,11 @@ export function InventoryToolForm({
       });
   };
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="settings-block min-w-0 space-y-3">
       <PluginSchemaForm
         schema={{ type: "object", properties: { items: schema.properties?.items ?? {} } }}
         value={{ items: input.items ?? [] }}
+        records={{ "$.items": { rowLabels: ITEM_GROUPS } }}
         disabled={disabled}
         onInvalid={onInvalid}
         onChange={(next) => {
@@ -57,25 +60,31 @@ export function InventoryToolForm({
         <Button
           size="sm"
           variant={mode === "empty" ? "default" : "outline"}
+          className="text-xs"
+          aria-pressed={mode === "empty"}
           disabled={disabled}
           onClick={() => setMode("empty")}
         >
           {t("pluginTools.inventory.empty")}
         </Button>
-        {[0, 1, 2].map((group) => (
+        {ITEM_GROUPS.map((group, index) => (
           <Button
             key={group}
             size="sm"
-            variant={mode === group ? "default" : "outline"}
+            variant={mode === index ? "default" : "outline"}
+            className="text-xs"
+            aria-pressed={mode === index}
             disabled={disabled}
-            onClick={() => setMode(group)}
+            onClick={() => setMode(index)}
           >
-            {t("pluginTools.inventory.group", { group: "ABC"[group] })}
+            {t("pluginTools.inventory.group", { group })}
           </Button>
         ))}
         <Button
           size="sm"
           variant={mode === "clear" ? "default" : "outline"}
+          className="text-xs"
+          aria-pressed={mode === "clear"}
           disabled={disabled}
           onClick={() => setMode("clear")}
         >
@@ -84,6 +93,7 @@ export function InventoryToolForm({
         <Button
           size="sm"
           variant="outline"
+          className="text-xs"
           aria-pressed={rotated}
           disabled={disabled || typeof mode !== "number"}
           onClick={() => setRotated((current) => !current)}
@@ -116,7 +126,7 @@ export function InventoryToolForm({
                 aria-pressed={Boolean(piece) || empty}
                 className={`aspect-square min-h-7 rounded-md border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${piece ? "border-primary/50 bg-primary/15 text-primary" : empty ? "border-border bg-secondary text-muted-foreground" : "border-border bg-background hover:bg-secondary"}`}
               >
-                {piece ? "ABC"[piece.item_index] : empty ? "×" : "·"}
+                {piece ? ITEM_GROUPS[piece.item_index] : empty ? "×" : "·"}
               </button>
             );
           })}

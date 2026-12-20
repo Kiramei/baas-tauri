@@ -955,6 +955,16 @@ pub fn launch_backend_shm_command(
     shm_name: &str,
 ) -> CommandSpec {
     let mut command = launch_backend_command(config, port);
+    #[cfg(target_os = "macos")]
+    if needs_legacy_macos_peer(&config.baas_root()) {
+        let launcher = config
+            .baas_root()
+            .join(".baas-updater/darwin/launch_shm.py");
+        let launcher = std::path::absolute(&launcher).unwrap_or(launcher);
+        command
+            .args
+            .insert(0, launcher.to_string_lossy().into_owned());
+    }
     command.args.push("--shm-name".to_string());
     command.args.push(shm_name.to_string());
     command
@@ -993,7 +1003,9 @@ pub fn validate_backend_shm_support(config: &UpdaterConfig) -> UpdaterResult<()>
         )));
     }
     #[cfg(target_os = "macos")]
-    install_macos_shm_adapter(&root)?;
+    if needs_legacy_macos_peer(&root) {
+        prepare_legacy_macos_peer(&root)?;
+    }
     #[cfg(target_os = "linux")]
     {
         let native =
@@ -1009,27 +1021,34 @@ pub fn validate_backend_shm_support(config: &UpdaterConfig) -> UpdaterResult<()>
     Ok(())
 }
 
-/// Keep the Darwin peer with the desktop build, including after backend updates.
+/// The backend owns Darwin dispatch. A private launcher supports older SHM releases.
 #[cfg(target_os = "macos")]
-fn install_macos_shm_adapter(root: &Path) -> UpdaterResult<()> {
-    let native = root.join("service/transport/shm_native.py");
-    let mut source = fs::read_to_string(&native)?;
-    const DISPATCH: &str = "\n# BAAS desktop macOS shared-memory adapter\nimport sys as _baas_shm_sys\nif _baas_shm_sys.platform == 'darwin':\n    from .shm_macos import MacSharedMemorySession as SharedMemorySession\n";
-    let adapter = root.join("service/transport/shm_macos.py");
-    let bundled = include_str!("../runtime/shm_macos.py");
-    let replace = |path: &Path, content: &str| -> UpdaterResult<()> {
-        use std::io::Write;
-        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
-        file.write_all(content.as_bytes())?;
-        file.persist(path).map_err(|error| error.error)?;
-        Ok(())
-    };
-    if fs::read_to_string(&adapter).ok().as_deref() != Some(bundled) {
-        replace(&adapter, bundled)?;
-    }
-    if !source.contains("# BAAS desktop macOS shared-memory adapter") {
-        source.push_str(DISPATCH);
-        replace(&native, &source)?;
+fn needs_legacy_macos_peer(root: &Path) -> bool {
+    root.join("service/transport/shm_native.py").is_file()
+        && !root.join("service/transport/shm_macos.py").is_file()
+}
+
+#[cfg(target_os = "macos")]
+fn prepare_legacy_macos_peer(root: &Path) -> UpdaterResult<()> {
+    use std::io::Write;
+    let directory = root.join(".baas-updater/darwin");
+    fs::create_dir_all(&directory)?;
+    for (name, content) in [
+        (
+            "launch_shm.py",
+            include_bytes!(concat!(env!("OUT_DIR"), "/launch_shm.py")).as_slice(),
+        ),
+        (
+            "shm_macos.py",
+            include_bytes!(concat!(env!("OUT_DIR"), "/shm_macos.py")).as_slice(),
+        ),
+    ] {
+        let path = directory.join(name);
+        if fs::read(&path).ok().as_deref() != Some(content) {
+            let mut temp = tempfile::NamedTempFile::new_in(&directory)?;
+            temp.write_all(content)?;
+            temp.persist(path).map_err(|error| error.error)?;
+        }
     }
     Ok(())
 }
@@ -1765,27 +1784,21 @@ mod tests {
         {
             let native = root.path().join("service/transport/shm_native.py");
             let adapter = root.path().join("service/transport/shm_macos.py");
-            let installed = fs::read_to_string(&native).unwrap();
+            assert_eq!(fs::read_to_string(&native).unwrap(), "");
+            assert!(!adapter.exists());
+            let legacy = launch_backend_shm_command(&config, 8190, "example");
+            assert!(legacy.args[0].ends_with("launch_shm.py"));
+            assert!(Path::new(&legacy.args[0]).is_file());
+            assert!(legacy.args[1].ends_with("main.service.py"));
+
+            // An upgrade supplies its own peer. Never overwrite its dispatch or adapter.
+            fs::write(&native, "# upstream dispatch").unwrap();
+            fs::write(&adapter, "# upstream peer").unwrap();
             validate_backend_shm_support(&config).unwrap();
-            assert_eq!(fs::read_to_string(&native).unwrap(), installed);
-            assert!(
-                fs::read_to_string(&adapter)
-                    .unwrap()
-                    .contains("class MacSharedMemorySession")
-            );
-            // Simulate a repository update replacing both patched files.
-            fs::write(&native, "# upstream update\n").unwrap();
-            fs::write(&adapter, "# stale adapter\n").unwrap();
-            validate_backend_shm_support(&config).unwrap();
-            assert!(
-                fs::read_to_string(&native)
-                    .unwrap()
-                    .contains("from .shm_macos import")
-            );
-            assert_eq!(
-                fs::read_to_string(&adapter).unwrap(),
-                include_str!("../runtime/shm_macos.py")
-            );
+            let current = launch_backend_shm_command(&config, 8190, "example");
+            assert!(current.args[0].ends_with("main.service.py"));
+            assert_eq!(fs::read_to_string(&native).unwrap(), "# upstream dispatch");
+            assert_eq!(fs::read_to_string(&adapter).unwrap(), "# upstream peer");
         }
         fs::remove_file(root.path().join("service/transport/shm_server.py")).unwrap();
         assert!(

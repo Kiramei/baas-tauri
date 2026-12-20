@@ -58,6 +58,9 @@ commands.allow = [
   "android_open_shizuku",
   "android_set_system_bars",
   "system_logs_snapshot",
+  "launch_logs_list",
+  "launch_logs_open",
+  "launch_logs_record",
   "system_logs_clear",
   "system_logs_ingest_frontend",
 ]

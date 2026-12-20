@@ -44,7 +44,11 @@ test("configuration audit covers every registered category and current editor dr
   expect(coverage.sections.map((section) => section.id).sort()).toEqual(
     CONFIGURATION_SECTIONS.map((section) => section.id).sort()
   );
-  for (const section of coverage.sections) {
+  expect(coverage.pluginTools.map((tool) => tool.id).sort()).toEqual([
+    "baas.auto-push",
+    "baas.restore-artwork",
+  ]);
+  for (const section of [...coverage.sections, ...coverage.pluginTools]) {
     const source = readFileSync(new URL(section.source, root), "utf8");
     expect(draftFields(section.source).sort(), section.id).toEqual(
       Object.keys(section.fields).sort()
