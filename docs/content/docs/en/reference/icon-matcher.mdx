@@ -1,0 +1,227 @@
+---
+title: Shared Icon Matcher & Auto Formation
+description: OCR-free icon recognition regions, pure-geometry masks, 3-stage batched Masked ZNCC pipeline, zero-bias calibration, and offline developer CLI for Lesson, Crafting, and Formation.
+---
+
+This page documents the shared icon matching engine (`core/matcher/`), the L1–L3 auto-formation pipeline, and the unified offline developer toolchain (`develop_tools/icon_matcher/`) in `blue_archive_auto_script`. All coordinates and thresholds assume a **lossless `1280x720` 16:9 BGR screenshot** (`nemu` / `adb` / `uiautomator2`; lossy `scrcpy` and HDR are prohibited). Non-720p frames are rescaled proportionally via `ensure_720p()`.
+
+<Callout type="info" title="Related References">
+  See [Auto Fight and Recognition Development](./auto-fight-dev) for the new-UI calibration debug report standard and slanted-parallelogram dimmed-card detection; see [Backend Development](./backend-development) for backend task contracts.
+</Callout>
+
+## 1. Supported Recognition Regions & Pure-Geometry Masks
+
+All static masks are deterministically generated in `core/matcher/mask_standards.py` from pure geometry (`para()` parallelogram + rectangle/circle cutouts). **Residual-driven automatic hole carving is forbidden**, and masks **never carve global holes for server-localized text** (such as CN disc `绝技` vs Global/JP `EX`).
+
+### 1.1 Lesson (`All Locations` 3×3 Grid)
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig1_lesson_regions_and_mask.png"
+  alt="Lesson 3x3 All Locations recognition regions and lesson_student pure-geometry mask"
+/>
+
+- **Surface**: `All Locations` (`lesson_all-locations`), displaying all 9 rooms without scrolling.
+- **Regions** (`core/matcher/lesson_matcher.py`): `9` rooms × `3` fixed `68x60` slots (`27` slots total), computed with zero-bias float-rounded pitches to eliminate cumulative cross-column/row drift:
+  - `x1 = round(143.95 + (room % 3) * 344.20 + slot * 72.20)`
+  - `y1 = round(254.37 + (room // 3) * 151.35)` (`y = 254 / 406 / 557`)
+- **Empty-slot pre-filter**: Core grayscale std `< 14.0` and `S_p90 < 20.0` skips empty slots before ZNCC.
+- **Static Mask `lesson_student` (`1,758 px`, `43.1%`)**: Preserves the face and headwear while clearing the bottom-right affinity heart/rank badge `[42:68, 33:60]` and rounded corners across all 5 servers.
+- **Zero-bias affine**: Single `lesson_CN` profile (`scale = 0.4900, tx = 7.110, ty = 0.580`, `work_downsample = 1.0`, `pad = ±3`, conditional expansion `±6`), pixel-identical across all 5 servers.
+
+### 1.2 Crafting (Phase 1 / 2 / 3 Material Grid)
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig2_crafting_regions_and_m5.png"
+  alt="Crafting 124x98 regions, create.py count-bar alignment, Design A+ mask, 516px pure-backdrop HSV belt, and 2D backdrop composite"
+/>
+
+- **Surface**: Crafting Chamber Phase 1, Phase 2, and Phase 3 right-hand material list.
+- **Regions** (`core/matcher/crafting_matcher.py`):
+  - `viewport_rect = [694, 138, 1244, 545]`; 4 zero-bias columns `col_x = [701, 837, 974, 1110]`, `124x98` card slots, exact pitch `row_pitch_exact = 146.12` (`row_pitch = 146`).
+  - **`module/create.py` integration**: After `get_item_position()` locates count bars `(bar_x, bar_y)`, all pending slots on the current frame are mapped via `y1 = bar_y - 99` and matched in a single `match_crafting_slots_batch()` call (`y1 <= 140` clipped top rows remain skipped).
+- **Static Mask `crafting` (Design A+, `4,243 px`, `34.9%`)**:
+  - Bottom cutoff `yb = 67` blocks 1–4 digit stock counts (e.g. `x1843`) and bottom-left star badges;
+  - Top-right uses **dual-circle tight cutouts**: `(108, 14, r=24)` clears the selected red `-` button and `(95, 21, r=18)` clears the blue interactive `☺` badge while preserving disc wings and academy crests.
+- **Zero-foreground pure-backdrop HSV belt (`516 px`)**: Intersects the safe card interior (minus top-right badges) with pixels whose full-catalog RGBA alpha occupancy is `< 3%`, guaranteeing 100% pure rarity backdrop sampling and eliminating historical left-border `R -> N` misclassifications.
+- **2D Real Backdrop Compositing (Gate 2 M5)**: Alpha-composites SchaleDB RGBA icons over empirical 65th-percentile ghost-free 2D backdrops `backdrop_2d_{N,R,SR,SSR}.png` (preserving both slanted triangular backdrop facets) and evaluates ZNCC at `work_downsample = 0.5`.
+
+### 1.3 Formation (Quick Formation `4+2` & Final Restriction Release `6+4`)
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig3_formation_regions_and_masks.png"
+  alt="Formation regions (toolbar, scrollbar click track, candidate grid, bottom bar, dual-form left panel) and 3 student masks"
+/>
+
+- **Surfaces**: Standard / Raid Quick Formation popup (`mode="qf"`, `4+2`) and Final Restriction Release popup (`mode="frr"`, `6+4`).
+- **Coordinated Regions** (`core/matcher/formation_matcher.py`):
+  1. **Top toolbar** (text-free icon/color heuristics across all 5 servers; `QF y=143..175`, `FRR y=193..225`): `STRIKER/SPECIAL` tab fill (`(630, cy)` / `(754, cy)`), dirty filter funnel `▽` (`CN x=822..856`, `Global/JP x=867..901` due to CN lacking the `🔍` search icon; bright blue `B-R > 80` pixels `>= 120`), sort direction `≡↓ / ≡↑`, and compact-view toggle `|| / 田`.
+  2. **Right scrollbar click track**: `x = 1247`, clicking bottom (`y = 505`) or top (`y = 208/256`) triggers deterministic Unity page steps (~2 rows with 1-row overlap, zero inertia); EOF is detected via viewport mean pixel diff `< 2.0`.
+  3. **Candidate grid (`6x3` compact)**: Zero-bias `col_x = [582, 693, 804, 915, 1026, 1137]`, `96x82`, `row_pitch = 104` compact (`152` default); detects green selected borders, other-squad grey badges `1/2/3/4`, and slanted-parallelogram dimmed cards (`is_dimmed_student_card()`, see [Auto Fight and Recognition Development](./auto-fight-dev)). `read_candidate_grid()` defaults to `skip_dimmed=True` (skipping ZNCC on dimmed cards); pass `skip_dimmed=False` when dimmed-card identities are needed.
+  4. **Bottom squad bar**: `QF 4+2` (`88x78`, `F0..F3=[26,116,206,296]`, `B0..B1=[390,480]`) and `FRR 6+4` (`84x74`, `F0..F5=[26,112,198,283,369,455]`, `B0..B3=[544,630,716,801]`), pixel-identical across all 5 servers, plus empty-slot, leader `L`, and dual-form badge checks.
+  5. **Left detail panel (static dual-form authority)**: Amber style-switch button `[502, 182, 550, 248]`, static role badge `[165, 260, 210, 296]` (separating Hoshino (Armed) solid `Tanker` shield vs hollow `DamageDealer` crosshair), and button numeral box `[504, 218, 548, 244]`.
+- **3 Pure-Geometry Student Masks** (all clear top `Lv.`, bottom-left stars, bottom-right white role trapezoid, and bottom attack-type bar):
+  - `qf_cand`: `96x82`, `2,723 px` (`34.6%`, also clears top-right green check / squad number)
+  - `qf_bottom`: `88x78`, `2,619 px` (`38.2%`)
+  - `frr_bottom`: `84x74`, `2,322 px` (`37.4%`)
+- **Dual Affine Profiles**: Candidate grids maintain `CN` (`s=0.6477, tx=8.429, ty=-0.628`) and `JP_Global` (`s=0.6453, tx=7.228, ty=1.675`) profiles to account for the real `~2.3 px` CN vertical portrait offset, while `qf_bottom` (`s=0.6475`) and `frr_bottom` (`s=0.6139`) are identical across all 5 servers. All formation matchers run at `work_downsample = 0.5` (exact 2:1 `INTER_AREA` fast path).
+
+### 1.4 Filter Reset & Starting Skill Popups
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig4_popups_filter_and_start_skill.png"
+  alt="Dirty filter reset popup and starting skill popup (CN 3-slot, Global 5-slot, FRR right page)"
+/>
+
+- **Filter popup**: Detected via the left pale-blue sidebar and bottom blue Confirm button; executes `Filter` `(145, 155)` → `Reset All` `(1110, 162)` → `Confirm` `(764, 592)` (pixel-identical on CN and Global).
+- **Starting Skill popup**: Aligns cards 1:1 to non-empty bottom slots via the red/blue header bars; dynamically counts active skill slots (`count_start_skill_slots()`: CN QF = 3, Global/JP QF = 5, FRR = 5); performs a single left swipe for FRR teams with `> 6` members, always **deselecting excess skills before selecting new ones** to avoid hitting the slot cap.
+
+---
+
+## 2. 3-Stage Batched Masked ZNCC Pipeline
+
+```mermaid
+flowchart TD
+    In["Lossless 1280x720 frame + slot bboxes"] --> Loc{"Scrollable grid?"}
+    Loc -- "Yes (Crafting / Candidate)" --> R1D["1D periodic row_anchor phase<br/>+ row_pitch_exact + multipage x_shift guard"]
+    Loc -- "No (Lesson / Bottom Bar)" --> Pre["Empty / Slanted-Parallelogram Dimmed Filter<br/>(Parallelogram RGB<=140, default skip_dimmed=True)"]
+    R1D --> Pre
+    Pre --> S0{"Stage 0: Rarity pruning?"}
+    S0 -- "Yes (Crafting only)" --> HSV["516px zero-FG pure-backdrop HSV<br/>ranked Top-K tiers (N/R/SR/SSR)"]
+    S0 -- "No (Students)" --> S1A
+    HSV --> S1A["Stage 1A: Batched 9-pt coarse probe {-2, 0, +2}^2<br/>(4-phase 2:1 downsample + single GEMM)"]
+    S1A --> Fast{"High-confidence fast-pass?<br/>(s1 >= fast_s1 & m >= fast_m)"}
+    Fast -- "Yes (80%+ slots)" --> Dec
+    Fast -- "No (pending slots only)" --> S1B["Stage 1B: Batched 40-shift completion to +-3 px<br/>+ zero-recompute Top-2 tier fallback (s1 < 0.72)"]
+    S1B --> Wall{"Stage 1C wall-hit expansion?<br/>max(|dx|,|dy|)==3 & (s1<0.80 or m<0.15)"}
+    Wall -- "Yes (0.7% slots)" --> S1C["Directional expansion up to +-6 px"]
+    Wall -- "No" --> Gate
+    S1C --> Gate{"Stage 2 gate:<br/>m < 0.15 or s1 < 0.65?"}
+    Gate -- "No" --> Dec
+    Gate -- "Yes" --> S2["Stage 2 refine: 0.6*BGR + 0.4*Sobel_XY<br/>+ Foreground-Alpha Focus + Discriminative |T1-T2|"]
+    S2 --> Dec{"Alias-aware Top-2 acceptance:<br/>s1 >= s1_min & m >= margin_min?"}
+    Dec -- "Yes" --> OK["MATCH (canonical_uid)"]
+    Dec -- "No" --> UNK["UNKNOWN (Fail-Closed, FAR=0)"]
+```
+
+### Key Algorithmic Mechanisms
+
+1. **3-Stage Coarse-to-Fine Batched Funnel (`core/matcher/engine.py:match_slots_batch`)**:
+   - **Stage 1A (9-point probe)**: Packs all active slots on a frame at `{-2, 0, +2}^2` into one `(N_slots * 9, K_pix * 3)` matrix and evaluates a single BLAS GEMM against contiguous cached gallery banks (`pool_key`). Over `80%` of slots pass immediately without touching the remaining 40 shifts.
+   - **Stage 1B (40-shift completion + zero-recompute tier fallback)**: Evaluates the remaining 40 shifts inside `±3 px` in one batched GEMM for pending slots only. For Crafting, if single-tier `bgr_s1 < 0.72`, Top-2 tiers are sliced from the already-computed full GEMM matrix with **zero recomputation**.
+   - **Stage 1C (`±6 px` directional wall-hit expansion)**: Triggered strictly when a slot hits the `±3 px` boundary (`max(|dx|, |dy|) == 3`) with low confidence (`s1 < 0.80` or `margin < 0.15`), expanding search directionally up to `expand_pad = 6 px` (`0.69%` trigger rate across 5 servers, `FAR = 0`).
+   - **4-Phase 2:1 Downsampling & In-Place Row Normalization**: At `work_downsample = 0.5`, each padded slot crop is pre-downsampled once per `(ox, oy) ∈ {0, 1}^2` phase so all 49 shifts become zero-copy array slices without repeated `cv2.resize` calls.
+2. **Stage 2 Hard-Case Refinement**:
+   - Fuses `0.60 * BGR + 0.40 * Sobel_XY` when `margin < 0.15` or `s1 < 0.65`;
+   - For Crafting items, layers **Foreground-Alpha Focus** (isolating item foreground pixels) and **Discriminative Pixel Focus `|T1 - T2|`** (bottom-right heatmap below: masks out shared BD/Tech-Note covers and scores strictly on differing academy crests).
+3. **Alias-Aware Top-2 & Fail-Closed Acceptance**:
+   - Skips entries sharing the same `canonical_uid` (e.g. dual-form `student:10098` / `10099`) when computing `margin = s1 - s2`;
+   - Below acceptance thresholds (`s1 >= 0.45, m >= 0.05` for students; `s1 >= 0.48, m >= 0.06` for crafting), returns `UNKNOWN` (`FAR = 0`, Open-Set OOG `0/26`).
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig5_edge_cases_and_discriminative_focus.png"
+  alt="Real game edge cases (dirty filter, dual-form badge blink vs static role, parallelogram dimmed card, other-squad badge, empty slot + leader shift) and Stage 2 discriminative pixel heatmap"
+/>
+
+---
+
+## 3. Zero-Bias Multi-Sample Calibration & Acceptance Gate
+
+Single-sample fits or integer-truncated pitches introduce `1–2 px` systematic offsets that push centered icons against the `±3 px` boundary. Production profiles (`calibration_version = zero_bias_v2`) are fitted via **center-pivoted `(W/2, H/2)` multi-sample trimmed-Huber coordinate descent** (`develop_tools/icon_matcher/calibrate.py`) and gated by three mandatory checks:
+
+- **Global median residual**: `|median(subpixel_dx)| <= 0.30 px` and `|median(subpixel_dy)| <= 0.30 px` per view (all 8 production views measure `<= 0.041 px`);
+- **Cross-row/column span**: Median residual span across columns and rows `<= 0.50 px` (via exact `col_x` and `row_pitch_exact`);
+- **Red-Cyan Anaglyph visual verification**: Game crop in red channel vs zero-shift warped template in cyan channel must show clean grey-white facial/icon edges with zero chromatic ghosting.
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/recalib_fig1_shift_comparison.png"
+  alt="Before vs after zero-bias subpixel residual comparison across all 8 views"
+/>
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/recalib_fig2_anaglyph_before_after.png"
+  alt="Before vs after red-cyan anaglyph visual alignment check"
+/>
+
+---
+
+## 4. 5-Server Offline Benchmark & Scope Boundaries
+
+### 4.1 Production 5-Server Offline Regression (`develop_tools.icon_matcher eval`)
+
+| View | Slots | Top-1 | Match | FAR | S2 Rate | `±6 px` Exp | Batch vs Single Diff | Zero-Bias Median `(dx, dy)` | Batched Frame Median |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lesson (all 9 rooms) | `724` | `724/724` (`100.00%`) | `723/724` (`99.86%`) | `0` | `3.0%` | `18` | `0` | `(-0.010, +0.015)` | **`11.19 ms`** |
+| Crafting (Phase 1/2/3) | `2,131` | `2,131/2,131` (`100.00%`) | `2,131/2,131` (`100.00%`) | `0` | `45.7%` | `0` | `0` | `(-0.008, +0.005)` | **`14.75 ms`** |
+| Candidate Grid (`CN`) | `915` | `915/915` (`100.00%`) | `915/915` (`100.00%`) | `0` | `1.1%` | `9` | `0` | `(-0.003, -0.014)` | **`2.12 ms`** |
+| Candidate Grid (`JP_Global`) | `2,798` | `2,798/2,798` (`100.00%`) | `2,798/2,798` (`100.00%`) | `0` | `0.1%` | `19` | `0` | `(+0.005, -0.030)` | **`2.12 ms`** |
+| Bottom Squad Bar (`QF` + `FRR`) | `144` | `144/144` (`100.00%`) | `144/144` (`100.00%`) | `0` | `0.0%` | `0` | `0` | `<= 0.041 px` | **`0.89 ms`** |
+| **Total / Extended Gates (`multi_ui_v2`)** | **`6,712`** | **`6,712/6,712` (`100.00%`)** | **`6,711/6,712` (`99.99%`)** | **`0`** | `1,010` | `46` | **`0`** | **ALL PASS** | **Open-Set OOG `0/26`; bar-aligned `200/200`** |
+| **Unseen Holdout (`lesson_holdout_20261219`, 89 PNGs)** | **`823` avail (`842` total)** | **`823/823` (`100.00%`)** | **`823/823` (`100.00%`)** | **`0`** | `44` | `17` | **`0`** | **`(+0.000, -0.020)`** | **`10.49 ms`; Global 3-lang `157/157`; `R0` OOG `0/30`** |
+
+### 4.2 Supported vs Deferred Scope
+
+- **Active in-repo catalog (`src/assets/icon_matcher/manifest.json`)**:
+  - `284` active student portraits (Lesson `9x3`, `QF 4+2`, `FRR 6+4`, dual-form resolution & switching, 4 toolbar states, filter reset & starting skill popups);
+  - `184` active crafting materials (2 Keystones + 80 Artifacts + 48 Tech Notes + 48 Tactical Training BDs + 3 Activity Reports + 3 Crafting Materials; `157/157` legacy `create_material_information` keys mapped).
+- **Deferred (archived in the full HF LFS pack, extracted on demand)**: Furniture (`1,143`), Equipment (`200`), Gifts, event tokens/consumables, and Lesson room drop icons (`R1..R5`); student level/star/nickname OCR is off by default; Assistant borrowing orchestration is deferred.
+
+### 4.3 Known Limitations & Live-Game Edge Cases
+
+1. **Manual SchaleDB catalog updates**: New students or academy materials require a developer-run `sync-schaledb` commit; until synced, unseen icons fail closed as `UNKNOWN` (`FAR = 0`).
+2. **Strict `1280x720` lossless 16:9 requirement**: Lossy `scrcpy`, HDR, or transition fades break HSV/RGB thresholds; callers must ensure lossless capture and `co_detect()` page stability.
+3. **CN vs Global/JP toolbar X coordinates**: Assumes CN lacks the `🔍` search icon while Global/JP includes it; if CN adds `🔍` in a future client update, update `get_toolbar_geometry()` (or switch to dynamic icon detection).
+4. **Conservative low-margin rejection**: Across all `6,712` 5-server slots, exactly 1 compact `68x60` Lesson slot is rejected as `UNKNOWN` (correct Top-1, margin slightly below `0.05`) to preserve `FAR = 0`.
+5. **Dual-form candidate blind spot & blinking bottom badge**: Candidate grids always show Hoshino (Armed)'s default icon and Global bottom slots alternate `2↩ ↔ 🎯`, so dual-form verification and switching always run **after** squad reordering via the static left detail panel.
+6. **Scrollbar paging & RAM budget**: Edge-clipped cards are skipped by default (`include_clipped=False`), relying on ~1-row overlap per scrollbar click; keeping both Crafting and Student matcher banks resident uses `~35–45 MB` RAM (`MatcherBank.release()` frees memory on demand).
+7. **Live safety guards**: Auto-formation clears dirty filters `▽`, restores compact `||` + descending `≡↓`, resets to top via tab toggle, fails closed on missing/dimmed students without mutating the saved squad, defaults to `confirm=False`, and offers `read_only=True`.
+
+---
+
+## 5. Public Entry Points & Offline Developer CLI
+
+### 5.1 Runtime Facade (`core/matcher/`)
+
+Import runtime APIs from `core/matcher/__init__.py` (zero network I/O, zero `gui.*` imports):
+
+| Group | Primary APIs | Responsibility |
+| --- | --- | --- |
+| Catalog & Engine | `IconCatalog`, `MatcherBank`, `TwoStageZnccMatcher`, `is_dimmed_student_card` | 284 students / 184 crafting items, thread-safe lazy bank, 3-stage batched matching, slanted dimmed check |
+| Lesson (P0) | `scan_lesson_all_locations`, `find_student_in_lesson` | Single batched pass over all 27 fixed room slots |
+| Crafting (P1) | `match_crafting_slots_batch`, `match_crafting_frame`, `match_crafting_slot_by_bar` | Batched `create.py` count-bar alignment and full-frame grid scan |
+| Formation (P2) | `assemble_team`, `read_bottom_bar`, `read_candidate_grid`, `read_toolbar_state`, `sync_start_skills` | L1 state reading, L2 planning, L3 orchestration, and starting skills |
+
+### 5.2 Offline Developer CLI (`develop_tools.icon_matcher`)
+
+<Callout type="warn" title="Developer-only sync boundary">
+  `sync-schaledb` is strictly a manual developer tool for updating in-repo assets when new game content ships; **BAAS user runtime must never download assets from SchaleDB**. `sync-hf` commits locally by default and never pushes unless `--push` is passed explicitly.
+</Callout>
+
+```powershell
+# Inspect all 6 subcommands
+python -m develop_tools.icon_matcher --help
+
+# 1) Zero-resource scripted lossless capture (Lesson / Crafting / Formation)
+python -m develop_tools.icon_matcher capture --config <config_name> --ui <lesson|crafting|formation> --out <dir>
+
+# 2) Developer-only SchaleDB sync & manifest.json refresh (use --manifest-only offline)
+python -m develop_tools.icon_matcher sync-schaledb --manifest-only --snapshot schaledb_2026-12
+
+# 3) Offline zero-bias multi-sample calibration (dry-run by default; --write updates profile_*.json)
+python -m develop_tools.icon_matcher calibrate --gt-root <hf_repo>/ui_benchmark/multi_ui_v2
+
+# 4) 5-server GT regression + zero-bias gate + batch/single equivalence + latency benchmark
+python -m develop_tools.icon_matcher eval --check-batch-equiv --benchmark-latency
+
+# 5) Organize captures and sync latest LFS packs into the HF dataset repo (local-only unless --push)
+python -m develop_tools.icon_matcher sync-hf --snapshot schaledb_2026-12 --commit
+
+# 6) Read-only zero-resource live emulator smoke check
+python -m develop_tools.icon_matcher smoke --config <config_name> --ui <lesson|crafting|formation>
+```
