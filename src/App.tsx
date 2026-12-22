@@ -154,7 +154,7 @@ export const Main: React.FC = () => {
         case "home":
           return <HomePage profileId={pid} />;
         case "scheduler":
-          return <SchedulerPage profileId={pid} />;
+          return <SchedulerPage profileId={pid} setActivePage={setActivePage} />;
         case "configuration":
           return <ConfigurationPage profileId={pid} setActivePage={setActivePage} />;
         case "plugins":

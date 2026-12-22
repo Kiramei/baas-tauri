@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +23,17 @@ interface RecordRows {
   rowLabels?: readonly string[];
 }
 
+export type PluginCustomFieldArgs = {
+  value: JsonValue | undefined;
+  onChange: (value: JsonValue | undefined) => void;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+  required?: boolean;
+};
+
+export type PluginCustomField = (args: PluginCustomFieldArgs) => ReactNode;
+
 interface FieldProps {
   schema: PluginSchema;
   value: JsonValue | undefined;
@@ -33,6 +45,7 @@ interface FieldProps {
   inputLabel?: string;
   records?: Record<string, RecordRows>;
   formatEnum?: (value: JsonValue) => string | undefined;
+  customFields?: Record<string, PluginCustomField>;
   onInvalid: (path: string, invalid: boolean) => void;
 }
 
@@ -296,10 +309,16 @@ function SchemaField(props: FieldProps) {
     formatEnum,
     inputLabel,
     records,
+    customFields,
   } = props;
   const { t, i18n } = useTranslation();
   const fieldLabel = `${pluginText(schema.title, i18n.language) || label}${required ? " *" : ""}`;
   const description = pluginText(schema.description, i18n.language) || undefined;
+  const customField = customFields?.[path];
+  if (customField)
+    return (
+      <>{customField({ value, onChange, label: fieldLabel, description, disabled, required })}</>
+    );
 
   if (schema.type === "object") {
     const values = value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -314,6 +333,7 @@ function SchemaField(props: FieldProps) {
         disabled={disabled}
         formatEnum={formatEnum}
         records={records}
+        customFields={customFields}
         onInvalid={onInvalid}
         onChange={(next) => {
           const object = { ...values };
@@ -424,6 +444,7 @@ export default function PluginSchemaForm({
   onInvalid,
   formatEnum,
   records,
+  customFields,
 }: {
   schema: PluginSchema;
   value: JsonValue;
@@ -431,6 +452,7 @@ export default function PluginSchemaForm({
   disabled?: boolean;
   formatEnum?: (value: JsonValue) => string | undefined;
   records?: Record<string, RecordRows>;
+  customFields?: Record<string, PluginCustomField>;
   onInvalid: (path: string, invalid: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -446,6 +468,7 @@ export default function PluginSchemaForm({
       onChange={(next) => onChange(next ?? pluginDefaults(schema))}
       formatEnum={formatEnum}
       records={records}
+      customFields={customFields}
       onInvalid={onInvalid}
     />
   );

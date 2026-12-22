@@ -1603,5 +1603,26 @@
     "unknownRefs": "Unknown task references (preserved): {{refs}}",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
+  },
+  "relatedSettings": {
+    "activityDetail": "Current event (used by event sweep)",
+    "arenaTicketTimes": "Weekly arena ticket purchases",
+    "artifactDetail": "Crafting phases, count, materials and priority",
+    "cafeDetail": "Invited students and cafe details",
+    "collectHourReward": "Claim hourly cafe reward",
+    "drillDetail": "Joint firing drill difficulty and team",
+    "finalRlsDetail": "Final restriction team settings",
+    "hardPriority": "Hard main priority (stages to sweep)",
+    "invitePosition1": "Invite slot 1 (1–5)",
+    "invitePosition2": "Invite slot 2 (1–5)",
+    "jump": "Edit in Configuration",
+    "lessonDetail": "Lesson regions and favored students",
+    "none": "No extra settings for this task",
+    "normalPriority": "Normal main priority (stage to sweep)",
+    "opponentSlot": "Opponent slot (1–3)",
+    "shopArena": "Arena shop: items and refresh count",
+    "shopCommon": "Common shop: items and refresh count",
+    "teamDetail": "Team settings (used by event battles)",
+    "title": "Related settings"
   }
 }

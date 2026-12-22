@@ -19,6 +19,8 @@ import {
 import { PluginNavigation } from "@/components/layout/PluginNavigation";
 import { useWindowLayout } from "@/context/WindowLayoutProvider";
 import AutoPushEditor, { isInlineAutoPushAction } from "@/components/plugins/AutoPushEditor";
+import PowerPlansPanel from "@/components/plugins/PowerPlansPanel";
+import { scheduledSettingsCustomFields } from "@/components/plugins/ScheduledSettingsFields";
 import RestoreArtworkPlugin, {
   RESTORE_ARTWORK_PLUGIN_ID,
 } from "@/components/plugins/RestoreArtworkPlugin";
@@ -716,6 +718,11 @@ function PluginDetail({
                   value={draft}
                   onChange={changeDraft}
                   onInvalid={onInvalid}
+                  customFields={
+                    plugin.id === "baas.scheduled-settings"
+                      ? scheduledSettingsCustomFields
+                      : undefined
+                  }
                   disabled={busy}
                 />
               </SettingsGroup>
@@ -728,6 +735,9 @@ function PluginDetail({
             {autoPush ? t("plugins.refresh") : t("plugins.reloadSettings")}
           </Button>
         ))}
+      {configId && plugin.id === "baas.scheduled-settings" && plugin.state === "available" && (
+        <PowerPlansPanel configId={configId} request={request} disabled={busy} settingsRevision={settings?.revision ?? 0} />
+      )}
       {selectedAction && plugin.state === "available" && (
         <SettingsGroup title={t("plugins.actions")}>
           {extraActions.length > 1 ? (

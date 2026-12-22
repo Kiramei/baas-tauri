@@ -205,7 +205,7 @@ export const Main: React.FC<{ onReady?: () => void }> = ({ onReady = ignoreReady
             </>
           );
         case "scheduler":
-          return <SchedulerPage profileId={pid} />;
+          return <SchedulerPage profileId={pid} setActivePage={setActivePage} />;
         case "configuration":
           return <ConfigurationPage profileId={pid} setActivePage={setActivePage} />;
         case "settings":

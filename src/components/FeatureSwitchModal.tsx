@@ -7,12 +7,17 @@ import { FormInput } from "@/components/ui/FormInput.tsx";
 import { OrderedMultiSelector, TimeSelectorModal } from "@/components/MultiSelector.tsx";
 import { EventConfig } from "@/types/event";
 import { DateTimePicker } from "@/components/DateTimePicker.tsx";
+import type { Dispatch, SetStateAction } from "react";
+import type { PageKey } from "@/types/app";
+import RelatedSettings from "@/features/RelatedSettings";
 
 interface FeatureSwitchModalProps {
   task: EventConfig;
   onClose: () => void;
   onSave: (task: EventConfig) => void;
   allTasks: string[];
+  profileId?: string;
+  setActivePage?: Dispatch<SetStateAction<PageKey>>;
 }
 
 /** Renders the feature switch modal component. */
@@ -21,6 +26,8 @@ const FeatureSwitchModal: React.FC<FeatureSwitchModalProps> = ({
   onClose,
   onSave,
   allTasks,
+  profileId,
+  setActivePage,
 }) => {
   const { t } = useTranslation();
   const [form, setForm] = useState<EventConfig>({ ...task });
@@ -121,6 +128,14 @@ const FeatureSwitchModal: React.FC<FeatureSwitchModalProps> = ({
             translatePrefix="eventName"
           />
         </div>
+
+        {/* Related settings for this task */}
+        <RelatedSettings
+          profileId={profileId}
+          funcName={form.func_name}
+          onClose={onClose}
+          setActivePage={setActivePage}
+        />
 
         {/* Actions */}
         <div className="modal-footer">
