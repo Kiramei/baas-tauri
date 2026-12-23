@@ -40,7 +40,7 @@ cpp_sources = []
 
 [python]
 runtime_path = "default"
-python_version = "3.9.0"
+python_version = "3.9.25"  # Linux
 ```
 
 Missing supported fields take their defaults. Empty root paths in a raw default configuration are resolved by the desktop adapter's directory-selection logic; they are not an instruction to run in an arbitrary source checkout. Keep table names lowercase in the current schema.
@@ -82,7 +82,7 @@ Use the [client runtime controls](../features/system#connection-and-runtime) for
 | `repositories.main_sources` | Main repository ranking entries with `url` and integer `order`                                                |
 | `repositories.cpp_sources`  | Cpp repository ranking entries of the same shape; `order = -1` means temporarily disabled                     |
 | `python.runtime_path`       | `"default"` or an empty/whitespace value selects the managed runtime; otherwise an interpreter path           |
-| `python.python_version`     | Managed Python version, current default `"3.9.0"`; does not install dependencies into a custom interpreter    |
+| `python.python_version`     | Managed Python version, fresh Linux installs default to `"3.9.25"`, other platforms to `"3.9.0"`. Existing virtual environments and custom interpreters are left intact    |
 
 Managed mode keeps `.venv` under the backend root and UV under `<toolkit_path>/uv`. A **custom interpreter skips managed UV/Python/venv and dependency synchronization**. You own that environment's compatibility and installed packages; a path string alone is not validation. Do not point it at an unrelated environment expecting the updater to repair it.
 
