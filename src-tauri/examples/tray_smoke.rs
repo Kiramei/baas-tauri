@@ -10,6 +10,16 @@ mod system_logs {
     }
 }
 
+/// AppKit reports `NSWindow.isVisible() == false` while a window is miniaturized
+/// in the Dock, unlike Windows/Linux where a minimized window stays visible.
+fn is_normal_minimize_state(is_macos: bool, visible: bool, minimized: bool) -> bool {
+    if is_macos {
+        !visible && minimized
+    } else {
+        visible && minimized
+    }
+}
+
 #[cfg(not(mobile))]
 fn main() {
     use std::{
@@ -39,6 +49,13 @@ fn main() {
         assert!(pump(app), "closing the last window must request app exit");
         assert!(app.get_webview_window("main").is_none());
         app.cleanup_before_exit();
+    }
+    fn keeps_normal_minimize(window: &WebviewWindow) -> bool {
+        is_normal_minimize_state(
+            cfg!(target_os = "macos"),
+            window.is_visible().unwrap(),
+            window.is_minimized().unwrap(),
+        )
     }
     let args: Vec<_> = std::env::args().collect();
     let no_tray = args.iter().any(|arg| arg == "--no-tray");
@@ -77,7 +94,7 @@ fn main() {
             window.minimize().unwrap();
             pump(&mut app);
             assert!(
-                window.is_visible().unwrap(),
+                keeps_normal_minimize(&window),
                 "missing tray must not hide window"
             );
             behavior::show_main_window(app.handle());
@@ -128,7 +145,7 @@ fn main() {
         window.minimize().unwrap();
         pump(&mut app);
         assert!(
-            window.is_visible().unwrap() && window.is_minimized().unwrap(),
+            keeps_normal_minimize(&window),
             "disabled preference keeps normal minimize"
         );
         behavior::show_main_window(app.handle());
@@ -140,3 +157,21 @@ fn main() {
 
 #[cfg(mobile)]
 fn main() {}
+
+#[cfg(test)]
+mod tests {
+    use super::is_normal_minimize_state;
+
+    #[test]
+    fn normal_minimize_matches_platform_visibility_semantics() {
+        assert!(is_normal_minimize_state(true, false, true));
+        assert!(!is_normal_minimize_state(true, false, false));
+        assert!(!is_normal_minimize_state(true, true, false));
+        assert!(!is_normal_minimize_state(true, true, true));
+
+        assert!(is_normal_minimize_state(false, true, true));
+        assert!(!is_normal_minimize_state(false, false, true));
+        assert!(!is_normal_minimize_state(false, false, false));
+        assert!(!is_normal_minimize_state(false, true, false));
+    }
+}
