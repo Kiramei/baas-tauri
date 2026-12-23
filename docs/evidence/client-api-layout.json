@@ -1,11 +1,11 @@
 {
-  "checkedAt": "2026-12-15T04:51:24.047Z",
+  "checkedAt": "2026-12-20T08:37:30.421Z",
   "cases": 8,
   "failures": 0,
   "nativeCommandsExecuted": false,
   "scope": "Documentation rendering, type popups and search only; no native command, game, device or benchmark was run.",
   "testedSources": {
-    "docs/scripts/check-client-api.mjs": "31c4a6ce7588dee9165243ba301719e8847160c1e6528c7354ee63dcd9a11908",
+    "docs/scripts/check-client-api.mjs": "8080bb42e254fad8cf33213b23d657e18e2f0050c73c480accb9756348371491",
     "docs/source.config.ts": "344da49d3a127cf1d319a9433763a72dfd3595d69c5095824958879e98b0c4e9",
     "docs/next.config.mjs": "e79c8cb5e6c4031d84baebca75fa0f30b8e93f5eb9cebf95f14d5bf4b62da51d",
     "docs/mdx-components.tsx": "bd27de07bae249aaae9c24032f5b84e0cde14ca836da557f4cf237a0c455de67",
@@ -18,15 +18,15 @@
     "docs/lib/search-artifact.server.ts": "180220ceee215ece19d35da03d3e955e70db92d0303e530959a71b34065f8d0d",
     "src/transport/factory.ts": "a0d07aa3cd6bf4d84bdf765fb26e7f4aa190af2ff21a8475c478c2a7d644593e",
     "src/platform/macos/transport.ts": "104fc6d17c60bc14bb15d339382fc0faa096687365fac80966a2b5a512607325",
-    "src-tauri/src/lib.rs": "11cc8ec975a9c17fc6356145228c3d16200aa5385f48966b75707d4fdaf70a44",
-    "src-tauri/src/platform/desktop.rs": "f0fba252e86200f7c2da405be4acfa806bc4a3687364cdb3b6578a98ef5d37a1",
-    "src-tauri/src/platform/android.rs": "6515c6faeecb99f27bc0c4553e83c00edd25342fd4cc74d83defa1c67e4a808e",
-    "src-tauri/src/commands.rs": "e7fc01c258fa1195da6cb276d80d7480c373d3437e3e70a0cbbda47b5cbd2d67",
-    "src-tauri/src/mobile_commands.rs": "3534da8b3ad778df48c3668e61f54ca5d2384f395d298e990a9ab6c1ee0538b3",
-    "src-tauri/src/launch_log.rs": "297d3e4929dc3c5c559c7925152846b980ee281025c6e54802fa1fcb746a8bf7",
-    ".github/workflows/docs-validation.yml": "b500e2781342209fe08e9e38c853c165f02405b572d8091570c1fc5fe3fb6c98",
-    "docs/content/docs/en/reference/client-api.mdx": "01f38574d29febc61ce0d30a95f494ef2a9a56a077f9e9ff7c67fa7cdf07197e",
-    "docs/content/docs/zh/reference/client-api.mdx": "8d0db14c6c4c11f0f080cd5f2313a46af5692b292cd3d78dd90b2387c878fa7f"
+    "src-tauri/src/lib.rs": "015df7f0bc3e6e6cd9d9f1d7e124e12ea26355d672282d8f47774dcffc094827",
+    "src-tauri/src/platform/desktop.rs": "b00fb9de4d82d2c444da83e3f5356ecad80c7f44afa8c399a3ff1dc5f70543fe",
+    "src-tauri/src/platform/android.rs": "04f1ffb9d9ae5edb5d8c48d24e1ed84a93a17c716261d874de21c37e45e70375",
+    "src-tauri/src/commands.rs": "1f61cdd8d6d798cbfc5f69fd26eb91dcf5aacf59aaa78a83d927195b2e072523",
+    "crates/baas-android/src/commands.rs": "ed3a27c70dd8a76451776928b49263dfd005b4e4bd808ad1384f7cadecdd0f67",
+    "src-tauri/src/launch_log.rs": "d1f1805dc0a06720b3ee1515a15d90f9f33d610fd9d31d6a12d272a70edfba39",
+    ".github/workflows/docs-validation.yml": "97b281b638817900f0a408a87a50633594b960869255b22faae056c565e48418",
+    "docs/content/docs/en/reference/client-api.mdx": "b73926db0a80942a24fe7e5e7228b622400ee0b7566f2c7d1885afd8c071fda8",
+    "docs/content/docs/zh/reference/client-api.mdx": "e2ba5f9f6ff0964d89ca8ae13c07b52a6b4dcceddf5e270c7c46360e5007a98b"
   },
   "results": [
     {

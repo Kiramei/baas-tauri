@@ -588,6 +588,48 @@ pub trait GitExecutor {
     fn local_sha_git2(&self, target: &Path) -> UpdaterResult<String>;
 }
 
+/// Git diagnostics can contain credentials and proxy URLs. Only display fixed
+/// categories, never raw stderr from a repository or a credential helper.
+pub fn git_probe_reason(stderr: &[u8]) -> &'static str {
+    let text = String::from_utf8_lossy(stderr).to_ascii_lowercase();
+    if text.contains("undefined symbol")
+        || text.contains("shared libraries")
+        || text.contains("symbol lookup error")
+    {
+        "git: shared library error"
+    } else if text.contains("could not resolve") {
+        "git: DNS failure"
+    } else if text.contains("certificate") {
+        "git: certificate error"
+    } else if text.contains("timed out") {
+        "git: timeout"
+    } else {
+        "git: ls-remote failed"
+    }
+}
+
+fn probe_failure(url: &str, error: &UpdaterError) -> String {
+    let url = url::Url::parse(url)
+        .map(|url| url.origin().ascii_serialization())
+        .unwrap_or_else(|_| "repository".into());
+    match error {
+        UpdaterError::Git(reason)
+            if matches!(
+                reason.as_str(),
+                "git: shared library error"
+                    | "git: DNS failure"
+                    | "git: certificate error"
+                    | "git: timeout"
+                    | "git: ls-remote failed"
+                    | "git: cannot run executable"
+            ) =>
+        {
+            format!("failed          {url} ({reason})")
+        }
+        _ => format!("failed          {url}"),
+    }
+}
+
 /// Real source probe that uses `git ls-remote` as a reachability check.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GitSourceProbe;
@@ -597,7 +639,7 @@ impl SourceProbe for GitSourceProbe {
     fn measure(&self, url: &str) -> UpdaterResult<Duration> {
         let start = Instant::now();
         let mut command = git_cli_command()?;
-        let status = command
+        let output = command
             .arg("-c")
             .arg("credential.interactive=never")
             .arg("ls-remote")
@@ -606,13 +648,13 @@ impl SourceProbe for GitSourceProbe {
             .arg(DEFAULT_BRANCH)
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map_err(|error| UpdaterError::Git(error.to_string()))?;
-        if status.success() {
+            .stderr(std::process::Stdio::piped())
+            .output()
+            .map_err(|_| UpdaterError::Git("git: cannot run executable".into()))?;
+        if output.status.success() {
             Ok(start.elapsed())
         } else {
-            Err(UpdaterError::Git(format!("source probe failed for {url}")))
+            Err(UpdaterError::Git(git_probe_reason(&output.stderr).into()))
         }
     }
 }
@@ -723,7 +765,7 @@ impl GitExecutor for RealGitExecutor {
             .map_err(|error| UpdaterError::Git(error.to_string()))?;
         if !output.status.success() {
             return Err(UpdaterError::Git(
-                String::from_utf8_lossy(&output.stderr).trim().to_string(),
+                git_probe_reason(&output.stderr).into(),
             ));
         }
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -732,7 +774,7 @@ impl GitExecutor for RealGitExecutor {
             .next()
             .filter(|sha| !sha.is_empty())
             .map(ToOwned::to_owned)
-            .ok_or_else(|| UpdaterError::Git(format!("remote branch not found: {url} {branch}")))
+            .ok_or_else(|| UpdaterError::Git("remote branch not found".into()))
     }
 
     /// Handles the clone git2 workflow.
@@ -1334,8 +1376,8 @@ pub fn benchmark_source_probes_with_output(
                     statuses[index] = format!("ok       {:>5} ms  {url}", duration.as_millis());
                     measured.push((url, duration));
                 }
-                Err(_) => {
-                    statuses[index] = format!("failed          {url}");
+                Err(error) => {
+                    statuses[index] = probe_failure(&url, &error);
                     failed.push(url);
                 }
             }
@@ -1409,8 +1451,8 @@ fn race_first_source_with_output<P: SourceProbe + Clone + 'static>(
                     failed,
                 };
             }
-            Err(_) => {
-                statuses[index] = format!("failed          {url}");
+            Err(error) => {
+                statuses[index] = probe_failure(&url, &error);
                 failed.push(url);
                 render_probe_status(&mut repaint, &statuses);
             }
@@ -1637,8 +1679,9 @@ fn run_git(args: &[&str], cwd: Option<&Path>) -> UpdaterResult<()> {
     }
 }
 
-/// Handles the configure git cli command workflow.
-fn configure_git_cli_command(command: &mut Command) {
+/// Apply the same host environment and noninteractive options to every Git CLI probe.
+pub fn configure_git_cli_command(command: &mut Command) {
+    baas_term::processor::configure_host_command(command);
     command
         .arg("-c")
         .arg("credential.helper=")
@@ -2121,7 +2164,19 @@ mod tests {
         assert!(probe.max_active.load(Ordering::SeqCst) > 1);
     }
 
-    /// Handles the git http probe uses smart http refs endpoint workflow.
+    #[test]
+    fn probe_errors_do_not_echo_git_credentials() {
+        let reason = git_probe_reason(b"fatal: https://user:secret@example.org: undefined symbol");
+        assert_eq!(reason, "git: shared library error");
+        assert_eq!(git_probe_reason(b"private credentials"), "git: ls-remote failed");
+        let line = probe_failure(
+            "https://user:secret@example.org/repo?token=secret",
+            &UpdaterError::Git(reason.into()),
+        );
+        assert!(line.contains("shared library error"));
+        assert!(!line.contains("secret"));
+    }
+
     #[test]
     fn git_http_probe_uses_smart_http_refs_endpoint() {
         assert_eq!(

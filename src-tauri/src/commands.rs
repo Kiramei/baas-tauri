@@ -30,7 +30,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{mpsc::Sender, Mutex},
+    sync::{atomic::{AtomicBool, Ordering}, mpsc::Sender, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -536,6 +536,7 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
 /// owns their lifetime.
 #[derive(Default)]
 pub struct BackendProcessManager {
+    shutting_down: AtomicBool,
     instances: Mutex<Vec<BackendInstance>>,
 }
 
@@ -565,6 +566,19 @@ impl BackendInstance {
 }
 
 impl BackendProcessManager {
+    /// Stopping Python closes the transport. Reject recovery requests from the
+    /// still-live WebView before the first shutdown signal reaches the child.
+    pub fn begin_shutdown(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+    }
+
+    fn ensure_running(&self) -> Result<(), String> {
+        if self.shutting_down.load(Ordering::Acquire) {
+            return Err("Application is shutting down".into());
+        }
+        Ok(())
+    }
+
     /// Remembers the ownership information needed during application shutdown.
     pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
         self.remember_instance(&BackendInstance::from_config(config)?)
@@ -594,6 +608,7 @@ impl BackendProcessManager {
     }
 
     fn remember_instance(&self, instance: &BackendInstance) -> Result<(), String> {
+        self.ensure_running()?;
         let mut instances = self
             .instances
             .lock()
@@ -1262,6 +1277,7 @@ pub fn updater_start_workflow(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<SessionMetadata, String> {
+    backend.ensure_running()?;
     system_log(
         "INFO",
         "updater",
@@ -1378,6 +1394,7 @@ pub fn updater_reset_backend_auth_and_restart(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     system_log(
         "WARNING",
         "backend_auth",
@@ -1436,6 +1453,7 @@ pub fn backend_transport_start(
     shm: State<'_, BackendShmManager>,
     mode: String,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     let transport = BackendTransport::parse(&mode).map_err(|error| error.message())?;
     let mut manager = ensure_default_config(&app)?;
     manager
@@ -1617,7 +1635,7 @@ fn git_ls_remote_with_timeout(
     let git = git_cli_executable().ok_or_else(|| "git CLI executable not found".to_string())?;
     let mut command = Command::new(git);
     hide_command_window(&mut command);
-    configure_git_environment(&mut command);
+    baas_updater::repo::configure_git_cli_command(&mut command);
     command
         .arg("-c")
         .arg("credential.interactive=never")
@@ -1639,14 +1657,14 @@ fn git_ls_remote_with_timeout(
                 .wait_with_output()
                 .map_err(|error| error.to_string())?;
             if !output.status.success() {
-                return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+                return Err(baas_updater::repo::git_probe_reason(&output.stderr).into());
             }
             return String::from_utf8_lossy(&output.stdout)
                 .split_whitespace()
                 .next()
                 .filter(|sha| !sha.is_empty())
                 .map(ToOwned::to_owned)
-                .ok_or_else(|| format!("remote branch not found: {url} {branch}"));
+                .ok_or_else(|| "remote branch not found".to_string());
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
@@ -1658,24 +1676,6 @@ fn git_ls_remote_with_timeout(
         }
         thread::sleep(Duration::from_millis(25));
     }
-}
-
-/// Handles the configure git environment workflow.
-fn configure_git_environment(command: &mut Command) {
-    command
-        .arg("-c")
-        .arg("credential.helper=")
-        .arg("-c")
-        .arg("credential.interactive=never")
-        .arg("-c")
-        .arg("core.askPass=echo")
-        .arg("-c")
-        .arg("core.sshCommand=ssh -o BatchMode=yes")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .env("GCM_MODAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "echo")
-        .env("SSH_ASKPASS", "echo");
 }
 
 /// Handles the hide command window workflow.
@@ -2603,16 +2603,42 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let script = format!(
         "cmdline=$(ps -p {pid} -o command= 2>/dev/null); \
          {ownership} \
+         caller_pgid=$(ps -p \"$2\" -o pgid= 2>/dev/null | tr -d ' '); \
+         sh_pgid=$(ps -p $$ -o pgid= 2>/dev/null | tr -d ' '); \
+         target_pgid=$(ps -p {pid} -o pgid= 2>/dev/null | tr -d ' '); \
+         if [ -n \"$target_pgid\" ] && [ \"$target_pgid\" = \"{pid}\" ] \
+            && [ -n \"$caller_pgid\" ] && [ \"$target_pgid\" != \"$caller_pgid\" ] \
+            && [ \"$target_pgid\" != \"$sh_pgid\" ]; then \
+             use_pgid=1; \
+         else \
+             use_pgid=0; \
+         fi; \
          backend_alive() {{ \
              stat=$(ps -p {pid} -o stat= 2>/dev/null); \
-             [ -z \"$stat\" ] && return 1; \
-             case \"$stat\" in Z*) return 1 ;; esac; \
-             return 0; \
+             if [ -n \"$stat\" ]; then \
+                 case \"$stat\" in Z*) ;; *) return 0 ;; esac; \
+             fi; \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 live=$(ps -A -o pgid=,stat= 2>/dev/null | while read -r g s; do \
+                     [ \"$g\" = \"$target_pgid\" ] || continue; \
+                     [ \"${{s#Z}}\" != \"$s\" ] && continue; \
+                     printf alive; \
+                     break; \
+                 done); \
+                 [ -n \"$live\" ] && return 0; \
+             fi; \
+             return 1; \
          }}; \
-         kill -TERM {pid} >/dev/null 2>&1 || true; \
+         signal_backend() {{ \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 kill -\"$1\" -\"$target_pgid\" >/dev/null 2>&1 || true; \
+             fi; \
+             kill -\"$1\" {pid} >/dev/null 2>&1 || true; \
+         }}; \
+         signal_backend TERM; \
          n=0; while [ $n -lt 3 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          if backend_alive; then \
-             kill -KILL {pid} >/dev/null 2>&1 || true; \
+             signal_backend KILL; \
              n=0; while [ $n -lt 2 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          fi; \
          if backend_alive; then exit 1; fi; \
@@ -2621,6 +2647,7 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let output = Command::new("sh")
         .args(["-c", &script, "baas-backend-stop"])
         .arg(service_path.unwrap_or_else(|| Path::new("")))
+        .arg(std::process::id().to_string())
         .output()
         .map_err(|error| error.to_string())?;
     if output.status.success() {
@@ -2648,6 +2675,24 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_shutdown_blocks_late_recovery_but_allows_repeated_cleanup() {
+        let manager = BackendProcessManager::default();
+        assert!(manager.ensure_running().is_ok());
+        manager.begin_shutdown();
+        assert!(manager.ensure_running().is_err());
+        let late = BackendInstance {
+            pid_file: "unused.pid".into(),
+            service_path: "main.service.py".into(),
+        };
+        assert!(manager.remember_instance(&late).is_err());
+        assert!(manager.instances.lock().unwrap().is_empty());
+        manager.stop_all().unwrap();
+        manager.begin_shutdown();
+        manager.stop_all().unwrap();
+        assert!(manager.ensure_running().is_err());
+    }
 
     /// Handles the detects existing non empty root workflow.
     #[test]
@@ -2967,6 +3012,61 @@ mod tests {
             .status();
         let _ = child.wait();
         result.unwrap();
+    }
+
+    /// When a backend runs in its own isolated Unix process group, stopping
+    /// it must terminate grandchildren (such as `BAAS_ocr_server`) even when
+    /// the parent exits immediately on SIGTERM and the grandchild ignores it.
+    #[cfg(unix)]
+    #[test]
+    fn kill_backend_pid_terminates_isolated_process_group_including_grandchild() {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::CommandExt;
+
+        let mut command = std::process::Command::new("sh");
+        command
+            .args([
+                "-c",
+                "sh -c \"trap '' TERM; while true; do sleep 1; done\" & \
+                 gc=$!; \
+                 trap 'exit 0' TERM; \
+                 printf '%s\\n' \"$gc\"; \
+                 while true; do sleep 1; done # main.service.py",
+            ])
+            .stdout(Stdio::piped())
+            .process_group(0);
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let grandchild_pid = line
+            .trim()
+            .parse::<u32>()
+            .unwrap_or_else(|error| panic!("invalid grandchild pid {line:?}: {error}"));
+
+        let result = kill_backend_pid(pid, None);
+        let grandchild_alive = std::process::Command::new("kill")
+            .args(["-0", &grandchild_pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        let _ = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("kill -KILL -{pid} {pid} {grandchild_pid} >/dev/null 2>&1 || true"),
+            ])
+            .status();
+        let _ = child.wait();
+
+        result.unwrap();
+        assert!(
+            !grandchild_alive,
+            "grandchild pid {grandchild_pid} in backend pgid {pid} survived kill_backend_pid"
+        );
     }
 
     /// Encodes `text` as UTF-16LE base64 for PowerShell `-EncodedCommand`.
