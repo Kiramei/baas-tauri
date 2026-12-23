@@ -46,6 +46,11 @@ describe("profile configuration navigation", () => {
         ["push.gotifyToken", "push"],
         ["push.telegramChatId", "push"],
         ["arena.stopAtFirstPlace", "arena"],
+        ["tactical.manualHigh", "tactical"],
+        ["tactical.reserveTickets", "tactical"],
+        ["tactical.unfinishedAction", "tactical"],
+        ["tactical.seasonReward", "tactical"],
+        ["tactical.rankRewardTime", "tactical"],
         ["cafe.interactionShotDelay", "cafe"],
       ] as const) {
         for (const platform of ["desktop", "android", "webui"] as const) {
