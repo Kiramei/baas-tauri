@@ -169,6 +169,10 @@
   color: inherit;
   background: rgb(237 184 49 / 42%);
 }
+.dark ::highlight(baas-configuration-search) {
+  color: inherit;
+  background: rgb(245 190 46 / 28%);
+}
 
 @media (max-width: 1023px) {
   .configuration-page {
