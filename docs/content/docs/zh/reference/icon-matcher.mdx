@@ -1,0 +1,230 @@
+---
+title: 共享图标匹配引擎与自动编队
+description: 覆盖日程、制造与快捷/制约编队的无 OCR 图标识别区域、纯几何掩膜、三阶段批量 Masked ZNCC 管线、零偏差标定与离线工具链。
+---
+
+本页记录 `blue_archive_auto_script` 的共享图标匹配引擎（`core/matcher/`）、自动编队系统（L1–L3）以及开发者离线维护工具链（`develop_tools/icon_matcher/`）。所有坐标与算法均以 **无损 `1280x720` 16:9 BGR 截图**（`nemu` / `adb` / `uiautomator2`，禁用有损 `scrcpy` 与 HDR）为基准；非 720p 输入由 `ensure_720p()` 等比归一化。
+
+<Callout type="info" title="跨页关联">
+  新 UI 接入的 Debug 报告规范与斜切平行四边形暗卡判据见 [自动战斗与识别开发](./auto-fight-dev)；后端模块契约见 [后端开发规范](./backend-development)。
+</Callout>
+
+## 一、已适配识别区域与纯几何掩膜
+
+静态 Mask 全部由纯几何公式（平行四边形 `para()` + 矩形/双圆裁切）在 `core/matcher/mask_standards.py` 中确定性生成，**严禁残差自动扣洞**，且**不为单服本地化字样（如 CN 光盘「绝技」vs 国际服「EX」）全局挖洞**。
+
+### 1. 日程（Lesson · 全部日程 `3x3`）
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig1_lesson_regions_and_mask.webp"
+  alt="日程 3x3 全部教室识别区域与 lesson_student 纯几何掩膜"
+/>
+
+- **适配界面**：`全部日程`（`lesson_all-locations`，无需滑动即可完整看到全部 9 间教室）。
+- **识别区域**（`core/matcher/lesson_matcher.py`）：固定 `9` 间教室 × `3` 槽 = `27` 个 `68x60` 槽位，使用零偏差浮点网格四舍五入消除跨列/跨行累积误差：
+  - `x1 = round(143.95 + (room % 3) * 344.20 + slot * 72.20)`
+  - `y1 = round(254.37 + (room // 3) * 151.35)`（对应 `y = 254 / 406 / 557`）
+- **空槽预筛**：内芯灰度标准差 `< 14.0` 且 `S_p90 < 20.0` 直接跳过，不进 ZNCC。
+- **静态 Mask `lesson_student`（`1,758 px`，占比 `43.1%`）**：保留人脸与发饰核心区，切除右下角好感心形/等级徽章 `[42:68, 33:60]` 与 3 处圆角白框，全 5 服通用零泄漏。
+- **零偏差仿射标定**：单一 `lesson_CN` Profile（`scale = 0.4900, tx = 7.110, ty = 0.580`，`work_downsample = 1.0`，`pad = ±3`，条件扩窗 `±6`），全 5 服像素一致。
+
+### 2. 制造（Crafting · 1/2/3 级材料列表）
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig2_crafting_regions_and_m5.webp"
+  alt="制造 124x98 识别区域、create.py 计数条对齐、Design A+ 掩膜、纯底 HSV 带与 2D 实景底图合成"
+/>
+
+- **适配界面**：制造工坊 Phase 1 / Phase 2 / Phase 3 右侧材料网格。
+- **识别区域**（`core/matcher/crafting_matcher.py`）：
+  - 视口 `viewport_rect = [694, 138, 1244, 545]`；4 列零偏差 `col_x = [701, 837, 974, 1110]`，卡格 `124x98`，精确行距 `row_pitch_exact = 146.12`（`row_pitch = 146`）。
+  - 与 `module/create.py` 的对接：`get_item_position()` 扫出下方计数条左上角 `(bar_x, bar_y)` 后，按 `y1 = bar_y - 99` 对齐全部待识卡格并经 `match_crafting_slots_batch()` 单次批量识别（`y1 <= 140` 顶部半截行沿用跳过规则）。
+- **静态 Mask `crafting`（Design A+，`4,243 px`，占比 `34.9%`）**：
+  - 下边界 `yb = 67` 完整屏蔽 1–4 位数库存文字（如 `x1843`）与左下角星标；
+  - 右上角采用**双圆紧贴裁切**：圆 1 `(108, 14, r=24)` 覆盖选中后的红 `-` 按钮，圆 2 `(95, 21, r=18)` 覆盖蓝色交互 `☺` 徽章，完整保留光盘右下羽翼与学院纹章。
+- **零前景纯底 HSV 采样带（`516 px`）**：在安全卡框内剔除右上角标，再与全量透明图标 Alpha 前景占据率 `< 3%` 求交，保证采样像素 100% 落在纯品阶底色上，根除左列白边压边导致 `R -> N` 误判。
+- **2D 实景底图合成（Gate 2 M5）**：使用实机统计的 65 分位无重影 2D 底图 `backdrop_2d_{N,R,SR,SSR}.png`（保留卡底双侧斜三角几何色块），将 SchaleDB 透明 RGBA 图标按 Alpha 叠加后在 `work_downsample = 0.5` 下做 ZNCC 匹配。
+
+### 3. 编队（Quick Formation `4+2` & Final Restriction Release `6+4`）
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig3_formation_regions_and_masks.webp"
+  alt="编队全域识别区域（工具栏、滚动条点击区、候选网格、底部槽位、左侧双形态面板）与 3 套学生掩膜"
+/>
+
+- **适配界面**：常规/总力战快捷编队弹窗（`mode="qf"`，`4+2`）与制约解除决战编队弹窗（`mode="frr"`，`6+4`）。
+- **协同识别区域**（`core/matcher/formation_matcher.py`）：
+  1. **顶部工具栏**（纯图标/色块，5 服通用；`QF y=143..175`，`FRR y=193..225`）：
+     - `STRIKER / SPECIAL` 页签：红填充（`R-B > 100`）vs 蓝填充（`B-R > 100`），中心 `(630, cy)` / `(754, cy)` 5 服一致；
+     - `▽` 脏筛选漏斗：`CN x=822..856`、`Global/JP x=867..901`（因 CN 无 `🔍` 搜索按钮），亮蓝 `B-R > 80` 像素 `>= 120` 判为脏筛选；
+     - `≡↓ / ≡↑` 升降序箭头与 `|| / 田` 紧凑视图按钮均按纯几何像素分布判定。
+  2. **右侧滚动条点击轨道**：`x = 1247`，点击下方 `y = 505`（或上方 `y = 208/256`）触发 Unity 固定步进翻页（每次约推进 2 行并保留 1 行重叠，零惯性）；EOF 用视口像素均值差 `< 2.0` 判定。
+  3. **候选学生网格（`6x3` 紧凑视图）**：零偏差 `col_x = [582, 693, 804, 915, 1026, 1137]`，`96x82`，紧凑 `row_pitch = 104`（默认展开 `row_pitch = 152`）；同步判别绿框已选、他队灰标 `1/2/3/4` 与斜切平行四边形暗卡（`is_dimmed_student_card()`，见下文及 [自动战斗与识别开发](./auto-fight-dev)）。`read_candidate_grid()` 默认 `skip_dimmed=True`，直接跳过暗卡不送入 ZNCC；若需识别已出击暗卡身份（如多刀统计），显式传 `skip_dimmed=False`。
+  4. **底部已选槽位**：`QF 4+2`（`88x78`，`F0..F3=[26,116,206,296]`、`B0..B1=[390,480]`）与 `FRR 6+4`（`84x74`，`F0..F5=[26,112,198,283,369,455]`、`B0..B3=[544,630,716,801]`），全 5 服像素一致，同步识别空缺槽、队长黄标 `L` 与双形态切角标。
+  5. **左侧详情面板（双形态静态权威区）**：读取琥珀色切换按钮 `[502, 182, 550, 248]`、静态职能图标 `[165, 260, 210, 296]`（区分星野武装 `Tanker` 实心盾 vs `DamageDealer` 空心准星）与按钮数字区 `[504, 218, 548, 244]`。
+- **3 套学生纯几何 Mask（均清除顶部等级、左下星级、右下白色职能梯形与底部攻击属性彩条）**：
+  - `qf_cand`：`96x82`，`2,723 px`（`34.6%`，额外切除右上角绿勾/队伍号圆标）
+  - `qf_bottom`：`88x78`，`2,619 px`（`38.2%`）
+  - `frr_bottom`：`84x74`，`2,322 px`（`37.4%`）
+- **双仿射 Profile**：候选格保留 `CN`（`s=0.6477, tx=8.429, ty=-0.628`）与 `JP_Global`（`s=0.6453, tx=7.228, ty=1.675`）两套以准确吸收 CN 立绘真实 `~2.3 px` 纵偏；底部槽位 `qf_bottom`（`s=0.6475`）与 `frr_bottom`（`s=0.6139`）在 5 服间像素一致。全部编队匹配器采用 `work_downsample = 0.5`（精确 2:1 `INTER_AREA` 快速路径）。
+
+### 4. 筛选重置弹窗与起始技能弹窗
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig4_popups_filter_and_start_skill.webp"
+  alt="脏筛选重置弹窗与起始技能弹窗（CN 3 槽、Global 5 槽、FRR 横向滚动右页）"
+/>
+
+- **筛选弹窗（`显示设置 / 顯示設定`）**：按左侧浅蓝侧栏与底部蓝色确认按钮判存，统一点击 `筛选` `(145, 155)` → `↻ 全部重置` `(1110, 162)` → `确认` `(764, 592)`（CN / Global 逐像素一致）。
+- **起始技能弹窗（`初始技能 / 起始技能`）**：按红/蓝顶条与固定卡距 1:1 映射到底部非空槽；自动扫描底部槽位数量（CN QF = 3 槽、Global/JP QF = 5 槽、FRR = 5 槽，未来改版免改代码）；FRR 超过 6 人时单次左滑直达右页，所有变更坚持「**先取消多余，再选中新增**」避免撞槽位上限。
+
+---
+
+## 二、三阶段批量 Masked ZNCC 管线
+
+```mermaid
+flowchart TD
+    In["1280x720 无损帧 + 批量槽位 bboxes"] --> Loc{"是否滚动网格?"}
+    Loc -- "是 (制造/编队候选)" --> R1D["1D 周期 row_anchor 相位估计<br/>+ row_pitch_exact + 多页细滚动条守卫"]
+    Loc -- "否 (日程/底部槽位)" --> Pre["空槽 / 斜切平行四边形暗卡预筛<br/>(Parallelogram RGB<=140, 默认 skip_dimmed=True)"]
+    R1D --> Pre
+    Pre --> S0{"Stage 0: 制造品阶剪枝?"}
+    S0 -- "是 (仅制造)" --> HSV["516 px 零前景纯底 HSV 分类<br/>输出排序 Top-K 品阶 (N/R/SR/SSR)"]
+    S0 -- "否 (学生)" --> S1A
+    HSV --> S1A["Stage 1A: 整屏批量 9 点粗探 {-2, 0, +2}^2<br/>(4 相位 2:1 降采样 + 单次 GEMM)"]
+    S1A --> Fast{"高置信直通?<br/>(s1 >= fast_s1 且 m >= fast_m)"}
+    Fast -- "是 (80%+ 槽位)" --> Dec
+    Fast -- "否 (仅剩余槽位)" --> S1B["Stage 1B: 批量补全 +-3 px 其余 40 位移<br/>+ 制造 s1 < 0.72 零重算 Top-2 品阶回退"]
+    S1B --> Wall{"Stage 1C 顶边扩窗?<br/>max(|dx|,|dy|)==3 且 (s1<0.80 或 m<0.15)"}
+    Wall -- "是 (0.7% 槽位)" --> S1C["沿顶边方向定向扩展至 +-6 px"]
+    Wall -- "否" --> Gate
+    S1C --> Gate{"Stage 2 门控:<br/>m < 0.15 或 s1 < 0.65?"}
+    Gate -- "否" --> Dec
+    Gate -- "是" --> S2["Stage 2 精筛: 0.6*BGR + 0.4*Sobel_XY<br/>+ 前景 Alpha 聚焦 + 判别像素聚焦 |T1-T2|"]
+    S2 --> Dec{"别名感知 Top-2 验收:<br/>s1 >= s1_min 且 m >= margin_min?"}
+    Dec -- "是" --> OK["MATCH (canonical_uid)"]
+    Dec -- "否" --> UNK["UNKNOWN (Fail-Closed, FAR=0)"]
+```
+
+### 核心优化机制
+
+1. **三阶段由粗到精批量漏斗（`core/matcher/engine.py:match_slots_batch`）**：
+   - **Stage 1A（9 点粗探）**：整屏全部非空槽位按 `{-2, 0, +2}^2` 打包为单个 `(N_slots * 9, K_pix * 3)` 矩阵，一次 BLAS GEMM 过全库模板（`T_bgr` 按 `pool_key` 连续内存缓存）；`80%+` 的正常槽位直接高置信返回，彻底跳过剩余 40 个位移。
+   - **Stage 1B（40 位移补全 + 零重算品阶回退）**：仅对未直通槽位合并一次 GEMM 补全完整 `±3 px` 49 点搜索；制造模式若单品阶 `bgr_s1 < 0.72`，直接对同一次全库 GEMM 矩阵重切 Top-2 品阶，**零重复计算**。
+   - **Stage 1C（`±6 px` 顶边定向扩窗）**：仅当槽位在 `±3 px` 处触边（`max(|dx|, |dy|) == 3`）且置信偏低（`s1 < 0.80` 或 `margin < 0.15`）时，沿触边方向将搜索半径扩展到 `expand_pad = 6 px`（覆盖极端立绘微移或轻微滚动残留，实测触发率 `0.69%`，`FAR = 0`）。
+   - **4 相位 2:1 降采样与原地 L2 归一化**：在 `work_downsample = 0.5` 时先对整块裁切图生成 4 张 `(ox, oy) ∈ {0, 1}^2` 半分辨率缓冲，49 个位移全部 O(1) 视图切片零重复 `cv2.resize`；配合原地行归一化大幅减少内存拷贝与 L2 Cache 抖动。
+2. **Stage 2 难例精筛**：
+   - 当 `margin < 0.15` 或 `s1 < 0.65` 时触发 `0.60 * BGR + 0.40 * Sobel_XY` 融合；
+   - 制造图标依次叠加**前景 Alpha 聚焦**（剔除卡底背景）与**判别像素聚焦 `|T1 - T2|`**（见下图右下热力图：屏蔽同封面光盘/笔记的公共区域，仅在差异学院徽章上打分）。
+3. **别名感知与 Fail-Closed 拒识**：
+   - 计算 `margin = s1 - s2` 时跳过同 `canonical_uid` 的双形态/同名别名（如 `student:10098` 与 `10099`），避免自相残杀；
+   - 未达阈值一律返回 `UNKNOWN`（学生 `s1 >= 0.45, m >= 0.05`；制造 `s1 >= 0.48, m >= 0.06`），宁拒不误（Open-Set OOG `0/26`）。
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/fig5_edge_cases_and_discriminative_focus.webp"
+  alt="真实游戏边界场景（脏筛选、双形态底部角标闪烁 vs 左侧静态职能、平行四边形暗卡、他队灰标、空槽与队长移位）与 Stage 2 判别像素热力图"
+/>
+
+---
+
+## 三、零偏差多样本标定与验收门槛
+
+早期单样本拟合或忽略整数 `col_x` / `row_pitch` 截断误差的 Profile 会造成 `1–2 px` 的系统偏置，导致本该居中的匹配被迫顶边或掉出 `±3 px` 窗口。生产 Profile（`calibration_version = zero_bias_v2`）统一采用**以图标中心 `(W/2, H/2)` 为枢轴的多样本截尾 Huber 坐标下降**（`develop_tools/icon_matcher/calibrate.py`），并将子像素对齐诊断纳入强制红旗门槛：
+
+- **全局中位偏移**：各视图 `|median(subpixel_dx)| <= 0.30 px` 且 `|median(subpixel_dy)| <= 0.30 px`（实测全部 8 视图 `<= 0.041 px`）；
+- **行列极差**：同屏跨列/跨行中位残差极差 `<= 0.50 px`（通过精确 `col_x` 与 `row_pitch_exact` 消除累积漂移）；
+- **红青叠影视觉核查（Red-Cyan Anaglyph）**：实机切片放红通道、零位移变换模板放青通道，人脸五官/图标边缘须呈纯灰白零重影（不再出现红青镶边）。
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/recalib_fig1_shift_comparison.webp"
+  alt="零偏差标定前后 8 大视图子像素偏移分布对比"
+/>
+
+<img
+  className="baas-screenshot"
+  src="/images/icon-matcher/recalib_fig2_anaglyph_before_after.webp"
+  alt="零偏差标定前后红青叠影对照（校准后五官与图标轮廓零重影）"
+/>
+
+---
+
+## 四、5 服离线基准与能力边界
+
+### 1. 生产代码全量 5 服离线回归（`develop_tools.icon_matcher eval`）
+
+| 视图 | 样本数 | Top-1 | Match | FAR | S2 触发 | `±6 px` 扩窗 | Batch vs Single 差异 | 零偏差中位 `(dx, dy)` | 单帧批量中位耗时 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 日程（Lesson 全 9 室） | `724` | `724/724` (`100.00%`) | `723/724` (`99.86%`) | `0` | `3.0%` | `18` | `0` | `(-0.010, +0.015)` | **`11.19 ms`** |
+| 制造（Crafting 1/2/3 级） | `2,131` | `2,131/2,131` (`100.00%`) | `2,131/2,131` (`100.00%`) | `0` | `45.7%` | `0` | `0` | `(-0.008, +0.005)` | **`14.75 ms`** |
+| 编队候选格（`CN`） | `915` | `915/915` (`100.00%`) | `915/915` (`100.00%`) | `0` | `1.1%` | `9` | `0` | `(-0.003, -0.014)` | **`2.12 ms`** |
+| 编队候选格（`JP_Global`） | `2,798` | `2,798/2,798` (`100.00%`) | `2,798/2,798` (`100.00%`) | `0` | `0.1%` | `19` | `0` | `(+0.005, -0.030)` | **`2.12 ms`** |
+| 编队底部槽（`QF` + `FRR`） | `144` | `144/144` (`100.00%`) | `144/144` (`100.00%`) | `0` | `0.0%` | `0` | `0` | `<= 0.041 px` | **`0.89 ms`** |
+| **合计 / 扩展门禁（`multi_ui_v2`）** | **`6,712`** | **`6,712/6,712` (`100.00%`)** | **`6,711/6,712` (`99.99%`)** | **`0`** | `1,010` | `46` | **`0`** | **全 PASS** | **Open-Set OOG `0/26`；计数条对齐 `200/200`** |
+| **独立盲测波次（`lesson_holdout_20261219`，89 图）** | **`823` 可用（`842` 含暗房）** | **`823/823` (`100.00%`)** | **`823/823` (`100.00%`)** | **`0`** | `44` | `17` | **`0`** | **`(+0.000, -0.020)`** | **`10.49 ms`；国际服三语 `157/157`；`R0` OOG `0/30`** |
+
+### 2. 支持与暂不接入范围
+
+- **已接入（活跃资产清单 `src/assets/icon_matcher/manifest.json`）**：
+  - `284` 名活跃学生头像（日程 `9x3`、`QF 4+2`、`FRR 6+4`、双形态解析与切换、工具栏 4 态、筛选重置与起始技能弹窗）；
+  - `184` 种活跃制造材料（2 拱心石 + 80 欧帕兹 + 48 技术笔记 + 48 战术光盘 + 3 辅导手册 + 3 制造用原料；`157/157` 历史 `create_material_information` 键精确兼容）。
+- **暂不接入（已归档至 HF 全量包，按需解出）**：家具（`1,143`）、装备（`200`）、礼物、活动代币/消耗品、日程详情掉落小图（`R1..R5`）；默认不 OCR 学生等级/星级/昵称；暂不含助力者（Assistant）自动借人编排。
+
+### 3. 已知局限与真实游戏场景策略
+
+1. **依赖 SchaleDB 静态母库手动同步**：游戏实装新学生/新学院材料后需开发者执行 `sync-schaledb` 增量入库；未同步前新图标会 Fail-Closed 返回 `UNKNOWN`（`FAR = 0`）。
+2. **强依赖 `1280x720` 无损 16:9 画面**：有损 `scrcpy`、HDR 或过渡遮罩会破坏阈值，调用方须确保无损截图源与 `co_detect()` 页面稳定。
+3. **CN 与 Global/JP 工具栏坐标差异**：当前按 CN 无 `🔍`、Global/JP 有 `🔍` 维护两套工具栏 X 坐标；若国服未来上线搜索按钮需同步更新 `get_toolbar_geometry()`（或升级为动态探测 `🔍`）。
+4. **极小槽位低 margin 宁拒不误**：全 5 服 `6,712` 槽中仅 1 例日程 `68x60` 极小格（Top-1 正确但 `margin` 略低于 `0.05`）被保守拒识为 `UNKNOWN`。
+5. **双形态候选格盲区与底部角标闪烁**：星野武装等双形态在候选格仅显示默认图标，且 Global 底部角标在 `2↩ ↔ 🎯` 间闪烁，因此必须在**全部前排重排完成后**统一打开左侧静态详情面板核验并切换形态。
+6. **滚动步进与常驻内存**：默认跳过视口边缘半截卡（`include_clipped=False`），依赖点击滚动条约 1 行重叠避免漏行；同时常驻制造与学生银行约占 `~35–45 MB`（支持 `MatcherBank.release()` 按需释放）。
+7. **实战防误操作守卫**：编队前自动清理脏筛选 `▽`、切回紧凑视图 `||` 与降序 `≡↓`、切页签强制回顶；缺失/已出击暗卡 Fail-Closed 中止不改原队；`confirm=False` 默认不点外部确认，`read_only=True` 支持纯读采集。
+
+---
+
+## 五、统一代码入口与开发者离线工具链
+
+### 1. 运行时公共入口（`core/matcher/`）
+
+生产代码统一从 `core/matcher/__init__.py` 导入，零网络 I/O、零 `gui.*` 依赖：
+
+| 入口组 | 关键 API | 说明 |
+| --- | --- | --- |
+| 资产与引擎 | `IconCatalog`、`MatcherBank`、`TwoStageZnccMatcher`、`is_dimmed_student_card` | 284 学生 / 184 制造材料索引、线程安全银行、三阶段批量匹配与斜切暗卡检测 |
+| 日程（P0） | `scan_lesson_all_locations`、`find_student_in_lesson` | 整屏 27 槽单次批量识别 |
+| 制造（P1） | `match_crafting_slots_batch`、`match_crafting_frame`、`match_crafting_slot_by_bar` | `create.py` 计数条坐标批量对接与整屏扫描 |
+| 编队（P2） | `assemble_team`、`read_bottom_bar`、`read_candidate_grid`、`read_toolbar_state`、`sync_start_skills` | L1 状态读取、L2 规划、L3 编排与起始技能同步 |
+
+### 2. 开发者离线 CLI（`develop_tools.icon_matcher`）
+
+<Callout type="warn" title="开发者手动触发红线">
+  `sync-schaledb` 仅供开发者在游戏版本更新时手动离线运行并将新资产随 Git 提交入库；**严禁在 BAAS 用户运行期发起任何 SchaleDB 网络下载**。`sync-hf` 默认仅在本地打 LFS 包，须显式加 `--push` 才允许推送远端。
+</Callout>
+
+```powershell
+# 查看全部 6 个子命令
+python -m develop_tools.icon_matcher --help
+
+# 1) 零消耗脚本化无损采图（日程 / 制造 / 编队）
+python -m develop_tools.icon_matcher capture --config <config_name> --ui <lesson|crafting|formation> --out <dir>
+
+# 2) 开发者手动同步 SchaleDB 活跃图库与 manifest.json（仅本地重算清单加 --manifest-only）
+python -m develop_tools.icon_matcher sync-schaledb --manifest-only --snapshot schaledb_2026-12
+
+# 3) 离线零偏差多样本重标定（默认 dry-run；--write 写回 profile_*.json 并生成红青叠影图）
+python -m develop_tools.icon_matcher calibrate --gt-root <hf_repo>/ui_benchmark/multi_ui_v2
+
+# 4) 5 服全量回归 + 零偏差门槛 + Batch/Single 等价性 + 耗时基准
+python -m develop_tools.icon_matcher eval --check-batch-equiv --benchmark-latency
+
+# 5) 整理采图与最新零偏差资产包同步至 HF LFS 数据集仓（默认不 push）
+python -m develop_tools.icon_matcher sync-hf --snapshot schaledb_2026-12 --commit
+
+# 6) 真机只读零消耗冒烟检查
+python -m develop_tools.icon_matcher smoke --config <config_name> --ui <lesson|crafting|formation>
+```

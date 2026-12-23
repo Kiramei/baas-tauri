@@ -5,6 +5,16 @@ description: BAAS Tauri 各版本更新内容、影响范围、升级建议和�
 
 本页记录 BAAS Tauri 桌面端、Android 端、更新器、文档站和运行时相关的版本变化。遇到升级后的异常时，先确认当前版本，再对照对应版本的“影响范围”和“升级建议”排查。
 
+## 客户端 0.0.15
+
+[下载 0.0.15](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.15) · [BAASX 0.1.10](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.10)
+
+- **商店购买**遇到目录变更会暂停。原有勾选会保留，新商品默认不选。请在[商店配置](../features/shop)中核对商品并确认，再恢复自动购买。
+- **启动排障**可以查看最近 10 次启动的日志。客户端会给后端留出更长的冷启动时间，启动失败或取消时清理本次启动遗留的进程。
+- **桌面端**修复 Windows 更新前无法停止后端的问题，恢复 macOS 原生编辑快捷键和通知权限，并为 Linux AppImage 补齐菜单依赖。
+- **Android** 修复原生截图初始化和旧版 OpenCV 导致的任务启动错误。启动页分别显示后端准备和 APK 检查进度。Android 适配代码随 APK 发布，游戏脚本可单独更新。
+- **BAASX** 为每次工作台会话或独立命令保存日志，重连时沿用原文件。日志记录相对时间，自更新输出按行脱敏。
+
 ## 客户端 0.0.14.post2
 
 [下载 0.0.14.post2](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.14.post2)

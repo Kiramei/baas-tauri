@@ -536,11 +536,33 @@ impl TerminalProcessContext {
         }
         let spec = planned_direct_process_task(&self.workflow_plan, &output.task_id, command);
         output.line(OutputStyle::Info, &format!("Running {}", spec.command));
-        let result = run_process_commands(&self.inner, &self.session_id, spec, &self.renderer_tx);
+        // The PTY only returns an exit code. For uv pip use the existing
+        // cancellable pipe runner, which also retains a bounded stderr tail.
+        let result = if crate::environ::appimage_pip(command) {
+            baas_term::processor::run_piped_command_status(
+                &self.inner,
+                &self.session_id,
+                &output.task_id,
+                &output.region_id,
+                direct_script(command),
+                &self.renderer_tx,
+            )
+            .map_err(|error| UpdaterError::Local(format!("Cannot run uv: {error}")))
+            .and_then(|(code, stderr)| match code {
+                0 => Ok(()),
+                _ => Err(crate::environ::pip_failure(
+                    &String::from_utf8_lossy(&stderr),
+                    &format!("exit code {code}"),
+                )),
+            })
+        } else {
+            run_process_commands(&self.inner, &self.session_id, spec, &self.renderer_tx)
+                .map_err(UpdaterError::Environment)
+        };
         if cancelled.load(Ordering::Relaxed) || !session_is_current(&self.inner, &self.session_id) {
             return Err(UpdaterError::Cancelled);
         }
-        result.map_err(UpdaterError::Environment)
+        result
     }
 }
 
@@ -2154,6 +2176,10 @@ fn terminal_pypi_rank_task(
     }
     let requirements =
         requirements_path(&args.config).ok_or_else(|| "requirements file not found".to_string())?;
+    crate::environ::check_appimage_python(&args.config, |check| {
+        args.process.run(check, &output, &cancelled)
+    })
+    .map_err(|error| error.message())?;
     let (pypi_index, dependencies_changed) = with_environment_source_failover(
         EnvironmentSourceKind::Pypi,
         &args.config,
@@ -2177,6 +2203,10 @@ fn terminal_pypi_rank_task(
             Ok(true)
         },
     )
+    .map_err(|error| error.message())?;
+    crate::environ::check_appimage_dependencies(&args.config, &output, |check| {
+        args.process.run(check, &output, &cancelled)
+    })
     .map_err(|error| error.message())?;
     let mut state = args
         .state
@@ -2218,6 +2248,7 @@ impl SpawnedBackend {
         renderer_tx: Option<&Sender<RendererEvent>>,
     ) -> Result<Self, String> {
         let mut process = Command::new(&command.program);
+        baas_term::processor::configure_host_command(&mut process);
         process
             .args(&command.args)
             .stdin(Stdio::null())

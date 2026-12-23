@@ -65,9 +65,10 @@ pub(crate) fn run(builder: Builder<Wry>) {
                 "lifecycle",
                 "Tauri exit requested; stopping managed processes",
             );
+            let backend = app.state::<BackendProcessManager>();
+            backend.begin_shutdown();
             let updater = app.state::<UpdaterTermManager>();
             let _ = updater.abort(Default::default());
-            let backend = app.state::<BackendProcessManager>();
             let _ = backend.stop_all();
             let pipe = app.state::<BackendPipeManager>();
             let _ = pipe.close_all();
