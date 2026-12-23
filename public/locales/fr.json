@@ -1254,6 +1254,7 @@
     "arrayLimit": "{{count}} / {{maximum}} entrées",
     "autoPush": {
       "currentPage": "Reprendre la page actuelle",
+      "eventMissionFallback": "Si vous êtes dans l’onglet Quêtes de l’événement, vous pouvez lancer les missions séparément. Le script repasse par le hall pour rouvrir l’événement. Les combats consomment des PA.",
       "importProfile": "Importer les réglages de progression du profil",
       "keepSideSlots": "Garder les emplacements latéraux",
       "sideLimit": "Les équipes latérales utilisent un groupe de quatre emplacements au maximum.",

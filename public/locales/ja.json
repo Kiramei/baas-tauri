@@ -1254,6 +1254,7 @@
     "arrayLimit": "{{count}} / {{maximum}} 項目",
     "autoPush": {
       "currentPage": "現在の画面を引き継ぐ",
+      "eventMissionFallback": "イベントのQuest画面にいる場合は、イベント任務を個別に開始できます。ロビーからイベントに入り直します。戦闘にはAPを消費します。",
       "importProfile": "プロファイルの攻略設定を読み込む",
       "keepSideSlots": "サイド編成の枠のみ保持",
       "sideLimit": "サイド編成は1グループ、最大4枠です。",

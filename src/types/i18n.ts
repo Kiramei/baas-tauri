@@ -1043,6 +1043,7 @@ export type TranslationKey =
   | "plugins.archiveSize"
   | "plugins.arrayLimit"
   | "plugins.autoPush.currentPage"
+  | "plugins.autoPush.eventMissionFallback"
   | "plugins.autoPush.importProfile"
   | "plugins.autoPush.keepSideSlots"
   | "plugins.autoPush.sideLimit"

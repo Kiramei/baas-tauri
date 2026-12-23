@@ -140,6 +140,38 @@ try {
     "PASS sidebar under profiles, automatic revisioned saves and execution after acknowledgement"
   );
 
+  await page.goto(url + "&failAction=current_stage");
+  await button("接管当前关卡页", stage).click();
+  const failedJob = stage.locator('[data-plugin-job="failed"]');
+  await failedJob.getByText("The host device task did not complete successfully.").waitFor();
+  const eventMission = button("推活动任务", stage);
+  await eventMission.waitFor();
+  const runs = async () =>
+    (await commands()).filter(({ command }) => command === "run_plugin_action");
+  assert.deepEqual(
+    (await runs()).map(({ payload }) => payload.action_id),
+    ["current_stage"]
+  );
+  assert.deepEqual((await runs())[0].payload.input, {});
+  await episodes.fill("2,2");
+  assert(await eventMission.isDisabled());
+  await episodes.fill("2,1");
+  await eventMission.click();
+  await stage.locator('[data-plugin-job="succeeded"]').getByText("推活动任务").waitFor();
+  const requests = await runs();
+  assert.equal(requests.length, 2);
+  const [takeover, mission] = requests;
+  assert.equal(mission.configId, takeover.configId);
+  assert.equal(mission.payload.action_id, "activity_mission");
+  assert.deepEqual(mission.payload.input, {});
+  assert.notEqual(mission.payload.request_id, takeover.payload.request_id);
+  assert.equal(await eventMission.count(), 0);
+  await page.goto(url + "&failAction=current_story");
+  await button("接管当前剧情页", stage).click();
+  await failedJob.waitFor();
+  assert.equal(await eventMission.count(), 0);
+  console.log("PASS event missions require explicit selection after a failed stage takeover");
+
   await page.goto(url + "&legacyStageInput=1&savedPlugin=1");
   await normal.click();
   await stage.locator('[data-plugin-job="succeeded"]').waitFor();

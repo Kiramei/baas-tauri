@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -248,10 +249,12 @@ function JobPanel({
   onChange,
   schema,
   plugin,
+  children,
 }: {
   job: PluginJob;
   schema?: PluginSchema;
   plugin: PluginDescriptor;
+  children?: ReactNode;
   configId: string;
   request: PluginRequester;
   onChange: (job: PluginJob) => void;
@@ -362,6 +365,7 @@ function JobPanel({
             ) : null}
           </div>
         )}
+        {children}
       </SettingsGroup>
     </div>
   );
@@ -506,6 +510,19 @@ function PluginDetail({
     (!autoPush && settingsDirty) ||
     (autoPush && settingsIssues.length > 0) ||
     (hasSettings && !settings);
+  // Older hosts report a generic device failure on Quest. Only the player can
+  // confirm that starting a separate event run is appropriate.
+  const eventMission =
+    structuredPush &&
+    job?.state === "failed" &&
+    job.action_id === "current_stage" &&
+    job.error?.code === "DEVICE_TASK_FAILED" &&
+    plugin.actions.find(
+      (action) =>
+        action.id === "activity_mission" &&
+        isInlineAutoPushAction(action) &&
+        validatePluginValue(action.input_schema, {}).length === 0
+    );
   const runAction = async (action: PluginAction, input: JsonValue) => {
     if (actionsBlocked) return;
     const finish = beginOperation(plugin.id);
@@ -767,7 +784,24 @@ function PluginDetail({
           request={request}
           onChange={onJob}
           schema={plugin.actions.find((action) => action.id === job.action_id)?.output_schema}
-        />
+        >
+          {eventMission && (
+            <SettingsRow
+              label={t("stage.eventTab")}
+              description={t("plugins.autoPush.eventMissionFallback")}
+              className="configuration-row-responsive"
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={actionsBlocked}
+                onClick={() => void runAction(eventMission, {})}
+              >
+                {pluginText(eventMission.name, i18n.language)}
+              </Button>
+            </SettingsRow>
+          )}
+        </JobPanel>
       )}
       <SettingsGroup title={t("plugins.details")}>
         <SettingsRow

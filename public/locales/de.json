@@ -1254,6 +1254,7 @@
     "arrayLimit": "{{count}} / {{maximum}} Einträge",
     "autoPush": {
       "currentPage": "Aktuelle Seite übernehmen",
+      "eventMissionFallback": "Auf der Quest-Seite des Events kannst du die Event-Missionen separat starten. Das Skript öffnet das Event erneut über die Lobby. Kämpfe kosten AP.",
       "importProfile": "Fortschrittseinstellungen aus dem Profil importieren",
       "keepSideSlots": "Nur Seitenplätze behalten",
       "sideLimit": "Seitenteams verwenden höchstens vier Plätze in einer Gruppe.",
