@@ -1132,6 +1132,11 @@ impl GitExecutor for TerminalGitExecutor<'_> {
         RealGitExecutor.has_cli()
     }
     fn clone_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()> {
+        if crate::repo::git_cli_executable().is_none() {
+            return Err(UpdaterError::Git(
+                "git CLI executable not found".to_string(),
+            ));
+        }
         self.run(&git_clone_command(url, branch, target))
     }
     fn update_cli(
@@ -1141,6 +1146,11 @@ impl GitExecutor for TerminalGitExecutor<'_> {
         target: &Path,
         expected_sha: Option<git2::Oid>,
     ) -> UpdaterResult<()> {
+        if crate::repo::git_cli_executable().is_none() {
+            return Err(UpdaterError::Git(
+                "git CLI executable not found".to_string(),
+            ));
+        }
         let guard = GitUpdateGuard::capture(url, branch, target)?.with_expected_sha(expected_sha);
         self.run(&git_fetch_command(url, branch, target, "1"))?;
         if guard.validated_target(target)?.is_none() {
@@ -1464,7 +1474,8 @@ fn git_reset_command(target_dir: &Path, verified_sha: &str) -> CommandSpec {
 
 /// Handles the git cli command workflow.
 fn git_cli_command() -> CommandSpec {
-    CommandSpec::new("git")
+    let git = crate::repo::git_cli_executable().unwrap_or_else(|| Path::new("git"));
+    CommandSpec::new(git)
         .arg("-c")
         .arg("credential.helper=")
         .arg("-c")
