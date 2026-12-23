@@ -1,0 +1,56 @@
+{
+  "checkedAt": "2026-12-23T01:15:23.2577456Z",
+  "method": "Local Windows OCR (zh-Hans-CN) on lossless PNG decodes with identical RGBA pixels, the patterns in summarize-media-privacy.mjs and visual inspection of all seven figures. OCR text remains local.",
+  "limits": "The review covers these static figures only. OCR and visual inspection can miss small or illegible text.",
+  "files": [
+    {
+      "file": "images/icon-matcher/fig1_lesson_regions_and_mask.webp",
+      "sha256": "238dcfb6ac0297ebe6e4e113f0dc0cddabd5ad5ea9bc0d84c38eb8e9dc3e6cf3",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Lesson grid, currency totals and cropped icons. No player name or UID visible."
+    },
+    {
+      "file": "images/icon-matcher/fig2_crafting_regions_and_m5.webp",
+      "sha256": "86e6b12d7d7099b987b35f7f00bdf0f37b3e297460a8ec958f300688d9ba6ac9",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Crafting grid, material counts and currency totals. No player name or UID visible."
+    },
+    {
+      "file": "images/icon-matcher/fig3_formation_regions_and_masks.webp",
+      "sha256": "75609b0cfb7481d61ad8828726cb5e54176c9d75c32c58618eb9f33a73deba26",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Formation slots, in-game character names and resource counts. No player name or UID visible."
+    },
+    {
+      "file": "images/icon-matcher/fig4_popups_filter_and_start_skill.webp",
+      "sha256": "97f0f6daa0e390ac2684d766f01d4a52b1a2625ab660968416682db3302499c3",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Filter and starting skill dialogs with game resources. No player name or UID visible."
+    },
+    {
+      "file": "images/icon-matcher/fig5_edge_cases_and_discriminative_focus.webp",
+      "sha256": "19307d594b7c1751e1738de62bbf44e51353a3f6c3c6b03fd16591e7389b3d3a",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Cropped controls, character and item icons, and a heatmap. No player information visible."
+    },
+    {
+      "file": "images/icon-matcher/recalib_fig1_shift_comparison.webp",
+      "sha256": "1e11c9f56a9eac6fc2de90cfbfca31323cba50259dffa533f4e9b24625cac104",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Aggregate calibration plots. No personal identifiers or private paths visible."
+    },
+    {
+      "file": "images/icon-matcher/recalib_fig2_anaglyph_before_after.webp",
+      "sha256": "e8121c620fbb5055994b69432633d58fa483597264c27b4c08e5adf4e9d53314",
+      "frames": 1,
+      "unresolvedPatternFindings": 0,
+      "visualReview": "Character and material crops, labels and alignment scores. No player information visible."
+    }
+  ]
+}

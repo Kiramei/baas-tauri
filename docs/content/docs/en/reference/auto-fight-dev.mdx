@@ -170,3 +170,107 @@ When adding or updating recognition assets, confirm:
 | Validation          | Test on the target server and a clean profile      |
 
 If recognition fails only on the PC client, check HDR, window ratio, screenshot method, and control method before recapturing templates.
+
+## New Icon / Portrait UI Calibration Debug Report Specification
+
+For UI surfaces onboarded via the generalized pipeline—a single canonical asset bank (such as SchaleDB `collection`, `icon`, or `item` assets), automatic affine and mask calibration, and vectorized dynamic Masked ZNCC (for example Student Roster, Edit Formation, Lesson, Cafe Invite, or Shop/Inventory items)—whenever an AI agent or offline calibration script calibrates and blind-tests a new UI, it must generate a developer-facing **Debug Inspection Report**.
+
+<Callout type="info" title="Local debug only — never commit to Git">
+  Write the debug report and its stitched PNG panels into a local temporary directory or session `scratch/` directory so developers can visually audit and debug inside the IDE or Markdown preview. Never commit debug reports or temporary PNGs into any Git repository.
+</Callout>
+
+### Required Outputs
+
+Each new UI profile outputs one Markdown report plus four (or five for item UIs) stitched high-resolution PNG comparison panels:
+
+| File | Scope | Purpose |
+| --- | --- | --- |
+| `debug_report_<ui_name>.md` | All UIs | Automated health-check header, core parameters, embedded panels, per-slot breakdown, and triage conclusion |
+| `01_grid_overlay.png` | All UIs | 1:1 overlay on the original screenshot showing grid geometry, viewport box, pitches, and calib/blind/clipped splits |
+| `02_calib_templates_mask.png` | All UIs | Five-way per-sample calibration strip (raw template, warped template, game crop, residual, mask overlay) plus aggregated mask |
+| `03_blind_and_hard_cases.png` | All UIs | Full-screen blind overlay plus Top-1 vs Top-2 visual diffs for the 3 lowest-margin blind slots and all failures |
+| `04_scroll_debug.png` | `scrollable = true` only | 1D periodic `row_anchor` channels, phase-correlation peak curve, and simulated scroll relocation previews |
+| `05_item_hsv_tier.png` | Optional (item / equipment / eleph UIs) | Outer-ring HSV rarity sampling overlay and before/after tier-pruning margin comparisons (e.g., T1–T9) |
+
+### Five Fixed Markdown Sections
+
+#### 1. Automated Red-Flag Health Check (Pass / Warn / Fail)
+
+Place a machine-evaluated health table at the top of the report so a developer can triage readiness in 15 seconds:
+
+| Check | Metric | PASS | WARN | FAIL (must investigate) | Typical Root Cause |
+| --- | --- | --- | --- | --- | --- |
+| Reference resolution | Frame size & aspect | Lossless `1280x720` | Uniform 16:9 scale (e.g., `1024x576`) | Non-16:9 crop or heavy lossy compression | Recapture lossless 720p frame before finalizing |
+| Valid mask coverage | `valid_pixel_ratio` | `35% ~ 85%` | `25% ~ 35%` or `85% ~ 92%` | `< 25%` (over-masked) or `> 92%` (under-masked) | Wrong `asset_kind`, overly strict residual threshold, or missed overlay |
+| Calibration alignment | Calib mean ZNCC / reprojection error | `ZNCC >= 0.85` or `err <= 1.0 px` | `0.75 ~ 0.85` | `< 0.75` or `err > 2.0 px` | `collection` vs RGBA `icon` mismatch, `bg_bgr` tint error, or grid pitch drift |
+| Zero-bias subpixel alignment | Global median `(dx, dy)`, row/col span & red-cyan anaglyph | `\|med\| <= 0.30 px` and span `<= 0.50 px` (no color fringe) | `0.30 ~ 0.60 px` | `> 0.60 px` or span `> 0.80 px` | Single-sample overfitting, integer `col_x`/`row_pitch` drift, or non-center-pivoted scale fit |
+| Blind accuracy & margin | Hold-out Top-1, `min_s1`, `min_margin` | `100%` and `min_margin >= 0.15` | `100%` and `0.08 <= min_margin < 0.15` | `< 100%` or `min_margin < 0.08` | Server-specific art edits, unmasked optional badge, or costume confusion |
+| Sliding-window saturation | Any slot hitting `abs(dx) == pad` or `abs(dy) == pad` | 0 saturated slots | Single isolated slot | Multiple saturated slots | Systematic offset in `col_x`, `fixed_slots`, or `(tx, ty)` |
+| Cross-server text band | Floating text overlays (`Lv.` / `等级` / `x99`) | Inside full-width dark strip or full-width band mask | Tight single-locale glyph contour mask only | Text shadow/halo not covered | Upgrade to full-width top/bottom band mask |
+| Scroll phase sharpness | `max_phase_err` & peak separation | `max_err <= 1 px` with sharp single peak | `max_err == 2 px` | `max_err > 2 px` or strong false secondary peak | Non-periodic chrome inside viewport or empty tail row |
+
+#### 2. Core Configuration Summary
+
+Summarize the essential profile fields without dumping long JSON arrays:
+
+- **Metadata**: `name`, reference frame dimensions, `asset_kind` (`collection` / `icon` / `item`), `bg_bgr`, `reuse_from` (if zero-shot reused), and gallery size `N`.
+- **Geometry & Transform**: `viewport_rect`, `slot_size`, `col_x` / `col_pitch` / `row_pitch` (or `fixed_slots`), and the 2x3 `affine_matrix` (also displayed as `scale_x, scale_y, shear, tx, ty`).
+- **Mask & Runtime Budget**: `valid_pixel_ratio`, whether full-width band masking is active, per-slot and full-screen CPU latency (ms), `T_bank` memory footprint (KB), and compatibility confirmation with `BAAS_Cpp`'s static `baas-opencv` (`core + imgproc + imgcodecs`).
+
+#### 3. Four High-Resolution Visual Diagnostic Panels
+
+- **`01_grid_overlay.png`**: 1:1 overlay on the original screenshot showing `viewport_rect` (cyan), calibration sample boxes (thick blue + explicit `[x1, y1, x2, y2]`), full blind slots (green), edge-clipped slots (dashed orange), fixed slots (purple), and outer-gutter arrows for `col_x`, `row_y`, `col_pitch`, `row_pitch`, and `slot_size`.
+- **`02_calib_templates_mask.png`**: One row per calibration sample with five nearest-neighbor zoomed columns side by side:
+  1. **Raw Template**: Original DB image (labeled with native size; for RGBA `icon`, note raw alpha vs `bg_bgr` compositing);
+  2. **Warped Template**: Runtime `(W_s, H_s)` template produced by `warpAffine` using `affine_matrix`;
+  3. **Game Crop**: Actual slot cropped from the screenshot via `xyxy`;
+  4. **1px Shift-Tolerant Residual Heatmap**: Verifies high residuals fall strictly on UI overlays rather than portrait edges;
+  5. **Mask Overlay**: Translucent red mask over ignored pixels verifying facial features and headwear remain intact.
+  Append a bottom aggregation row showing: `85th-percentile residual map` | `final binary mask.png` | `(if enabled) band-extended mask.png`.
+- **`03_blind_and_hard_cases.png`**: Top half shows the full-screen blind overlay (`[C]` / `[B]` / `[CLIP]` / `[SKIP]`, predicted name, `s1`, `margin`); bottom half automatically pulls the **3 lowest-margin blind slots plus every `ERR` / `UNKNOWN` slot**, rendering four columns per row: `Game Crop (best dx, dy aligned)` | `Top-1 Warped Template (s1)` | `Top-2 Runner-up Template (s2)` | `In-Mask Pixel Diff Heatmap`.
+- **`04_scroll_debug.png`** (scrollable UIs only): Top half plots the 3-channel 1D `row_anchor` profile (brightness, vertical gradient, saturation) alongside the periodic `score(phi)` phase-correlation curve for a representative scrolled frame; bottom half displays 1–2 simulated arbitrary-offset scroll frames (including top/bottom clipped rows).
+- **`05_item_hsv_tier.png`** (optional, item / equipment / eleph UIs only): Shows the outer-ring HSV rarity sampling mask, per-slot HSV values and predicted tiers, and before/after margin comparisons across identical-silhouette tiers (such as T1–T9).
+
+#### 4. Per-Slot Blind Evaluation Table
+
+List every slot so weak margins can be sorted and audited directly:
+
+`slot_id | split (CALIB/BLIND/CLIPPED/SKIP) | visible_ratio | gt | pred | OK/ERR | s1 | s2 | margin | runner_up | shift (dx, dy) | ms`
+
+#### 5. AI Triage Conclusion & Decision
+
+Provide 2–4 concise findings summarizing any detected anomalies and mitigations (for example, margin gain from full-width band masking or CN portrait diffs needing `overrides/CN/`), ending with an explicit verdict: `Ready to finalize` / `Tune and re-verify` / `Recapture 720p source or add auxiliary feature`.
+
+## Slanted-Parallelogram Dimmed Card Detection (Availability / Completion)
+
+Blue Archive student portraits and cards use right-slanted parallelogram frames (slope `k2 = -5.3`). When a student or room is **already completed, unowned, already present in the current unit, or already deployed**, the game overlays a translucent dark mask (~50% brightness) over the entire card.
+
+All student dimmed / unavailable checks across the backend **must reuse** `Parallelogram` (`core/geometry/parallelogram.py`) together with `check_geometry_pixels(img, para, (0, 140, 0, 140, 0, 140), 50)` (`core/image.py`). Do not introduce separate center-luma percentile thresholds per module.
+
+<Callout type="warn" title="Do not use high portrait-center luma percentiles (e.g. core_p95 < 233)">
+  Normal bright cards of dark-skinned or dark-haired students—such as Karin (`158–167`), Karin (School) (`152–169`), Karin (Bunny) (`217–228`), Iori (Swimsuit), Kisaki (Swimsuit), Izumi (Swimsuit), and Tsurugi (Swimsuit)—have center `p95` well below `233`. High percentile thresholds trigger false positives and cause auto-formation to abort with `STUDENT_UNAVAILABLE`.
+</Callout>
+
+### Detection Principle & Verified Separation
+
+- `Parallelogram(start_x, start_y, k1=0, dx1, k2=-5.3, dx2)` rasterizes an inset slanted portrait interior as two triangles via scanlines, staying clear of top `Lv.` text, glowing borders, bottom-left stars, and bottom-right corner badges.
+- `check_geometry_pixels(img, para, (0, 140, 0, 140, 0, 140), 50)` scans each row in OpenCV BGR order and checks whether pixels fall within `R, G, B <= 140`: as soon as `50` pixels exceed `140`, it short-circuits to `False` (available bright card); if fewer than `50` bright pixels are found across the region, it returns `True` (dimmed / unavailable).
+- Measured across `5,174` real lossless 5-server formation/assistant slots: the maximum `> 140` pixel count on true dimmed cards is **`0 px`**, while the minimum on all `4,520` unclipped bright cards (including all Karin and dark-portrait variants) is **`537 px`** (Hasumi). With `local_clip` clamping, both unclipped and edge-clipped slots achieve **`0` FP / `0` FN**.
+
+### Reused Entry Points & Geometry (`1280x720` Reference)
+
+| Surface | Entry Point | Slanted Interior (`k1=0, k2=-5.3`) | Threshold & Semantics |
+| --- | --- | --- | --- |
+| Lesson All Locations (completed room) | `module/lesson.py:check_region_availability` | First slot interior per room: `dx1=28, dx2=8` (clear of heart & green checkmark) | `(0, 140)*3, 50` → `"done"` / `"available"` |
+| FRR Copy Clear Unit (unowned student) | `module/final_restriction_rls.py:region_student_is_available` | Relative to slot top-left: `start_dx=5, start_dy=41, dx1=48, dx2=8` | `(0, 140)*3, 50` → `1` (unavailable) / `2` (available) |
+| Formation / Assistant candidate grid (duplicate / deployed) | `core/matcher/engine.py:is_dimmed_student_card` | `96x82` crop interior `start=(12, 64), dx1=56`, scaled proportionally and clamped by `local_clip` | `(0, 140)*3, 50` → `True` (dimmed) / `False` (available) |
+
+### Implementation Notes & Non-Dimmed Grey Cards
+
+- **Viewport-edge clipping (`local_clip`)**: On scrollable grids, a partially clipped card's `bbox` can extend into the bright outer frame or light-grey viewport gutter. Passing `local_clip` into `is_dimmed_student_card()` shrinks `y_top` / `y_bot` back into the visible interior (with an extra `10 px` bottom inset to stay clear of the scroll container's grey floor) so clipped dimmed cards are not missed.
+- **Coordinates & channel order**: `check_geometry_pixels()` accepts `color_range` in `(r_min, r_max, g_min, g_max, b_min, b_max)` order and internally maps BGR channels `[:, 2]` / `[:, 1]` / `[:, 0]`. Normalize full frames to `1280x720` (`resize_ss_image()` or `ensure_720p()`) before sampling.
+- **Two non-darkened grey card states**:
+  - **Unowned students in an uncompleted Lesson room** drop the pink heart and switch to a grey frame, but the portrait itself remains bright and is not a dimmed card.
+  - **Used-up / `x0` crafting materials** (`usability == 2`) are **washed-out pale** (low contrast toward white) rather than darkened; do not apply `RGB <= 140`. `module/create.py:judge_item_state()` detects `usability == 2` from the light-grey count bar RGB `(155, 162, 168)`, while Masked ZNCC recognizes the icon directly via affine brightness/contrast invariance.
+
+For the complete Lesson, Crafting, and Formation recognition regions, pure-geometry masks, 3-stage batched Masked ZNCC pipeline, zero-bias calibration, and `develop_tools.icon_matcher` offline CLI, see [Shared Icon Matcher & Auto Formation](./icon-matcher).
