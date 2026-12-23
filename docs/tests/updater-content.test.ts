@@ -91,9 +91,17 @@ test("updater documentation pins inspected sources without claiming a runtime up
   const revision = read("scripts/docker/backend-runtime.rev").trim();
   const overrides = new Map(audit.runtimeMigrationSupplement.sources.map(source => [source.previousFile, source]));
   for (const key of overrides.keys()) expect(current.has(key)).toBe(true);
+  const appImage = audit.linuxAppImageSupplement;
+  expect(appImage.verificationKind).toContain("code inspection");
+  expect(appImage.runtimeUpdateExecuted).toBe(false);
+  const appImageSources = new Map(appImage.sources.map(source => [source.file, source]));
+  for (const file of appImageSources.keys()) {
+    expect(current.has(file)).toBe(true);
+    expect(overrides.get(file)?.repository).not.toBe("Kiramei/baas-dev");
+  }
   for (const [file, original] of current) {
     const migrated = overrides.get(file);
-    const source = migrated ?? original;
+    const source = appImageSources.get(file) ?? migrated ?? original;
     expect(source.gitContentVerified).toBe(true);
     expect(source.revision).toMatch(/^[a-f0-9]{40}$/);
     if (migrated?.repository === "Kiramei/baas-dev") {
@@ -112,6 +120,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
     ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
+    ...appImage.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");

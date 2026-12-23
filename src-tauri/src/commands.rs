@@ -27,7 +27,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{mpsc::Sender, Mutex},
+    sync::{atomic::{AtomicBool, Ordering}, mpsc::Sender, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -533,6 +533,7 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
 /// owns their lifetime.
 #[derive(Default)]
 pub struct BackendProcessManager {
+    shutting_down: AtomicBool,
     instances: Mutex<Vec<BackendInstance>>,
 }
 
@@ -562,6 +563,19 @@ impl BackendInstance {
 }
 
 impl BackendProcessManager {
+    /// Stopping Python closes the transport. Reject recovery requests from the
+    /// still-live WebView before the first shutdown signal reaches the child.
+    pub fn begin_shutdown(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+    }
+
+    fn ensure_running(&self) -> Result<(), String> {
+        if self.shutting_down.load(Ordering::Acquire) {
+            return Err("Application is shutting down".into());
+        }
+        Ok(())
+    }
+
     /// Remembers the ownership information needed during application shutdown.
     pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
         self.remember_instance(&BackendInstance::from_config(config)?)
@@ -591,6 +605,7 @@ impl BackendProcessManager {
     }
 
     fn remember_instance(&self, instance: &BackendInstance) -> Result<(), String> {
+        self.ensure_running()?;
         let mut instances = self
             .instances
             .lock()
@@ -1259,6 +1274,7 @@ pub fn updater_start_workflow(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<SessionMetadata, String> {
+    backend.ensure_running()?;
     system_log(
         "INFO",
         "updater",
@@ -1375,6 +1391,7 @@ pub fn updater_reset_backend_auth_and_restart(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     system_log(
         "WARNING",
         "backend_auth",
@@ -1433,6 +1450,7 @@ pub fn backend_transport_start(
     shm: State<'_, BackendShmManager>,
     mode: String,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     let transport = BackendTransport::parse(&mode).map_err(|error| error.message())?;
     let mut manager = ensure_default_config(&app)?;
     manager
@@ -1613,7 +1631,7 @@ fn git_ls_remote_with_timeout(
 ) -> Result<String, String> {
     let mut command = Command::new("git");
     hide_command_window(&mut command);
-    configure_git_environment(&mut command);
+    baas_updater::repo::configure_git_cli_command(&mut command);
     command
         .arg("-c")
         .arg("credential.interactive=never")
@@ -1635,14 +1653,14 @@ fn git_ls_remote_with_timeout(
                 .wait_with_output()
                 .map_err(|error| error.to_string())?;
             if !output.status.success() {
-                return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+                return Err(baas_updater::repo::git_probe_reason(&output.stderr).into());
             }
             return String::from_utf8_lossy(&output.stdout)
                 .split_whitespace()
                 .next()
                 .filter(|sha| !sha.is_empty())
                 .map(ToOwned::to_owned)
-                .ok_or_else(|| format!("remote branch not found: {url} {branch}"));
+                .ok_or_else(|| "remote branch not found".to_string());
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
@@ -1654,24 +1672,6 @@ fn git_ls_remote_with_timeout(
         }
         thread::sleep(Duration::from_millis(25));
     }
-}
-
-/// Handles the configure git environment workflow.
-fn configure_git_environment(command: &mut Command) {
-    command
-        .arg("-c")
-        .arg("credential.helper=")
-        .arg("-c")
-        .arg("credential.interactive=never")
-        .arg("-c")
-        .arg("core.askPass=echo")
-        .arg("-c")
-        .arg("core.sshCommand=ssh -o BatchMode=yes")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .env("GCM_MODAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "echo")
-        .env("SSH_ASKPASS", "echo");
 }
 
 /// Handles the hide command window workflow.
@@ -2546,6 +2546,24 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_shutdown_blocks_late_recovery_but_allows_repeated_cleanup() {
+        let manager = BackendProcessManager::default();
+        assert!(manager.ensure_running().is_ok());
+        manager.begin_shutdown();
+        assert!(manager.ensure_running().is_err());
+        let late = BackendInstance {
+            pid_file: "unused.pid".into(),
+            service_path: "main.service.py".into(),
+        };
+        assert!(manager.remember_instance(&late).is_err());
+        assert!(manager.instances.lock().unwrap().is_empty());
+        manager.stop_all().unwrap();
+        manager.begin_shutdown();
+        manager.stop_all().unwrap();
+        assert!(manager.ensure_running().is_err());
+    }
 
     /// Handles the detects existing non empty root workflow.
     #[test]

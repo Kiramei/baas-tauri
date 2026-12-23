@@ -169,6 +169,7 @@ impl RealProcessRunner {
             &format!("Running {}", display_command(command)),
         );
         let mut process = Command::new(&command.program);
+        baas_term::processor::configure_host_command(&mut process);
         process.args(&command.args);
         if let Some(cwd) = &command.cwd {
             process.current_dir(cwd);
@@ -192,6 +193,23 @@ impl RealProcessRunner {
                 let _ = child.wait();
             });
             return Ok(());
+        }
+
+        if appimage_pip(command) {
+            // Keep the compiler's stdout visible and inspect stderr on failure.
+            let result = process
+                .stdout(std::process::Stdio::inherit())
+                .output()
+                .map_err(|error| UpdaterError::Local(format!("Cannot start uv: {error}")))?;
+            let detail = String::from_utf8_lossy(&result.stderr);
+            if !detail.is_empty() {
+                output.line(OutputStyle::Info, detail.trim_end());
+            }
+            return if result.status.success() {
+                Ok(())
+            } else {
+                Err(pip_failure(&detail, &result.status.to_string()))
+            };
         }
 
         let status = process
@@ -555,6 +573,7 @@ impl<R: ProcessRunner, D: AssetDownloader> EnvironmentManager<R, D> {
 
         let requirements = requirements_path(config)
             .ok_or_else(|| UpdaterError::Environment("requirements file not found".to_string()))?;
+        check_appimage_python(config, |check| self.runner.run(check, output))?;
         let (pypi_index, dependencies_changed) = with_environment_source_failover(
             EnvironmentSourceKind::Pypi,
             config,
@@ -578,6 +597,7 @@ impl<R: ProcessRunner, D: AssetDownloader> EnvironmentManager<R, D> {
                 Ok(true)
             },
         )?;
+        check_appimage_dependencies(config, output, |check| self.runner.run(check, output))?;
         if dependencies_changed {
             save_requirements_cache(config, &requirements, &pypi_index)?;
         }
@@ -632,6 +652,92 @@ pub fn venv_python(config: &UpdaterConfig) -> PathBuf {
 /// Returns true when the managed Python environment already exists.
 pub fn managed_python_configured(config: &UpdaterConfig) -> bool {
     venv_python(config).exists()
+}
+
+/// The Python used by an isolated wheel build can fail even if .venv starts.
+pub(crate) fn appimage_pip(command: &CommandSpec) -> bool {
+    command.args.first().is_some_and(|arg| arg == "pip")
+        && baas_term::processor::appimage_root().is_some()
+}
+
+pub(crate) fn pip_failure(detail: &str, status: &str) -> UpdaterError {
+    if detail.contains("No module named 'encodings'")
+        || detail.contains("init_fs_encoding")
+        || detail.contains("failed to get the Python codec of the filesystem encoding")
+    {
+        return UpdaterError::Local(
+            "Python failed to load encodings during uv dependency setup. Check .venv, PYTHONHOME and PYTHONPATH.".into(),
+        );
+    }
+    if detail.contains("No space left on device") || detail.contains("Read-only file system") {
+        return UpdaterError::Local("uv cannot write to local storage. Check disk space and permissions.".into());
+    }
+    if detail.contains("cryptography")
+        && detail.contains("requires Python")
+        && (detail.contains("but `3.9.0` is installed") || detail.contains("but `3.9.1` is installed"))
+    {
+        return UpdaterError::Local(
+            "The selected cryptography package rejects this Python version. Check the managed .venv and use Python 3.9.25 or another compatible interpreter.".into(),
+        );
+    }
+    UpdaterError::Environment(format!("uv pip failed ({status}). See the uv output for details."))
+}
+
+/// uv 0.9 can successfully sync packages whose metadata excludes the current
+/// Python patch release. Warn outside source ranking, even for a cached venv.
+/// Do not replace or block a previously working installation.
+pub(crate) fn check_appimage_dependencies(
+    config: &UpdaterConfig,
+    output: &(impl OutputSink + ?Sized),
+    run: impl FnOnce(&CommandSpec) -> UpdaterResult<()>,
+) -> UpdaterResult<()> {
+    if baas_term::processor::appimage_root().is_none() || !uses_managed_runtime(config) {
+        return Ok(());
+    }
+    let check = CommandSpec::new(uv_executable(config))
+        .arg("pip")
+        .arg("check")
+        .arg("--python")
+        .arg(venv_python(config).to_string_lossy())
+        .arg("--offline")
+        .env("UV_CACHE_DIR", uv_cache_dir(config).to_string_lossy())
+        .cwd(config.baas_root());
+    match run(&check) {
+        Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
+        Err(error) => output.line(
+            OutputStyle::Warning,
+            &format!("Local dependency check failed: {}", error.message()),
+        ),
+        Ok(()) => {}
+    }
+    Ok(())
+}
+
+/// Check the managed interpreter before blaming a PyPI index for local failures.
+/// Use the same environment as UV, without importing site packages.
+pub(crate) fn check_appimage_python(
+    config: &UpdaterConfig,
+    run: impl FnOnce(&CommandSpec) -> UpdaterResult<()>,
+) -> UpdaterResult<()> {
+    if baas_term::processor::appimage_root().is_none() || !uses_managed_runtime(config) {
+        return Ok(());
+    }
+    let check = CommandSpec::new(venv_python(config))
+        .arg("-S")
+        .arg("-c")
+        .arg("import encodings")
+        .cwd(config.baas_root());
+    run(&check).map_err(local_python_error)
+}
+
+fn local_python_error(error: UpdaterError) -> UpdaterError {
+    if error == UpdaterError::Cancelled {
+        return error;
+    }
+    UpdaterError::Local(format!(
+        "Managed Python startup failed before PyPI selection. Check .venv, PYTHONHOME and PYTHONPATH. {}",
+        error.message()
+    ))
 }
 
 /// Returns the runtime Python path used for launch commands.
@@ -1298,6 +1404,14 @@ where
         let url = match selector.next_source(&probe_urls, probe, output, kind.as_str()) {
             Ok(url) => url,
             Err(error) => {
+                if kind == EnvironmentSourceKind::Pypi
+                    && let Some(last) = &last_error
+                {
+                    return Err(UpdaterError::Environment(format!(
+                        "Dependency setup failed across PyPI sources. Check the uv output for Python, package or network errors. Last error: {}",
+                        UpdaterError::message(last)
+                    )));
+                }
                 let detail = last_error
                     .map(|last: UpdaterError| format!("; last error: {}", last.message()))
                     .unwrap_or_default();
@@ -1312,7 +1426,8 @@ where
                 selector.mark_succeeded(&url)?;
                 return Ok((url, value));
             }
-            Err(UpdaterError::Cancelled) => return Err(UpdaterError::Cancelled),
+            Err(error @ (UpdaterError::Cancelled | UpdaterError::Local(_)
+                | UpdaterError::Io(_) | UpdaterError::Config(_))) => return Err(error),
             Err(error) => {
                 output.line(
                     OutputStyle::Warning,
@@ -2639,7 +2754,31 @@ mod tests {
     }
 
     #[test]
-    fn cancelled_environment_operation_does_not_retry_or_demote_source() {
+    fn interpreter_failure_is_local_and_preserves_cancellation() {
+        assert_eq!(local_python_error(UpdaterError::Cancelled), UpdaterError::Cancelled);
+        let failure = local_python_error(UpdaterError::Environment("exit 1".into()));
+        assert_eq!(failure.code(), "local");
+        assert!(failure.message().contains("PYTHONHOME"));
+    }
+
+    #[test]
+    fn local_or_cancelled_operation_does_not_retry_or_demote_source() {
+        assert!(matches!(
+            pip_failure("connection timed out", "1"),
+            UpdaterError::Environment(_)
+        ));
+        for failure in [
+            UpdaterError::Cancelled,
+            pip_failure("ModuleNotFoundError: No module named 'encodings'", "1"),
+            pip_failure("The package `cryptography` requires Python >=3.8, !=3.9.0, !=3.9.1, but `3.9.0` is installed", "1"),
+            pip_failure("No space left on device", "1"),
+            UpdaterError::Config("invalid requirements cache".into()),
+        ] {
+            check_no_demotion(failure);
+        }
+    }
+
+    fn check_no_demotion(failure: UpdaterError) {
         let root = tempfile::tempdir().unwrap();
         let mut config = config(root.path());
         config.general.source_list = vec!["https://local-fixture.invalid/simple".to_string()];
@@ -2657,10 +2796,10 @@ mod tests {
             &crate::NoopOutput,
             |_| {
                 calls += 1;
-                Err(UpdaterError::Cancelled)
+                Err(failure.clone())
             },
         );
-        assert_eq!(result, Err(UpdaterError::Cancelled));
+        assert_eq!(result, Err(failure));
         assert_eq!(calls, 1);
         assert_eq!(fs::read(&path).unwrap(), before);
     }
