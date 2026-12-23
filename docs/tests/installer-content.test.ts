@@ -8,6 +8,7 @@ import privacyReview from "../evidence/privacy-review.json";
 import baasxScreenshots from "../evidence/baasx-screenshots.json";
 import readmeBanner from "../evidence/readme-banner.json";
 import macosPrivacyReview from "../evidence/macos-gatekeeper-privacy-review.json";
+import iconMatcherReview from "../evidence/icon-matcher-privacy-review.json";
 import legacyBlur from "../evidence/legacy-media-blur.json";
 import { readPublishedMedia } from "../scripts/published-media.mjs";
 import publication from "../evidence/webp-publication.json";
@@ -131,7 +132,26 @@ test("privacy review covers the current image inventory without publishing OCR t
     sha256: readmeBanner.sha256, width: 2160, height: 546, frames: 1, changedVisiblePixels: 0,
   });
   expect(readmeBanner.visualReview).toBeTruthy();
-  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles, readmeBanner.file]);
+  const matcherFiles = iconMatcherReview.files.map((item) => item.file).sort();
+  expect(matcherFiles).toHaveLength(7);
+  expect(iconMatcherReview.checkedAt).toBeTruthy();
+  expect(iconMatcherReview.method).toContain("OCR");
+  for (const locale of ["en", "zh"]) {
+    const guide = read(`docs/content/docs/${locale}/reference/icon-matcher.mdx`);
+    const figures = Array.from(guide.matchAll(/src="\/(images\/icon-matcher\/[^"]+\.webp)"/g), (match) => match[1]);
+    expect(figures.sort()).toEqual(matcherFiles);
+  }
+  for (const figure of iconMatcherReview.files) {
+    expect(inventory.find((item) => item.file === figure.file)?.sha256).toBe(figure.sha256);
+    expect(publication.files.find((item) => item.file === figure.file)).toMatchObject({
+      sha256: figure.sha256, frames: 1, changedVisiblePixels: 0,
+    });
+    expect(figure.frames).toBe(1);
+    expect(figure.unresolvedPatternFindings).toBe(0);
+    expect(figure.visualReview).toBeTruthy();
+    expect(figure).not.toHaveProperty("text");
+  }
+  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles, readmeBanner.file, ...matcherFiles]);
   const baselineInventory = inventory.filter((file) => !addedNames.has(file.file));
   const baselinePublication = {
     ...publication,
