@@ -536,11 +536,33 @@ impl TerminalProcessContext {
         }
         let spec = planned_direct_process_task(&self.workflow_plan, &output.task_id, command);
         output.line(OutputStyle::Info, &format!("Running {}", spec.command));
-        let result = run_process_commands(&self.inner, &self.session_id, spec, &self.renderer_tx);
+        // The PTY only returns an exit code. For uv pip use the existing
+        // cancellable pipe runner, which also retains a bounded stderr tail.
+        let result = if crate::environ::appimage_pip(command) {
+            baas_term::processor::run_piped_command_status(
+                &self.inner,
+                &self.session_id,
+                &output.task_id,
+                &output.region_id,
+                direct_script(command),
+                &self.renderer_tx,
+            )
+            .map_err(|error| UpdaterError::Local(format!("Cannot run uv: {error}")))
+            .and_then(|(code, stderr)| match code {
+                0 => Ok(()),
+                _ => Err(crate::environ::pip_failure(
+                    &String::from_utf8_lossy(&stderr),
+                    &format!("exit code {code}"),
+                )),
+            })
+        } else {
+            run_process_commands(&self.inner, &self.session_id, spec, &self.renderer_tx)
+                .map_err(UpdaterError::Environment)
+        };
         if cancelled.load(Ordering::Relaxed) || !session_is_current(&self.inner, &self.session_id) {
             return Err(UpdaterError::Cancelled);
         }
-        result.map_err(UpdaterError::Environment)
+        result
     }
 }
 
@@ -1110,6 +1132,11 @@ impl GitExecutor for TerminalGitExecutor<'_> {
         RealGitExecutor.has_cli()
     }
     fn clone_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()> {
+        if crate::repo::git_cli_executable().is_none() {
+            return Err(UpdaterError::Git(
+                "git CLI executable not found".to_string(),
+            ));
+        }
         self.run(&git_clone_command(url, branch, target))
     }
     fn update_cli(
@@ -1119,6 +1146,11 @@ impl GitExecutor for TerminalGitExecutor<'_> {
         target: &Path,
         expected_sha: Option<git2::Oid>,
     ) -> UpdaterResult<()> {
+        if crate::repo::git_cli_executable().is_none() {
+            return Err(UpdaterError::Git(
+                "git CLI executable not found".to_string(),
+            ));
+        }
         let guard = GitUpdateGuard::capture(url, branch, target)?.with_expected_sha(expected_sha);
         self.run(&git_fetch_command(url, branch, target, "1"))?;
         if guard.validated_target(target)?.is_none() {
@@ -1442,7 +1474,8 @@ fn git_reset_command(target_dir: &Path, verified_sha: &str) -> CommandSpec {
 
 /// Handles the git cli command workflow.
 fn git_cli_command() -> CommandSpec {
-    CommandSpec::new("git")
+    let git = crate::repo::git_cli_executable().unwrap_or_else(|| Path::new("git"));
+    CommandSpec::new(git)
         .arg("-c")
         .arg("credential.helper=")
         .arg("-c")
@@ -2154,6 +2187,10 @@ fn terminal_pypi_rank_task(
     }
     let requirements =
         requirements_path(&args.config).ok_or_else(|| "requirements file not found".to_string())?;
+    crate::environ::check_appimage_python(&args.config, |check| {
+        args.process.run(check, &output, &cancelled)
+    })
+    .map_err(|error| error.message())?;
     let (pypi_index, dependencies_changed) = with_environment_source_failover(
         EnvironmentSourceKind::Pypi,
         &args.config,
@@ -2177,6 +2214,10 @@ fn terminal_pypi_rank_task(
             Ok(true)
         },
     )
+    .map_err(|error| error.message())?;
+    crate::environ::check_appimage_dependencies(&args.config, &output, |check| {
+        args.process.run(check, &output, &cancelled)
+    })
     .map_err(|error| error.message())?;
     let mut state = args
         .state
@@ -2203,6 +2244,8 @@ fn terminal_pypi_rank_task(
 pub struct SpawnedBackend {
     child: Option<Child>,
     pid: u32,
+    #[cfg(unix)]
+    isolated_pgid: Option<u32>,
     pid_file: Option<PathBuf>,
 }
 
@@ -2216,6 +2259,7 @@ impl SpawnedBackend {
         renderer_tx: Option<&Sender<RendererEvent>>,
     ) -> Result<Self, String> {
         let mut process = Command::new(&command.program);
+        baas_term::processor::configure_host_command(&mut process);
         process
             .args(&command.args)
             .stdin(Stdio::null())
@@ -2232,6 +2276,11 @@ impl SpawnedBackend {
             use std::os::windows::process::CommandExt;
             process.creation_flags(0x08000000);
         }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            process.process_group(0);
+        }
 
         let mut child = process.spawn().map_err(|error| error.to_string())?;
         let pid = child.id();
@@ -2240,6 +2289,8 @@ impl SpawnedBackend {
         let mut spawned = Self {
             child: Some(child),
             pid,
+            #[cfg(unix)]
+            isolated_pgid: Some(pid),
             pid_file: None,
         };
         if let Some(pid_file) = &command.detached_pid_file {
@@ -2279,15 +2330,19 @@ impl SpawnedBackend {
         }
     }
 
-    /// Terminates the spawned backend process (and its process tree on
-    /// Windows) if it is still running, removing the PID file only when it
-    /// still points to this PID.
+    /// Terminates the spawned backend process (and its process tree / Unix
+    /// process group) if it is still running, removing the PID file only when
+    /// it still points to this PID.
     pub fn terminate(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
         };
-        let exited = matches!(child.try_wait(), Ok(Some(_)))
-            || terminate_spawned_child(&mut child, self.pid);
+        #[cfg(unix)]
+        let isolated_pgid = self.isolated_pgid.take();
+        #[cfg(not(unix))]
+        let isolated_pgid: Option<u32> = None;
+
+        let exited = terminate_spawned_child(&mut child, self.pid, isolated_pgid);
         if exited {
             self.remove_pid_file_if_owned();
         } else {
@@ -2331,9 +2386,100 @@ fn write_pid_file(path: &Path, pid: u32) -> Result<(), String> {
     fs::write(path, pid.to_string()).map_err(|error| error.to_string())
 }
 
-fn terminate_spawned_child(child: &mut Child, pid: u32) -> bool {
+#[cfg(any(unix, test))]
+fn should_signal_process_group(
+    pid: u32,
+    target_pgid: Option<u32>,
+    caller_pgid: Option<u32>,
+) -> bool {
+    match (target_pgid, caller_pgid) {
+        (Some(pgid), Some(caller)) => pgid == pid && pgid != caller,
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn process_group_id(pid: u32) -> Option<u32> {
+    let output = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "pgid="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse::<u32>()
+        .ok()
+}
+
+#[cfg(unix)]
+fn process_group_has_live_members(pgid: u32) -> bool {
+    let Ok(output) = Command::new("ps")
+        .args(["-A", "-o", "pgid=,stat="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+        let mut parts = line.split_whitespace();
+        let Some(entry_pgid) = parts.next().and_then(|value| value.parse::<u32>().ok()) else {
+            return false;
+        };
+        let Some(stat) = parts.next() else {
+            return false;
+        };
+        entry_pgid == pgid && !stat.starts_with('Z')
+    })
+}
+
+#[cfg(unix)]
+fn send_unix_signal(signal: &str, target: &str) {
+    let _ = Command::new("kill")
+        .args([signal, "--", target])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(unix)]
+fn wait_for_child_and_group_exit(
+    child: &mut Child,
+    child_exited: &mut bool,
+    pgid_target: Option<u32>,
+    budget: Duration,
+) -> bool {
+    let started = Instant::now();
+    loop {
+        if !*child_exited && matches!(child.try_wait(), Ok(Some(_))) {
+            *child_exited = true;
+        }
+        let group_gone = pgid_target.is_none_or(|pgid| !process_group_has_live_members(pgid));
+        if *child_exited && group_gone {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(BACKEND_TERMINATE_POLL_INTERVAL);
+    }
+}
+
+fn terminate_spawned_child(child: &mut Child, pid: u32, isolated_pgid: Option<u32>) -> bool {
     #[cfg(windows)]
     {
+        let _ = isolated_pgid;
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return true;
+        }
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         let _ = Command::new("taskkill.exe")
@@ -2349,22 +2495,54 @@ fn terminate_spawned_child(child: &mut Child, pid: u32) -> bool {
         let _ = child.kill();
         wait_for_child_exit(child, BACKEND_TERMINATE_FORCE_BUDGET)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        let _ = Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        if wait_for_child_exit(child, BACKEND_TERMINATE_GRACE_BUDGET) {
+        let caller_pgid = process_group_id(std::process::id());
+        // Keep the Child handle unreaped until we verify the group so the OS
+        // cannot recycle `pid` before we decide whether to signal `-pgid`.
+        let observed_pgid = process_group_id(pid).or(isolated_pgid);
+        let pgid_target = should_signal_process_group(pid, observed_pgid, caller_pgid)
+            .then_some(pid)
+            .filter(|_| isolated_pgid == Some(pid));
+
+        let mut child_exited = matches!(child.try_wait(), Ok(Some(_)));
+        let group_has_members = pgid_target.is_some_and(process_group_has_live_members);
+        if child_exited && !group_has_members {
             return true;
         }
-        let _ = child.kill();
-        wait_for_child_exit(child, BACKEND_TERMINATE_FORCE_BUDGET)
+
+        if let Some(pgid) = pgid_target {
+            send_unix_signal("-TERM", &format!("-{pgid}"));
+        }
+        if !child_exited {
+            send_unix_signal("-TERM", &pid.to_string());
+        }
+        if wait_for_child_and_group_exit(
+            child,
+            &mut child_exited,
+            pgid_target,
+            BACKEND_TERMINATE_GRACE_BUDGET,
+        ) {
+            return true;
+        }
+
+        if let Some(pgid) = pgid_target {
+            send_unix_signal("-KILL", &format!("-{pgid}"));
+        }
+        if !child_exited {
+            let _ = child.kill();
+        }
+        let _ = wait_for_child_and_group_exit(
+            child,
+            &mut child_exited,
+            pgid_target,
+            BACKEND_TERMINATE_FORCE_BUDGET,
+        );
+        child_exited
     }
 }
 
+#[cfg(windows)]
 fn wait_for_child_exit(child: &mut Child, budget: Duration) -> bool {
     let started = Instant::now();
     loop {
@@ -3615,5 +3793,81 @@ mod tests {
             .map(|status| status.success())
             .unwrap_or(false);
         assert!(!alive, "unresponsive backend pid {pid} should be force-killed");
+    }
+
+    #[test]
+    fn process_group_signal_guard_never_targets_caller_or_unisolated_group() {
+        assert!(should_signal_process_group(2000, Some(2000), Some(1000)));
+        assert!(!should_signal_process_group(2000, Some(1000), Some(1000)));
+        assert!(!should_signal_process_group(2000, Some(2000), Some(2000)));
+        assert!(!should_signal_process_group(2000, Some(1999), Some(1000)));
+        assert!(!should_signal_process_group(2000, None, Some(1000)));
+        assert!(!should_signal_process_group(2000, Some(2000), None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawned_backend_terminate_reaps_grandchild_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("backend.pid");
+        let (tx, rx) = mpsc::channel();
+        // Parent exits immediately on TERM while grandchild ignores TERM, proving
+        // terminate() isolates the process group and escalates to SIGKILL on -pgid.
+        let command = CommandSpec::new("/bin/sh")
+            .arg("-c")
+            .arg(
+                "sh -c \"trap '' TERM; while true; do sleep 1; done\" & \
+                 gc=$!; \
+                 trap 'exit 0' TERM; \
+                 printf 'grandchild=%s\\n' \"$gc\"; \
+                 while true; do sleep 1; done",
+            )
+            .detached()
+            .detached_pid_file(&pid_file);
+        let mut backend =
+            SpawnedBackend::spawn(&command, "launch-backend", "launch-backend", Some(&tx)).unwrap();
+        let pid = backend.pid();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut output = String::new();
+        let mut grandchild_pid: Option<u32> = None;
+        while Instant::now() < deadline && grandchild_pid.is_none() {
+            if let Ok(RendererEvent::Output { chunk, .. }) =
+                rx.recv_timeout(Duration::from_millis(50))
+            {
+                output.push_str(&String::from_utf8_lossy(&chunk));
+                grandchild_pid = output.lines().find_map(|line| {
+                    line.trim()
+                        .strip_prefix("grandchild=")
+                        .and_then(|value| value.parse::<u32>().ok())
+                });
+            }
+        }
+        let grandchild_pid =
+            grandchild_pid.unwrap_or_else(|| panic!("grandchild pid was not reported: {output:?}"));
+        let caller_pgid = process_group_id(std::process::id()).unwrap();
+        assert_eq!(process_group_id(pid), Some(pid));
+        assert_ne!(pid, caller_pgid);
+        assert_eq!(process_group_id(grandchild_pid), Some(pid));
+
+        backend.terminate();
+
+        let grandchild_alive = Command::new("kill")
+            .args(["-0", &grandchild_pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if grandchild_alive {
+            let _ = Command::new("kill")
+                .args(["-KILL", &grandchild_pid.to_string()])
+                .status();
+        }
+        assert!(
+            !grandchild_alive,
+            "grandchild pid {grandchild_pid} in backend pgid {pid} survived terminate()"
+        );
+        assert!(!pid_file.exists());
     }
 }

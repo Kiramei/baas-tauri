@@ -40,7 +40,7 @@ cpp_sources = []
 
 [python]
 runtime_path = "default"
-python_version = "3.9.0"
+python_version = "3.9.25"  # Linux
 ```
 
 缺失的受支持字段使用默认值。原始默认配置中的空根目录由桌面适配层的目录选择逻辑解析，不代表可随意在源码工作区运行。当前格式的表名使用小写。
@@ -82,7 +82,7 @@ Windows/Linux 上，未带版本标记的旧 pipe 偏好可能一次性迁移为
 | `repositories.main_sources` | 主仓库排序项，每项含 `url` 与整数 `order`                        |
 | `repositories.cpp_sources`  | 同形状的 Cpp 仓库排序项，`order = -1` 表示暂时禁用               |
 | `python.runtime_path`       | `"default"` 或空/仅空白值选择托管运行时，否则为解释器路径        |
-| `python.python_version`     | 托管 Python 版本，当前默认 `"3.9.0"`，不会向自定义解释器安装依赖 |
+| `python.python_version`     | 托管 Python 版本，Linux 新安装默认 `"3.9.25"`，其他平台默认 `"3.9.0"`。已有虚拟环境不会自动重建，自定义解释器由用户管理 |
 
 托管模式将 `.venv` 放在后端根目录，UV 放在 `<toolkit_path>/uv`。**自定义解释器会跳过托管 UV/Python/venv 与依赖同步**，兼容性和依赖由使用者负责；路径字符串不是环境验证。不要指向无关环境并期望更新器自动修复它。
 

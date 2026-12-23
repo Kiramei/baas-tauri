@@ -107,6 +107,36 @@ test("Linux releases build each native 64-bit target once with signed DEB, RPM a
 
 const shellTest = process.platform === "win32" ? test.skip : test;
 
+shellTest("only main recovery can supply missing notes for the exact release tag", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "release-recovery-"));
+  const source = path.join(workspace, "tag");
+  const run = (event: string, ref: string, tag = "0.0.15") => Bun.spawnSync(
+    ["bash", path.resolve("scripts/gen-update-log.sh")],
+    {
+      cwd: source,
+      env: { ...process.env, GITHUB_WORKSPACE: workspace, GITHUB_EVENT_NAME: event,
+        GITHUB_REF: ref, GITHUB_REF_NAME: tag, GITHUB_ENV: "" },
+      stderr: "pipe",
+    }
+  );
+  try {
+    for (const file of ["scripts/update-log.mjs", "src/shared/ReleaseVersion.mjs"]) {
+      fs.mkdirSync(path.join(source, path.dirname(file)), { recursive: true });
+      fs.copyFileSync(file, path.join(source, file));
+    }
+    fs.writeFileSync(path.join(source, "UPDATE.md"), "## 0.0.14\nPinned notes\n");
+    fs.writeFileSync(path.join(workspace, "UPDATE.md"), "## 0.0.16\nNewer\n## 0.0.15\nRecovered notes\n## 0.0.14\nEdited\n");
+    const recover = (tag: string) => run("workflow_dispatch", "refs/heads/main", tag);
+    expect(run("push", "refs/tags/0.0.15").exitCode).not.toBe(0);
+    expect(run("workflow_dispatch", "refs/heads/dev").exitCode).not.toBe(0);
+    expect(recover("0.0.13").exitCode).not.toBe(0);
+    expect(recover("0.0.14").stdout.toString()).toContain("Pinned notes");
+    expect(recover("0.0.15").stdout.toString()).toContain("Recovered notes");
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test("BAASX release cards open with the versioned update notes", () => {
   const publish = step(workflow("release-baasx"), "publish", "Publish baasx assets without changing the desktop Latest release");
   expect(publish.with?.body).toStartWith("## 更新说明\n\n${{ env.QQ_RELEASE_NOTES }}");

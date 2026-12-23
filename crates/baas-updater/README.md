@@ -50,7 +50,7 @@ toolkit_path = "toolkit"
 
 [python]
 runtime_path = "default"
-python_version = "3.9.0"
+python_version = "3.9.25"  # Linux default, other platforms use 3.9.0
 
 [repositories]
 main_sources = []
