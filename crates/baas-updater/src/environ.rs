@@ -182,6 +182,11 @@ impl RealProcessRunner {
             use std::os::windows::process::CommandExt;
             process.creation_flags(0x08000000);
         }
+        #[cfg(unix)]
+        if command.detached {
+            use std::os::unix::process::CommandExt;
+            process.process_group(0);
+        }
         if command.detached {
             let mut child = process
                 .spawn()

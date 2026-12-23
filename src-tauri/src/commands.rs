@@ -2501,16 +2501,42 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let script = format!(
         "cmdline=$(ps -p {pid} -o command= 2>/dev/null); \
          {ownership} \
+         caller_pgid=$(ps -p \"$2\" -o pgid= 2>/dev/null | tr -d ' '); \
+         sh_pgid=$(ps -p $$ -o pgid= 2>/dev/null | tr -d ' '); \
+         target_pgid=$(ps -p {pid} -o pgid= 2>/dev/null | tr -d ' '); \
+         if [ -n \"$target_pgid\" ] && [ \"$target_pgid\" = \"{pid}\" ] \
+            && [ -n \"$caller_pgid\" ] && [ \"$target_pgid\" != \"$caller_pgid\" ] \
+            && [ \"$target_pgid\" != \"$sh_pgid\" ]; then \
+             use_pgid=1; \
+         else \
+             use_pgid=0; \
+         fi; \
          backend_alive() {{ \
              stat=$(ps -p {pid} -o stat= 2>/dev/null); \
-             [ -z \"$stat\" ] && return 1; \
-             case \"$stat\" in Z*) return 1 ;; esac; \
-             return 0; \
+             if [ -n \"$stat\" ]; then \
+                 case \"$stat\" in Z*) ;; *) return 0 ;; esac; \
+             fi; \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 live=$(ps -A -o pgid=,stat= 2>/dev/null | while read -r g s; do \
+                     [ \"$g\" = \"$target_pgid\" ] || continue; \
+                     [ \"${{s#Z}}\" != \"$s\" ] && continue; \
+                     printf alive; \
+                     break; \
+                 done); \
+                 [ -n \"$live\" ] && return 0; \
+             fi; \
+             return 1; \
          }}; \
-         kill -TERM {pid} >/dev/null 2>&1 || true; \
+         signal_backend() {{ \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 kill -\"$1\" -\"$target_pgid\" >/dev/null 2>&1 || true; \
+             fi; \
+             kill -\"$1\" {pid} >/dev/null 2>&1 || true; \
+         }}; \
+         signal_backend TERM; \
          n=0; while [ $n -lt 3 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          if backend_alive; then \
-             kill -KILL {pid} >/dev/null 2>&1 || true; \
+             signal_backend KILL; \
              n=0; while [ $n -lt 2 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          fi; \
          if backend_alive; then exit 1; fi; \
@@ -2519,6 +2545,7 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let output = Command::new("sh")
         .args(["-c", &script, "baas-backend-stop"])
         .arg(service_path.unwrap_or_else(|| Path::new("")))
+        .arg(std::process::id().to_string())
         .output()
         .map_err(|error| error.to_string())?;
     if output.status.success() {
@@ -2803,6 +2830,61 @@ mod tests {
             .status();
         let _ = child.wait();
         result.unwrap();
+    }
+
+    /// When a backend runs in its own isolated Unix process group, stopping
+    /// it must terminate grandchildren (such as `BAAS_ocr_server`) even when
+    /// the parent exits immediately on SIGTERM and the grandchild ignores it.
+    #[cfg(unix)]
+    #[test]
+    fn kill_backend_pid_terminates_isolated_process_group_including_grandchild() {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::CommandExt;
+
+        let mut command = std::process::Command::new("sh");
+        command
+            .args([
+                "-c",
+                "sh -c \"trap '' TERM; while true; do sleep 1; done\" & \
+                 gc=$!; \
+                 trap 'exit 0' TERM; \
+                 printf '%s\\n' \"$gc\"; \
+                 while true; do sleep 1; done # main.service.py",
+            ])
+            .stdout(Stdio::piped())
+            .process_group(0);
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let grandchild_pid = line
+            .trim()
+            .parse::<u32>()
+            .unwrap_or_else(|error| panic!("invalid grandchild pid {line:?}: {error}"));
+
+        let result = kill_backend_pid(pid, None);
+        let grandchild_alive = std::process::Command::new("kill")
+            .args(["-0", &grandchild_pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        let _ = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("kill -KILL -{pid} {pid} {grandchild_pid} >/dev/null 2>&1 || true"),
+            ])
+            .status();
+        let _ = child.wait();
+
+        result.unwrap();
+        assert!(
+            !grandchild_alive,
+            "grandchild pid {grandchild_pid} in backend pgid {pid} survived kill_backend_pid"
+        );
     }
 
     /// Encodes `text` as UTF-16LE base64 for PowerShell `-EncodedCommand`.
