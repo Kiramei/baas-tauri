@@ -22,11 +22,13 @@ node scripts/set-release-version.mjs 0.0.9.post2 --dry-run
 
 确认后运行同一命令并去掉 `--dry-run`，检查、测试并提交生成的版本文件。工具同步 `package.json.releaseVersion`、`package.json.version`、Tauri、Cargo、Cargo.lock 和原生安装包版本。`UPDATE.md` 的新章节使用公开格式，例如 `## 0.0.9.post2`。
 
-标签与清单的本地校验：
+以下命令会在打标签前核对版本清单，并确认 `UPDATE.md` 中有该版本的非空更新说明。
 
 ```sh
 node scripts/check-release-version.mjs 0.0.9.post2
 ```
+
+如果已构建的草稿缺少该版本的英文说明，请先在 `main` 补齐 `UPDATE.md`，再使用 Release App 的 `publish-existing` 恢复流程。恢复时优先使用标签中的原文，缺失时只读取 `main` 中同一版本的章节。此操作保留原安装包，包内的离线版本记录也保持原样。
 
 BAAS Tauri 的 QQ 中文摘要放在 `docs/release-notes/<公开版本>.md`。QQ 最多展示三条含中文的列表项，每条最多 65 个字符。没有对应摘要时，QQ 使用默认发版提示。
 

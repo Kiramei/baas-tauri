@@ -1954,5 +1954,79 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "readmeReleaseSupplement": {
+    "verificationKind": "README review and code inspection for BAAS Tauri 0.0.15 and BAASX 0.1.10",
+    "runtimeUpdateExecuted": false,
+    "checkedFiles": [
+      "src-tauri/src/launch_log.rs",
+      "src-tauri/gen/android/app/build.gradle.kts",
+      "baasx/src/index.ts"
+    ],
+    "findings": [
+      "Launch timestamps show elapsed time.",
+      "Android builds bundle the pinned backend adapter in the APK.",
+      "The self update and update commands target the CLI and managed backend respectively."
+    ],
+    "testedPages": {
+      "README.md": "151e5887a8fe8d6606e7c01bb3bde1608bd1770d46297e21668a044410789df4",
+      "README_zh.md": "0c64c98af048c6c068b9d1d539d24a3650c3c09354c7fc02989cca354ec8f4b0"
+    }
+  },
+  "linuxAppImageSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "AppImage host process environment and desktop backend shutdown",
+      "Linux managed Python defaults, dependency checks and source failover"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-term/src/processor.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "5e8a3e3faf0b85e8927b7acd36a8d2945aacac6e3e5bb07705349230cd38ec19",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "9544a54bb4d37acd6aacf9eb2b8bcd8cfbec677f4a1f757aadca754d84505c65",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/environ.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "1c454116a41acd8955fe615a9889c76960a8c080a91ffc0d9da0242ed856f5c6",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "8a1e363b262a6138e694c3b5107c2af8959ee6f63a586958d8a7e543a5acf0cc",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "3566cb35f1d31de4406cd6c347f72c6398c05591d2aacfb0b10fc822a5d12453",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "1f61cdd8d6d798cbfc5f69fd26eb91dcf5aacf59aaa78a83d927195b2e072523",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "b00fb9de4d82d2c444da83e3f5356ecad80c7f44afa8c399a3ff1dc5f70543fe",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/reference/setup-toml.mdx": "dce417d31180f3b3847f7e4e6daffb3f9c486821b932037cf89e10ae1a464bbf",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "6ab0b5a9e0573aefcde350a4dd309ed39e5736f590068798cab3031827b01751"
+    }
   }
 }
