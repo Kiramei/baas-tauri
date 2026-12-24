@@ -28,7 +28,14 @@ export interface DynamicConfig {
   createTime: string;
   last_refresh_config_time: string;
   alreadyCreateTime: string;
+  totalForceFightMode?: "manual_only" | "auto" | "manual_high";
   totalForceFightDifficulty: string;
+  totalForceFightManualDifficulty?: string;
+  totalForceFightReserveTickets?: number;
+  totalForceFightUnfinishedAction?: "pause" | "cancel";
+  totalForceFightCollectAccumulatedReward?: boolean;
+  totalForceFightCollectSeasonReward?: boolean;
+  readonly total_assault?: TotalAssaultStatus;
   hardPriority: string;
   unfinished_hard_tasks: any[];
   mainlinePriority: string;
@@ -117,6 +124,14 @@ export interface DynamicConfig {
   _pass: Pass;
   assetsVisibility: boolean;
   hotkey_run: string;
+}
+
+export interface TotalAssaultStatus {
+  readonly open?: "" | "open" | "off_season";
+  readonly start_time?: number;
+  readonly end_time?: number;
+  readonly rank_reward_claim_time?: number;
+  readonly next_open_time?: number;
 }
 
 export interface FinalRestrictionRlsStatus {

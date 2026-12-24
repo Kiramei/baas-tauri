@@ -228,6 +228,22 @@ const configurationProfile = (secondary: boolean) => ({
   purchase_lesson_ticket_times: "0",
   purchase_scrimmage_ticket_times: "0",
   totalForceFightDifficulty: secondary ? "HARD" : "NORMAL",
+  // The second profile deliberately retains the difficulty-only legacy snapshot.
+  ...(!secondary && {
+    totalForceFightMode: "manual_only",
+    totalForceFightManualDifficulty: "INSANE",
+    totalForceFightReserveTickets: 3,
+    totalForceFightUnfinishedAction: "pause",
+    totalForceFightCollectAccumulatedReward: true,
+    totalForceFightCollectSeasonReward: true,
+    total_assault: {
+      open: "open",
+      start_time: Date.parse("2026-12-22T11:00:00+08:00") / 1000,
+      end_time: Date.parse("2026-12-29T03:59:00+08:00") / 1000,
+      rank_reward_claim_time: Date.parse("2026-12-29T23:59:00+08:00") / 1000,
+      next_open_time: -1,
+    },
+  }),
   final_restriction_rls_employ_formation_method: secondary ? "copy_clear_unit" : "default",
   final_restriction_rls_employ_formation_copy_clear_unit_max_unavailable_student_count: 1,
   final_restriction_rls_employ_formation_copy_clear_unit_max_refresh_count: 3,
@@ -350,7 +366,10 @@ const configurationStatic = {
   main_story_available_episodes: { CN: [1, 2, 3, 4], Global: [1, 2, 3, 4] },
   explore_hard_task_region_range: [1, 30],
   total_assault_difficulties: Object.fromEntries(
-    ["CN", "Global", "JP"].map((server) => [server, ["NORMAL", "HARD", "VERYHARD", "HARDCORE"]])
+    ["CN", "Global", "JP"].map((server) => [
+      server,
+      ["NORMAL", "HARD", "VERYHARD", "HARDCORE", "EXTREME", "INSANE", "TORMENT"],
+    ])
   ),
   current_game_activity: Object.fromEntries(
     ["CN", "Global", "JP"].map((server) => [
@@ -833,6 +852,12 @@ useWebSocketStore.setState({
       useWebSocketStore.getState().patch(`${pid}::${scope}/${key}`, value);
   },
 });
+
+if (configurationPreview) {
+  window.addEventListener("fixture:total-assault", (event) => {
+    useWebSocketStore.getState().patch("alpha::config/total_assault", (event as CustomEvent).detail);
+  });
+}
 
 // A browser-only lifecycle input bound to this page's actual store instance.
 // Importing the store again can create another instance when Vite adds HMR URLs.

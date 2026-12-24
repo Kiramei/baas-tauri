@@ -69,3 +69,44 @@ test("configuration audit covers every registered category and current editor dr
     }
   }
 });
+
+test("Total Assault controls match both locales and keep the season snapshot read-only", () => {
+  const evidence = JSON.parse(
+    readFileSync(new URL("docs/evidence/desktop-controls.json", root), "utf8")
+  );
+  const fields = coverage.sections.find(({ id }) => id === "tactical")!.fields;
+  expect(Object.keys(fields)).toHaveLength(7);
+  expect(fields).not.toHaveProperty("total_assault");
+  for (const locale of ["en", "zh"]) {
+    const { tactical } = JSON.parse(
+      readFileSync(new URL(`public/locales/${locale}.json`, root), "utf8")
+    );
+    const { rows } = evidence.controls.find(
+      (entry: { locale: string; state: string }) =>
+        entry.locale === locale && entry.state === "config-tactical"
+    );
+    expect(rows.map((row: { label: string }) => row.label)).toEqual([
+      tactical.mode,
+      tactical.hardLevel,
+      tactical.manualDifficulty,
+      tactical.reserveTickets,
+      tactical.unfinishedAction,
+      tactical.accumulatedReward,
+      tactical.seasonReward,
+    ]);
+    expect(rows[3].controls[0]).toMatchObject({ type: "number", min: "-1", max: null, step: "1" });
+    const page = readFileSync(
+      new URL(`docs/content/docs/${locale}/features/combat.mdx`, root),
+      "utf8"
+    );
+    for (const key of [
+      "open",
+      "start_time",
+      "end_time",
+      "rank_reward_claim_time",
+      "next_open_time",
+    ])
+      expect(page).toContain(`total_assault.${key}`);
+    expect(page).not.toMatch(/totalForceFight(Formation|AutoFight|EnableSweep)/);
+  }
+});

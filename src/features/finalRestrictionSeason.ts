@@ -1,3 +1,4 @@
+import { epochSecondsToMs } from "@/shared/GlobalUtilities";
 import type { FinalRestrictionRlsStatus } from "@/types/dynamic";
 
 export const FINAL_RESTRICTION_MAX_STAGE = 124;
@@ -8,12 +9,6 @@ interface FinalRestrictionSeason {
   startsAt?: number;
   endsAt?: number;
   nextOpensAt?: number;
-}
-
-function toTimestamp(seconds: number | undefined): number | undefined {
-  if (typeof seconds !== "number" || seconds <= 0) return undefined;
-  const milliseconds = seconds * 1000;
-  return Number.isFinite(new Date(milliseconds).getTime()) ? milliseconds : undefined;
 }
 
 export function getFinalRestrictionSeason(
@@ -30,7 +25,7 @@ export function getFinalRestrictionSeason(
       : undefined;
 
   if (status?.open === "Close") {
-    const nextOpensAt = toTimestamp(status.next_open_time);
+    const nextOpensAt = epochSecondsToMs(status.next_open_time);
     return {
       phase: "offSeason",
       highestStage,
@@ -38,10 +33,10 @@ export function getFinalRestrictionSeason(
     };
   }
 
-  const endsAt = toTimestamp(status?.end_time);
+  const endsAt = epochSecondsToMs(status?.end_time);
   if (status?.open !== "Open" || endsAt === undefined) return { phase: "unrecorded" };
 
-  const startsAt = toTimestamp(status.start_time);
+  const startsAt = epochSecondsToMs(status.start_time);
   return {
     phase: endsAt > now ? "active" : "expired",
     highestStage,

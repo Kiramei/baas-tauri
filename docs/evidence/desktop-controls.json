@@ -1,7 +1,7 @@
 {
   "sourceRevision": "be186c524ab9f7a91c41582aec3a5fef06614751",
   "capturedAt": "2026-10-20T03:40:31.491Z",
-  "note": "Observed control labels/descriptions and HTML constraints; conditional options and behavior still require source review.",
+  "note": "Observed control labels/descriptions and HTML constraints. The config-tactical rows were refreshed separately for #244 in the WebUI browser fixture with manual_high selected and pause enabled. Other captures retain their original provenance.",
   "controls": [
     {
       "locale": "en",
@@ -2234,12 +2234,102 @@
       "state": "config-tactical",
       "rows": [
         {
-          "label": "Total Assault Difficulty",
-          "description": "Difficulty for Total Assault.",
+          "label": "Run mode",
+          "description": "Clear the lower tiers automatically, then save tickets for manual attempts.",
           "controls": [
             {
               "tag": "button",
               "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Auto-clear difficulty",
+          "description": "Choose the highest tier your teams can reliably clear on auto.",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Manual target difficulty",
+          "description": "Once you clear this tier manually, the script spends the remaining tickets.",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Reserved tickets",
+          "description": "Enter 0 to reserve none, a positive minimum to keep, or -1 to keep all tickets, including gifts.",
+          "controls": [
+            {
+              "tag": "input",
+              "role": null,
+              "type": "number",
+              "min": "-1",
+              "max": null,
+              "step": "1",
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Unfinished battle",
+          "description": "Skip battles and sweeps this run. Keep your progress and continue other daily tasks.",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Accumulated point rewards",
+          "description": "Claim rewards for accumulated points at the end of each run during the season.",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "switch",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "Season rank rewards",
+          "description": "Claim after results are final. If off, the last run targets the next season opening.",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "switch",
               "type": "button",
               "min": null,
               "max": null,
@@ -6014,12 +6104,102 @@
       "state": "config-tactical",
       "rows": [
         {
-          "label": "总力战难度",
-          "description": "选择总力战的挑战难度。",
+          "label": "运行模式",
+          "description": "先自动开荒，再留票给你手动挑战高难度。",
           "controls": [
             {
               "tag": "button",
               "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "自动通关难度",
+          "description": "选择队伍能稳定自动通关的最高难度。",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "手动目标难度",
+          "description": "手动通关此难度后，脚本会用完剩余挑战券。",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "保留挑战券",
+          "description": "0 表示不留票，正数表示至少保留的张数，-1 保留全部（含赠票）。",
+          "controls": [
+            {
+              "tag": "input",
+              "role": null,
+              "type": "number",
+              "min": "-1",
+              "max": null,
+              "step": "1",
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "未完成的战斗",
+          "description": "跳过本次战斗和扫荡，保留残局。其他日常任务照常执行。",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "combobox",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "累计排名积分奖励",
+          "description": "赛季进行期间，任务结束时领取累计积分奖励。",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "switch",
+              "type": "button",
+              "min": null,
+              "max": null,
+              "step": null,
+              "disabled": false
+            }
+          ]
+        },
+        {
+          "label": "赛季排名奖励",
+          "description": "休赛期结算后领取。关闭后，赛季最后一天将改为等待下期开服。",
+          "controls": [
+            {
+              "tag": "button",
+              "role": "switch",
               "type": "button",
               "min": null,
               "max": null,

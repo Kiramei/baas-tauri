@@ -2028,5 +2028,59 @@
       "docs/content/docs/en/reference/setup-toml.mdx": "dce417d31180f3b3847f7e4e6daffb3f9c486821b932037cf89e10ae1a464bbf",
       "docs/content/docs/zh/reference/setup-toml.mdx": "6ab0b5a9e0573aefcde350a4dd309ed39e5736f590068798cab3031827b01751"
     }
+  },
+  "desktopDiscoverySupplement": {
+    "checkedAt": "2026-12-24",
+    "verificationKind": "code inspection",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Desktop Git commands use the discovered executable. macOS discovery checks developer tools before using the system shim and considers fallback paths for Git and ADB.",
+      "Unix backend startup isolates the process group for cleanup on cancellation.",
+      "Desktop and Android settings and log controls changed their search and layout grouping."
+    ],
+    "sources": [
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "c02eb4a747fdd1f07edbaec045e2a8087692c680c2ad8f383e12ea1a68ea330d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "d4a1ba5348a46489fd0d22735c80649dcd78e60082db16fa43b5b29a045d9b2d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "83298d7f52ddb0f468337faa597209660d236ebd562e5fdf86e27b9e6d4510eb",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/environ.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "6aed00dfef946f3e91b46752b97e9d7a26a30d468cfe032b07868aac5725b497",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "04081d9cf24fb557ebff8e73a90aa5219be80b25ab6d15e8e5e272084b736361",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "303ccc1d5bcbde01936438b93c74c49b37be6913f0a062eccf66c10993c5d380",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/SystemLogSettings.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "d83ac0856ffc12a29bb37cc64e499a151e362bc4ca83d92f6eceb72201fb9156",
+        "gitContentVerified": true
+      }
+    ]
   }
 }

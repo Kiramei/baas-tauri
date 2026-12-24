@@ -71,6 +71,12 @@ export const getTimestamp = (): number => Math.floor(Date.now() / 1000);
 
 export const getTimestampMs = (): number => Date.now();
 
+export function epochSecondsToMs(seconds: number | undefined): number | undefined {
+  if (typeof seconds !== "number" || seconds <= 0) return undefined;
+  const milliseconds = seconds * 1000;
+  return Number.isFinite(new Date(milliseconds).getTime()) ? milliseconds : undefined;
+}
+
 export const serverMap: StringKVMap = {
   日服: "JP",
   日服PC端: "JP",
