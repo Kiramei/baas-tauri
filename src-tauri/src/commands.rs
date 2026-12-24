@@ -2764,7 +2764,7 @@ mod tests {
     #[test]
     fn macos_adb_fallback_candidates_cover_homebrew_sdk_and_mumu() {
         let candidates = macos_adb_fallback_candidates(
-            Some(Path::new("/Users/tester")),
+            Some(Path::new("/mock-home")),
             Some(Path::new("/opt/android-sdk")),
             Some(Path::new("/opt/android-sdk-alt")),
         );
@@ -2773,13 +2773,13 @@ mod tests {
         assert!(candidates.contains(&PathBuf::from("/opt/android-sdk/platform-tools/adb")));
         assert!(candidates.contains(&PathBuf::from("/opt/android-sdk-alt/platform-tools/adb")));
         assert!(candidates.contains(&PathBuf::from(
-            "/Users/tester/Library/Android/sdk/platform-tools/adb"
+            "/mock-home/Library/Android/sdk/platform-tools/adb"
         )));
         assert!(candidates.contains(&PathBuf::from(
             "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
         )));
         assert!(candidates.contains(&PathBuf::from(
-            "/Users/tester/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
+            "/mock-home/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
         )));
     }
 
