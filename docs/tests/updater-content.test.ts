@@ -94,14 +94,17 @@ test("updater documentation pins inspected sources without claiming a runtime up
   const appImage = audit.linuxAppImageSupplement;
   expect(appImage.verificationKind).toContain("code inspection");
   expect(appImage.runtimeUpdateExecuted).toBe(false);
-  const appImageSources = new Map(appImage.sources.map(source => [source.file, source]));
-  for (const file of appImageSources.keys()) {
+  const discovery = audit.desktopDiscoverySupplement;
+  expect(discovery.verificationKind).toContain("code inspection");
+  expect(discovery.runtimeUpdateExecuted).toBe(false);
+  const followupSources = new Map([...appImage.sources, ...discovery.sources].map(source => [source.file, source]));
+  for (const file of followupSources.keys()) {
     expect(current.has(file)).toBe(true);
     expect(overrides.get(file)?.repository).not.toBe("Kiramei/baas-dev");
   }
   for (const [file, original] of current) {
     const migrated = overrides.get(file);
-    const source = appImageSources.get(file) ?? migrated ?? original;
+    const source = followupSources.get(file) ?? migrated ?? original;
     expect(source.gitContentVerified).toBe(true);
     expect(source.revision).toMatch(/^[a-f0-9]{40}$/);
     if (migrated?.repository === "Kiramei/baas-dev") {
