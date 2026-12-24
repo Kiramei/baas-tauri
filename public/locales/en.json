@@ -1233,6 +1233,17 @@
   "label": {
     "installDir": "Installation Directory"
   },
+  "lessonReview": {
+    "added": "New",
+    "checked": "I checked the areas, counts and tiers",
+    "manual": "The old profile has no area names. Use the previous counts and tiers below to set up your lessons.",
+    "matched": "Matching areas keep their counts and tiers. Review the table before saving.",
+    "newAreas": "New areas (0 lessons by default) — {{names}}",
+    "paused": "Lessons and ticket purchases for this profile are paused until you confirm.",
+    "review": "Review area changes",
+    "title": "Lesson areas changed",
+    "unmatched": "These previous rows could not be fully matched. Check them against the table below."
+  },
   "menu": {
     "bar": "Application menu",
     "edit": "Edit",

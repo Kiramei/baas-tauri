@@ -33,6 +33,7 @@
         "lesson_enableInviteFavorStudent": "lesson_enableInviteFavorStudent",
         "lesson_favorStudent": "lesson_favorStudent",
         "lesson_relationship_first": "lesson_relationship_first",
+        "lesson_region_catalog": "lesson_region_catalog",
         "lesson_each_region_object_priority": "lesson_each_region_object_priority",
         "lesson_times": "lesson_times"
       }

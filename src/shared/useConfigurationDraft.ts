@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { shopDefinitions } from "./ShopSelection";
+import { lessonRegionFields } from "./LessonRegions";
 import {
   ConfigurationHistory,
   serializeConfigurationDraft,
@@ -15,7 +16,10 @@ import {
 } from "./ConfigurationHistory";
 
 export const configurationHistory = new ConfigurationHistory({
-  fieldGroups: Object.values(shopDefinitions).map(({ listKey, catalogKey }) => [listKey, catalogKey]),
+  fieldGroups: [
+    ...Object.values(shopDefinitions).map(({ listKey, catalogKey }) => [listKey, catalogKey]),
+    lessonRegionFields,
+  ],
   persist: (profileId, patch) => useWebSocketStore.getState().modify(`${profileId}::config`, patch),
 });
 

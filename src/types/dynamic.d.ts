@@ -81,6 +81,7 @@ export interface DynamicConfig {
   adbIP: string;
   adbPort: string;
   lesson_times: number[];
+  lesson_region_catalog?: string[];
   lesson_enableInviteFavorStudent: boolean;
   lesson_favorStudent: string[];
   lesson_relationship_first: boolean;
