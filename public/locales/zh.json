@@ -1254,6 +1254,7 @@
     "arrayLimit": "{{count}} / {{maximum}} 项",
     "autoPush": {
       "currentPage": "当前页面接管",
+      "eventMissionFallback": "如果你在活动任务（Quest）页，可单独启动活动任务。脚本会从大厅重新进入活动，战斗会消耗体力。",
       "importProfile": "导入配置档的推图设置",
       "keepSideSlots": "仅保留侧栏位置",
       "sideLimit": "侧栏编队最多使用一组四个位置。",

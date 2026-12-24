@@ -1254,6 +1254,7 @@
     "arrayLimit": "{{count}} / {{maximum}} entries",
     "autoPush": {
       "currentPage": "Current page takeover",
+      "eventMissionFallback": "On the event Quest tab? You can start event missions separately. The script will re-enter the event from the lobby. Battles cost AP.",
       "importProfile": "Import progression settings from profile",
       "keepSideSlots": "Keep side slots only",
       "sideLimit": "Side teams use one group of four slots at most.",

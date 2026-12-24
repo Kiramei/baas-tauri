@@ -620,6 +620,8 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
     }
     if (payload.command === "run_plugin_action") {
       const timestamp = Date.now();
+      const failed =
+        pluginId === "baas.auto-push" && query.get("failAction") === payload.payload?.action_id;
       callback?.({
         status: "ok",
         data: {
@@ -627,7 +629,13 @@ const trigger: ReturnType<typeof useWebSocketStore.getState>["trigger"] = (paylo
           plugin_id: pluginId,
           action_id: payload.payload?.action_id,
           config_id: configId,
-          state: "succeeded",
+          state: failed ? "failed" : "succeeded",
+          error: failed
+            ? {
+                code: "DEVICE_TASK_FAILED",
+                message: "The host device task did not complete successfully.",
+              }
+            : undefined,
           created_at: timestamp,
           updated_at: timestamp,
         },
