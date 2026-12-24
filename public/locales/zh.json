@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "日志",
@@ -600,10 +601,12 @@
     "$self": "脚本设置",
     "autostart": "自动启动任务",
     "controlMethod": "控制方式",
+    "detectGameLanguage": "自动检测",
     "doNothing": "不做任何操作",
     "exitBaas": "退出 BAAS",
     "exitBoth": "退出 BAAS 和模拟器",
     "exitEmu": "退出模拟器",
+    "globalGameLanguage": "国际服游戏语言",
     "screenshotInterval": "截图间隔（秒）",
     "screenshotMethod": "截图方式",
     "shutdown": "关闭电脑",
@@ -1068,6 +1071,7 @@
     "friendLogin": "清理条件中的离线天数；-1 表示关闭。",
     "friendRank": "清理条件中的上期总力战排名；-1 表示关闭。",
     "friendWhitelist": "白名单好友不会被清理，点击 × 移除保护。",
+    "globalGameLanguage": "按游戏内的文字语言选择 OCR 模型和图像模板。自动检测不准时请手动选择，重新启动任务后生效。",
     "hardSweepPlan": "选择关卡与次数，或按学生添加其所有神名文字掉落关卡。",
     "lessonFavorEnabled": "优先选择收藏列表中的学生。",
     "lessonFavorOrder": "从左到右优先，拖动姓名调整。",

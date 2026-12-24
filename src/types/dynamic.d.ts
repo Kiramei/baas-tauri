@@ -76,6 +76,7 @@ export interface DynamicConfig {
   cafe_reward_allow_exchange_student: boolean;
   cafe_reward_interaction_shot_delay: number;
   server: string;
+  android_global_ocr_language?: string;
   control_method: string;
   screenshot_method: string;
   adbIP: string;

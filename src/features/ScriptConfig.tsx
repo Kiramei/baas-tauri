@@ -10,6 +10,7 @@ import { useAppTranslation } from "@/shared/useAppTranslation";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { useConfigurationDraft } from "@/shared/useConfigurationDraft";
 
+import { serverMap } from "@/shared/GlobalUtilities";
 import { scriptMethodOptions } from "@/shared/ScriptMethods";
 import { isPcServer, supportsPcServers } from "@/shared/serverOptions";
 import { PC_DEFAULT_METHODS, pcMethodOptions, validPcMethods } from "@/shared/PcProfiles";
@@ -24,6 +25,7 @@ interface Draft {
   then: string;
   screenshot_method: string;
   control_method: string;
+  android_global_ocr_language?: string;
 }
 const ANDROID_LOCAL_METHOD = "android_local";
 
@@ -33,6 +35,12 @@ const ScriptConfig: React.FC<ScriptConfigProps> = ({ profileId }) => {
   const settings = useWebSocketStore((state) => state.configStore[profileId]);
   const pcProfile = isPcServer(settings.server);
   const pcAvailable = supportsPcServers();
+  // Older backends do not publish this profile field.
+  const showGameLanguage =
+    __WITH_ANDROID__ &&
+    !pcProfile &&
+    serverMap[settings.server] === "Global" &&
+    typeof settings.android_global_ocr_language === "string";
   const initial = useMemo<Draft>(
     () => ({
       screenshot_interval: String(settings.screenshot_interval ?? "0.3"),
@@ -40,8 +48,11 @@ const ScriptConfig: React.FC<ScriptConfigProps> = ({ profileId }) => {
       then: settings.then,
       screenshot_method: __WITH_ANDROID__ ? ANDROID_LOCAL_METHOD : settings.screenshot_method,
       control_method: __WITH_ANDROID__ ? ANDROID_LOCAL_METHOD : settings.control_method,
+      ...(showGameLanguage && {
+        android_global_ocr_language: settings.android_global_ocr_language,
+      }),
     }),
-    [settings]
+    [settings, showGameLanguage]
   );
   const [draft, setDraft] = useConfigurationDraft(profileId, "script", initial, {
     serialize: (value) => {
@@ -110,6 +121,20 @@ const ScriptConfig: React.FC<ScriptConfigProps> = ({ profileId }) => {
           checked={draft.autostart}
           onChange={change("autostart")}
         />
+        {showGameLanguage && (
+          <ConfigurationSelect
+            label={t("script.globalGameLanguage")}
+            description={t("configurationHelp.globalGameLanguage")}
+            value={draft.android_global_ocr_language ?? "auto"}
+            onChange={change("android_global_ocr_language")}
+            options={[
+              { label: t("script.detectGameLanguage"), value: "auto" },
+              { label: t("language.traditionalChinese"), value: "zh-tw" },
+              { label: t("language.korean"), value: "ko-kr" },
+              { label: t("language.english"), value: "en-us" },
+            ]}
+          />
+        )}
         {!__WITH_WEBUI__ && (
           <ConfigurationSelect
             label={t("script.then")}

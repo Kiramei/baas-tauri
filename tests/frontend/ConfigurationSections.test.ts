@@ -163,6 +163,18 @@ describe("profile configuration navigation", () => {
     }
   });
 
+  test("Global game language is searchable only in Android script settings", () => {
+    for (const locale of locales) {
+      const translate = translator(locale);
+      for (const query of [translate("script.globalGameLanguage"), "繁體中文"]) {
+        for (const platform of ["android", "desktop", "webui"] as const) {
+          const matches = filterConfigurationSections(query, translate, platform);
+          expect(matches.some(({ id }) => id === "script")).toBe(platform === "android");
+        }
+      }
+    }
+  });
+
   test("Android search does not advertise its hidden desktop capture/control selectors", () => {
     for (const locale of locales) {
       const translate = translator(locale);

@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "ログ",
@@ -600,10 +601,12 @@
     "$self": "スクリプト",
     "autostart": "タスクを自動開始",
     "controlMethod": "操作方法",
+    "detectGameLanguage": "自動検出",
     "doNothing": "何もしない",
     "exitBaas": "BAAS を終了",
     "exitBoth": "BAAS とエミュレーターを終了",
     "exitEmu": "エミュレータを終了",
+    "globalGameLanguage": "グローバル版のゲーム言語",
     "screenshotInterval": "撮影間隔（秒）",
     "screenshotMethod": "撮影方法",
     "shutdown": "コンピュータをシャットダウン",
@@ -1068,6 +1071,7 @@
     "friendLogin": "整理に使う未ログイン日数です。-1 で無効になります。",
     "friendRank": "前回の総力戦順位の基準です。-1 で無効になります。",
     "friendWhitelist": "このリストのフレンドは削除されません。× で保護を解除します。",
+    "globalGameLanguage": "ゲーム内の表示言語に合わせて OCR モデルと画像テンプレートを選びます。自動検出に失敗した場合は言語を選択し、タスクを再起動してください。",
     "hardSweepPlan": "任務と回数を選ぶか、生徒の神名文字が落ちる全任務を追加します。",
     "lessonFavorEnabled": "お気に入りの生徒を優先します。",
     "lessonFavorOrder": "左から優先します。名前をドラッグして並べ替えます。",

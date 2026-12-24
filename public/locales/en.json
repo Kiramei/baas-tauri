@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "Logs",
@@ -600,10 +601,12 @@
     "$self": "Scripts",
     "autostart": "Start tasks automatically",
     "controlMethod": "Control method",
+    "detectGameLanguage": "Detect automatically",
     "doNothing": "Do nothing",
     "exitBaas": "Exit BAAS",
     "exitBoth": "Exit BAAS and emulator",
     "exitEmu": "Exit Emulator",
+    "globalGameLanguage": "Global game language",
     "screenshotInterval": "Capture interval (s)",
     "screenshotMethod": "Capture method",
     "shutdown": "Shutdown Computer",
@@ -1068,6 +1071,7 @@
     "friendLogin": "Offline-days threshold; -1 disables this filter.",
     "friendRank": "Previous Total Assault rank threshold; -1 disables it.",
     "friendWhitelist": "Listed friends are protected from cleanup; × removes protection.",
+    "globalGameLanguage": "Match OCR and image templates to the in-game text. If detection fails, select the language and restart the task.",
     "hardSweepPlan": "Choose stages and counts, or add all Eleph stages for a student.",
     "lessonFavorEnabled": "Prioritize students in your favorites.",
     "lessonFavorOrder": "Left to right priority; drag names to reorder.",
