@@ -7999,6 +7999,38 @@
       "visibleRgbaSha256": "1d70d9a41cb7b9c31e09f71e4042df9aaf17006dcc45d99bdaa1c4e362bfc992",
       "changedVisiblePixels": 0,
       "changedFullyTransparentRgbPixels": 0
+    },
+    {
+      "file": "media/webui/en/plugin-legacy.webp",
+      "sourceFile": "media/webui/en/plugin-legacy.png",
+      "sourceSha256": "7b11d459870d4415dcf5a307fbe99d301ca2dc2fefc0f0b61df8d68eee342769",
+      "sha256": "a6463bddea70edf58b347e60303f67835918946e687ca1ddddb0d617aaec1dea",
+      "sourceBytes": 310211,
+      "bytes": 239626,
+      "width": 1600,
+      "height": 1160,
+      "frames": 1,
+      "delay": [],
+      "loop": 0,
+      "visibleRgbaSha256": "1a98a4d0679f085ce02680994d750814c82ccc464d0a4589388958b8914e7241",
+      "changedVisiblePixels": 0,
+      "changedFullyTransparentRgbPixels": 0
+    },
+    {
+      "file": "media/webui/zh/plugin-legacy.webp",
+      "sourceFile": "media/webui/zh/plugin-legacy.png",
+      "sourceSha256": "b8152bbcf8120f532523cba90282839f0597292735228910afe21c548e93680a",
+      "sha256": "5016257651977a4b8d6915cf11e5766519d5410d55057fe4a84c082d1767ff86",
+      "sourceBytes": 313889,
+      "bytes": 235980,
+      "width": 1600,
+      "height": 1160,
+      "frames": 1,
+      "delay": [],
+      "loop": 0,
+      "visibleRgbaSha256": "bef457bfba3054375169fa5bb3e7c19f635b79db76171674a058c58dee217d91",
+      "changedVisiblePixels": 0,
+      "changedFullyTransparentRgbPixels": 0
     }
   ],
   "additions": [

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-20T08:37:02.602Z",
+  "checkedAt": "2026-12-25T16:13:50.526Z",
   "cases": 24,
   "failures": 0,
   "testedSources": {
@@ -15,8 +15,8 @@
     "docs/app/search-index/[file]/route.ts": "6e6975692fbcf20bb93548c61dc49dad042f2727f7bd04f0b06f0456dd044f4c",
     "docs/scripts/read-search-artifact.mjs": "b4845d0488a7c9b93d870fee83a5f5009ebe5b971bae3e60972c61b7bbcb256d"
   },
-  "searchIndexPath": "search-index/78b03a6c5850b3d90450bbd8487d14ec485e840c0d8ce65cfec374c739dab7b6.json",
-  "searchIndexSha256": "ff4adf89540a8eb5c8a52dd8e29104a39cbbdaa955747520504035364bf7f81d",
+  "searchIndexPath": "search-index/996ed9142e7435d6e8d587af3d61815bc2e4d1b66460b0fc5f766af488b27e5c.json",
+  "searchIndexSha256": "51fedd6d9a277f57b43755a34b7c18bf9f28a5b1fec757e99323b61509b7e3b1",
   "results": [
     {
       "locale": "en",

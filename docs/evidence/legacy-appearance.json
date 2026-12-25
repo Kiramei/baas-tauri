@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-25T16:10:10.319Z",
+  "method": "Visual review of the isolated WebUI fixture in tests/browser/workspace.html with pluginPreview=1 and sample profiles. No account data, host paths, credentials or private images are visible.",
+  "files": [
+    {
+      "file": "media/webui/en/plugin-legacy.webp",
+      "sha256": "a6463bddea70edf58b347e60303f67835918946e687ca1ddddb0d617aaec1dea",
+      "frames": 1,
+      "visualReview": true
+    },
+    {
+      "file": "media/webui/zh/plugin-legacy.webp",
+      "sha256": "5016257651977a4b8d6915cf11e5766519d5410d55057fe4a84c082d1767ff86",
+      "frames": 1,
+      "visualReview": true
+    }
+  ]
+}

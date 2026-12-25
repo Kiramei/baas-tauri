@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-20T08:37:30.421Z",
+  "checkedAt": "2026-12-25T16:12:09.842Z",
   "cases": 8,
   "failures": 0,
   "nativeCommandsExecuted": false,
@@ -21,7 +21,7 @@
     "src-tauri/src/lib.rs": "015df7f0bc3e6e6cd9d9f1d7e124e12ea26355d672282d8f47774dcffc094827",
     "src-tauri/src/platform/desktop.rs": "b00fb9de4d82d2c444da83e3f5356ecad80c7f44afa8c399a3ff1dc5f70543fe",
     "src-tauri/src/platform/android.rs": "04f1ffb9d9ae5edb5d8c48d24e1ed84a93a17c716261d874de21c37e45e70375",
-    "src-tauri/src/commands.rs": "1f61cdd8d6d798cbfc5f69fd26eb91dcf5aacf59aaa78a83d927195b2e072523",
+    "src-tauri/src/commands.rs": "d4a1ba5348a46489fd0d22735c80649dcd78e60082db16fa43b5b29a045d9b2d",
     "crates/baas-android/src/commands.rs": "ed3a27c70dd8a76451776928b49263dfd005b4e4bd808ad1384f7cadecdd0f67",
     "src-tauri/src/launch_log.rs": "d1f1805dc0a06720b3ee1515a15d90f9f33d610fd9d31d6a12d272a70edfba39",
     ".github/workflows/docs-validation.yml": "97b281b638817900f0a408a87a50633594b960869255b22faae056c565e48418",

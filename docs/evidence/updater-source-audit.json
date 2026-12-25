@@ -2082,5 +2082,31 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "appearanceSupplement": {
+    "checkedAt": "2026-12-26",
+    "verificationKind": "code inspection",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Desktop and Android preferences open the optional client appearance plugin and share a local image picker. The appearance pack uses a separate download and storage key. The installer, update channel and backend controls are unchanged."
+    ],
+    "sources": [
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "3850fb6db20d8936cfab988ea779c2d3bd69a076",
+        "sha256": "bc2d966ab6711123f07e736cf447c5a9b76c94ca358f9dd6effe005018c9f1e3",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "3850fb6db20d8936cfab988ea779c2d3bd69a076",
+        "sha256": "1b91c990a037838546d1d4c3c6865f76e09be7ba373c0188e1d85d86530b0f50",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "54f4fcda565c4339e1ffbb9ddca3f39b3d33060a74cf2ca2ececed3486c0c1d6",
+      "docs/content/docs/zh/features/system.mdx": "5c2046a7c0962747398ea1b6508950dff1b0074ed9c304458a11951f811058a7"
+    }
   }
 }
