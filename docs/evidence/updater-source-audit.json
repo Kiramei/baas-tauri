@@ -2082,5 +2082,73 @@
         "gitContentVerified": true
       }
     ]
+  },
+  "desktopInstallProtectionSupplement": {
+    "checkedAt": "2026-12-25",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Windows desktop setup uses the NSIS installation record and resolves legacy relative paths from the client directory. A relocated portable client keeps the relative marker only in UI storage.",
+      "An unreadable checkout stays in place. If the system Git client can verify its commit against the remote and requested version, synchronization can skip it without writing to the repository.",
+      "Git clones and retries use dedicated temporary directories. An installation without Git metadata receives a file merge that preserves local settings and profiles and publishes .git last."
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-updater/src/backend_source.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "3ae0ef9f7cd5fda638c2343ff384d56fe606c05091cc0eae4b830a25d717bcaa",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "5116fa97b298486838bcf05593949e556d508e0a2f417ed3979110c3a6955d33",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/mirrorc.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "9d030c3c81861a453bc8719bf9de51588d28cede782fa68596d2c1586b5fc459",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "05f91417257536d98c124f21f5deb28727ba00ad06368dd60cbae85db07cabef",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "fb15c60726677ea318c9a906f51af97327195801adfd90905af9416d9e5d122d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "22046e72cb7eee5a58f13407563b6bdc3493161f09e9953128410825daa2c5ca",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "d615c9560dfc977fd27d1674c76dd72b62054fd02d433e5c1a3daf25ab63a0d8",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "9e800282ed75a1c284d6c8b66a7c44eca67aa567b9fdbb65bb3ca54b8090ebe3",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/guide/install.mdx": "77ed0e2dccfa074471138da8f541d66bc675701b8a4767e83cef50f5248ff98f",
+      "docs/content/docs/en/reference/setup-toml.mdx": "0d0bc6879013adb0f980b34dcaeba5e7d742ed44aed98937ba5400440683f436",
+      "docs/content/docs/en/reference/updater-internals.mdx": "8fefcb9a694081cdc269ca56232247a7a272a358cbfe4ba08197ea887ec0c7ee",
+      "docs/content/docs/zh/guide/install.mdx": "abb3b69dce25c7ec746e5777669064adac2edd7529428742ccf83380f515aec8",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "86c5a8210faa93aecdea004dd304d6fe17a7629889836af4809d101227e8e47b",
+      "docs/content/docs/zh/reference/updater-internals.mdx": "1fe24da2bb583701b480bb9c420fc16e83c8647e693d4150b6e49ea099bf8420"
+    }
   }
 }
