@@ -395,6 +395,18 @@ try {
   await enable.click();
   await waitForChecked(enable, true);
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--primary") === "#128afa");
+  await button("偏好").click();
+  await button("外观").click();
+  const styleSwitch = page.getByRole("switch", { name: "启用 BA 风格", exact: true });
+  await waitForChecked(styleSwitch, true);
+  await styleSwitch.click();
+  await waitForChecked(styleSwitch, false);
+  assert.equal(await accent(), originalAccent);
+  await styleSwitch.click();
+  await waitForChecked(styleSwitch, true);
+  assert.equal(await accent(), "#128afa");
+  await button("插件设置").click();
+  await waitForChecked(enable, true);
   await button("卸载", appearance).click();
   await button("卸载", uninstall).click();
   await button("安装", appearance).waitFor();
