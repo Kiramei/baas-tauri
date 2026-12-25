@@ -104,8 +104,13 @@ mock.module("../../../src/shared/StorageManager.ts", () => ({
 mock.module("../../../src/shared/TauriInvoke", () => ({
   invoke: async () => ({ config: { general: { no_update: true } } }),
 }));
-const { useWebSocketStore: store, waitForNormal } =
+const { useWebSocketStore: store, waitForNormal, markDesktopAutostartHandled } =
   await import("../../../src/store/WebsocketStore");
+if (startupKind === "lightweight") {
+  assert.equal(webviewStorage.size, 0);
+  markDesktopAutostartHandled();
+  assert.equal(webviewStorage.get("baas:desktop-autostart"), "true");
+}
 store.setState({ _auth_phase: "authenticated", transportMode: "pipe" });
 const guard = setTimeout(() => {
   console.error("Authenticated backend initialization stayed pending after OCR failed");

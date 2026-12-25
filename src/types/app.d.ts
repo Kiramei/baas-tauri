@@ -41,6 +41,8 @@ export interface UISettings {
   lowPerformanceMode: boolean;
   enableSystemNotifications: boolean;
   minimizeToTray?: boolean;
+  /** Minutes hidden in the tray before releasing the WebView. Omitted means manual only. */
+  lightweightDelay?: number;
   idleAutoUpdate?: boolean;
   autoEnterAfterInstall?: boolean;
   schedulerSortMode?: "default" | "time";

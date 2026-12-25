@@ -22,10 +22,16 @@ There are important exceptions to automatic saving: profile dialogs, global-hotk
 | Language                 | English, Chinese, Japanese, Korean, German, Russian or French; `lang`. This is app language, not game server or documentation language              |
 | Reduced effects          | Reduce interface animation/visual effects; `lowPerformanceMode`. It does not change game graphics or prove a measured speedup                       |
 | System notifications     | Native desktop task/service notifications; `enableSystemNotifications`. OS permission/settings can still suppress them                              |
-| Minimize to tray         | Hide the minimized desktop window in the tray while keeping the app running; `minimizeToTray`. This is not Exit or a guarantee against system sleep |
+| Minimize to tray         | With `minimizeToTray` enabled, minimizing or closing the window hides it in the tray. With it off, × exits the app. |
+| Lightweight mode         | Select **Enter now** to release window memory while the tray and running backend tasks stay active. |
+| Automatic lightweight mode | Manual by default. Release the window immediately after hiding it in the tray or after 1, 5, 10 or 30 minutes (`lightweightDelay`). Showing the window cancels the timer. |
 | Enter after installation | Proceed into the client after successful desktop setup; `autoEnterAfterInstall`. This is not OS startup registration or scheduler autostart         |
 
-The last three are native desktop controls. Android omits the notification/tray/installer group; WebUI lacks native desktop integration. General also provides the [plugin entry](./plugins). For WebUI login and Key reset, see [browser deployment](../guide/webui#sign-in-and-reset-the-key).
+On desktop you can also choose **Enter Lightweight Mode** from the tray menu. Choose **Show Window** or launch BAAS again to return to Home and reconnect to the same backend. Choose **Exit App** in the tray to shut down. Lightweight mode requires a working system tray.
+
+Save your edits first. Unsaved input disappears with the window. Interface notifications, global shortcut actions and idle updates pause until you reopen it. To enter automatically when you click ×, enable **Minimize to tray** and select a delay.
+
+Android omits the desktop notification, tray and installer controls. WebUI lacks native desktop integration. General also provides the [plugin entry](./plugins). For WebUI login and Key reset, see [browser deployment](../guide/webui#sign-in-and-reset-the-key).
 
 ## Appearance
 

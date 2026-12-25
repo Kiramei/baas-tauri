@@ -13,6 +13,7 @@ import {
 } from "@/components/settings/SettingsControls";
 import { MirrorCdkField } from "@/components/settings/MirrorCdkField";
 import { ReloadSettingsRow } from "@/components/settings/ReloadSettingsRow";
+import { LightweightSettings } from "@/components/DesktopTray";
 import { useMirrorCdkSource } from "@/shared/useMirrorCdkSource";
 import { VersionOverview } from "@/components/settings/VersionOverview";
 import { CommitHistorySettings } from "@/components/settings/CommitHistory";
@@ -552,6 +553,7 @@ const SettingsPage: React.FC = () => {
                           }
                         />
                       )}
+                      {!__WITH_ANDROID__ && <LightweightSettings />}
                       {!__WITH_ANDROID__ && (
                         <SettingsToggle
                           label={t("installer.autoEnter")}

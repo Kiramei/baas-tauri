@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useMemo } from "react";
-import { invoke } from "@/shared/TauriInvoke";
 
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
 import { useLegacyPack } from "@/shared/useLegacyAppearance";
@@ -70,12 +69,6 @@ const GlobalAppearanceEffects: React.FC = () => {
     );
     return () => root.removeAttribute("data-ba-cursors");
   }, [enableBACursors]);
-  const minimizeToTray = useUISetting((settings) => settings.minimizeToTray ?? false);
-  useEffect(() => {
-    if (__WITH_TAURI__ && !__WITH_ANDROID__) {
-      void invoke("set_minimize_to_tray", { enabled: minimizeToTray }).catch(console.error);
-    }
-  }, [minimizeToTray]);
   const installed = useLegacyPack((state) => !!state.assets);
   useEffect(() => {
     void useLegacyPack.getState().restore();

@@ -45,6 +45,7 @@ import { InventoryToolResult } from "@/components/plugins/InventoryTool";
 import HoardToolResult from "@/components/plugins/HoardToolResult";
 import EquipmentToolResult from "@/components/plugins/EquipmentToolResult";
 import { PluginSettingsAutosave } from "@/shared/PluginSettingsAutosave";
+import { beforeLightweightMode } from "@/shared/LightweightMode";
 import { isBuiltinTool, isDeviceAction, jsonRecord } from "@/shared/PluginTools";
 import {
   hoardActionInput,
@@ -878,6 +879,7 @@ function PluginsWorkspaceContent({
   );
   useEffect(() => {
     const flush = () => void autosave.flush();
+    const unsubscribe = beforeLightweightMode(() => autosave.flush());
     const flushWhenHidden = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -885,6 +887,7 @@ function PluginsWorkspaceContent({
     document.addEventListener("visibilitychange", flushWhenHidden);
     return () => {
       window.removeEventListener("pagehide", flush);
+      unsubscribe();
       document.removeEventListener("visibilitychange", flushWhenHidden);
       flush();
     };

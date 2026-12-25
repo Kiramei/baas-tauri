@@ -126,6 +126,17 @@
       "display": "显示与效果",
       "preferences": "首选项"
     },
+    "lightweight": {
+      "automatic": "自动进入轻量模式",
+      "delayHint": "窗口隐藏到托盘后开始计时，重新显示窗口会取消计时。",
+      "description": "释放界面内存，后台任务继续运行。点击托盘图标即可重新打开窗口。",
+      "enter": "立即进入",
+      "immediate": "隐藏后立即",
+      "manual": "仅手动",
+      "minutes": "{{minutes}} 分钟后",
+      "noTray": "系统托盘不可用，无法进入轻量模式。",
+      "title": "轻量模式"
+    },
     "noResults": "未找到相关偏好",
     "search": "搜索偏好",
     "sections": {

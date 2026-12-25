@@ -2151,6 +2151,60 @@
       "docs/content/docs/zh/reference/updater-internals.mdx": "1fe24da2bb583701b480bb9c420fc16e83c8647e693d4150b6e49ea099bf8420"
     }
   },
+  "desktopLightweightSupplement": {
+    "checkedAt": "2026-12-26",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "The desktop tray can release the main WebView. Only the resulting implicit exit keeps the existing backend process alive. An explicit quit still runs the normal shutdown path.",
+      "Reopening uses the saved local port and normal authentication. It skips installation, updater cancellation and automatic authentication reset on the resume path.",
+      "The restored WebView marks scheduler autostart handled before reconnecting. The original desktop startup still follows the configured update and autostart preferences."
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/behavior.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "bd87c0c804a46e22a76e1d917bda1bb7770859611aa0ea01abc1f0b5d8c60a85",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/lib.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "3f30d2ec2bc9dd1bd53f70d077894839e2cf53c4beb6ffc118de944f7ebb900a",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "7116e3216603f28b1f9c77a9fafead68e8c6e898a8835fecf64f718d7d27012d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "b8ddc731fe99529cbad1ec68aad355a05b82b66f2aaaf39c59dec5521c0caa09",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "4bad8f02c45b53579c35182980c151b9fc930c6f5d06f869072e5cc573b7bcad",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "5fbd92537c7f5f4de0aae6b563a8a4cc83abbbad0aa65d22d016ee1deff8b5ee",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "c8f235249da26af1745fea3e03b35674d98affaae4bd3af4cb056fa632d7eeea",
+      "docs/content/docs/en/reference/client-api.mdx": "c321ac75730c1391f3017bf4e481a74a5400c06368af1dfb579915802b613b99",
+      "docs/content/docs/zh/features/system.mdx": "3a0f95a3024f78258b64bc59ddcc79a6367fe0805f24b38a14fc0447a347b5c6",
+      "docs/content/docs/zh/reference/client-api.mdx": "5645d4cb9cd21ddee1f28b0f2f3de3165ebc78d0500ad4e99c63b9bbf4b7ccbd"
+    }
+  },
   "appearanceSupplement": {
     "checkedAt": "2026-12-26",
     "verificationKind": "code inspection",
@@ -2173,8 +2227,8 @@
       }
     ],
     "testedPages": {
-      "docs/content/docs/en/features/system.mdx": "54f4fcda565c4339e1ffbb9ddca3f39b3d33060a74cf2ca2ececed3486c0c1d6",
-      "docs/content/docs/zh/features/system.mdx": "5c2046a7c0962747398ea1b6508950dff1b0074ed9c304458a11951f811058a7"
+      "docs/content/docs/en/features/system.mdx": "5a9fb09555d338383643e74ce8df5dc4cc0c2d038db971b6e903142accf36f7b",
+      "docs/content/docs/zh/features/system.mdx": "726c2e73e986e9ab90fa49741a02d5292c10158bb5bafc77a82c0167ccea7db2"
     }
   }
 }

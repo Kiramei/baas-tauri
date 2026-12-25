@@ -126,6 +126,17 @@
       "display": "Display & effects",
       "preferences": "Preferences"
     },
+    "lightweight": {
+      "automatic": "Automatic lightweight mode",
+      "delayHint": "The timer starts when the window hides to the tray. Showing the window cancels it.",
+      "description": "Release the window’s memory while tasks keep running. Reopen it from the system tray.",
+      "enter": "Enter now",
+      "immediate": "Immediately",
+      "manual": "Manual only",
+      "minutes": "After {{minutes}} min",
+      "noTray": "Lightweight mode requires a system tray.",
+      "title": "Lightweight mode"
+    },
     "noResults": "No matching preferences",
     "search": "Search preferences",
     "sections": {

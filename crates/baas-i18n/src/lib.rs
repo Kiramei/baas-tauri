@@ -37,6 +37,7 @@ pub enum I18nKey {
     /// Tray menu item that restores the main app window.
     TrayShowMainWindow,
     TrayHideMainWindow,
+    TrayLightweightMode,
     /// Tray menu item that exits the app.
     TrayExit,
 }
@@ -46,6 +47,7 @@ pub enum I18nKey {
 pub struct TrayMenuLabels {
     pub show_main_window: &'static str,
     pub hide_main_window: &'static str,
+    pub lightweight_mode: &'static str,
     pub exit: &'static str,
 }
 
@@ -76,6 +78,13 @@ pub fn normalize_language(value: &str) -> Language {
 /// Returns a localized backend string.
 pub fn translate(language: Language, key: I18nKey) -> &'static str {
     match (language, key) {
+        (Language::En, I18nKey::TrayLightweightMode) => "Enter Lightweight Mode",
+        (Language::Zh, I18nKey::TrayLightweightMode) => "进入轻量模式",
+        (Language::Ja, I18nKey::TrayLightweightMode) => "軽量モードに切り替え",
+        (Language::Ko, I18nKey::TrayLightweightMode) => "경량 모드로 전환",
+        (Language::De, I18nKey::TrayLightweightMode) => "Sparmodus aktivieren",
+        (Language::Ru, I18nKey::TrayLightweightMode) => "Включить облегчённый режим",
+        (Language::Fr, I18nKey::TrayLightweightMode) => "Activer le mode léger",
         (Language::En, I18nKey::TrayHideMainWindow) => "Hide Window",
         (Language::Zh, I18nKey::TrayHideMainWindow) => "隐藏窗口",
         (Language::Ja, I18nKey::TrayHideMainWindow) => "ウィンドウを隠す",
@@ -105,6 +114,7 @@ pub fn tray_menu_labels(language: Language) -> TrayMenuLabels {
     TrayMenuLabels {
         show_main_window: translate(language, I18nKey::TrayShowMainWindow),
         hide_main_window: translate(language, I18nKey::TrayHideMainWindow),
+        lightweight_mode: translate(language, I18nKey::TrayLightweightMode),
         exit: translate(language, I18nKey::TrayExit),
     }
 }
@@ -123,7 +133,8 @@ mod tests {
         Language::Fr,
     ];
 
-    const ALL_KEYS: [I18nKey; 3] = [
+    const ALL_KEYS: [I18nKey; 4] = [
+        I18nKey::TrayLightweightMode,
         I18nKey::TrayShowMainWindow,
         I18nKey::TrayHideMainWindow,
         I18nKey::TrayExit,
@@ -155,6 +166,7 @@ mod tests {
     fn tray_labels_are_grouped_by_language() {
         let labels = tray_menu_labels(Language::Zh);
         assert_eq!(labels.show_main_window, "显示窗口");
+        assert_eq!(labels.lightweight_mode, "进入轻量模式");
         assert_eq!(labels.exit, "退出程序");
     }
 }

@@ -43,6 +43,8 @@ mod platform;
 #[cfg(all(mobile, not(target_os = "android")))]
 compile_error!("BAAS mobile builds currently support Android only.");
 
+#[cfg(not(mobile))]
+use crate::behavior::lightweight::{enter_lightweight_mode, lightweight_resume};
 use crate::behavior::{set_backend_locale, set_minimize_to_tray, splash_off};
 #[cfg(not(mobile))]
 use crate::commands::{
@@ -99,6 +101,10 @@ pub fn run() {
             set_backend_locale,
             open_backend_config_folder,
             set_minimize_to_tray,
+            #[cfg(not(mobile))]
+            enter_lightweight_mode,
+            #[cfg(not(mobile))]
+            lightweight_resume,
             updater_get_storage_state,
             updater_get_startup_state,
             #[cfg(not(mobile))]
