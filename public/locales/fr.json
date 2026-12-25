@@ -1237,6 +1237,17 @@
   "label": {
     "installDir": "Répertoire d'installation"
   },
+  "lessonReview": {
+    "added": "Nouveau",
+    "checked": "J’ai vérifié les zones, les quantités et les niveaux",
+    "manual": "Les noms des zones manquent dans cet ancien profil. Reconfigurez les leçons à partir des valeurs précédentes.",
+    "matched": "Les zones de même nom conservent leurs quantités et niveaux. Vérifiez le tableau avant d’enregistrer.",
+    "newAreas": "Nouvelles zones (0 leçon par défaut) — {{names}}",
+    "paused": "Les leçons et les achats de tickets de ce profil sont suspendus jusqu’à confirmation.",
+    "review": "Vérifier les zones",
+    "title": "Les zones de leçons ont changé",
+    "unmatched": "Ces anciennes entrées ne correspondent que partiellement ou pas du tout. Vérifiez le tableau ci-dessous."
+  },
   "menu": {
     "bar": "Menu de l’application",
     "edit": "Édition",

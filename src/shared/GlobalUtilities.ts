@@ -1,4 +1,5 @@
-import { StringKVMap } from "@/types/app";
+import type { StringKVMap } from "../types/app";
+import type { LessonRegionName } from "../types/static";
 
 export const isPlainObject = (v: any) => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -88,7 +89,7 @@ export const serverMap: StringKVMap = {
   官服: "CN",
 };
 
-export const serverMapSpec: StringKVMap = {
+export const serverMapSpec: Record<string, keyof LessonRegionName> = {
   日服: "JP",
   日服PC端: "JP",
   国际服: "Global_en-us",

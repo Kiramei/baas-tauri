@@ -1,93 +1,22 @@
-import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import CButton from "@/components/ui/CButton";
 import { Modal } from "@/components/ui/Modal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useApp } from "@/context/AppContext";
+import type { ReviewProfile } from "@/shared/ConfigReviews";
 import { diffShopCatalog } from "@/shared/ShopCatalogDiff";
-import {
-  getShopState,
-  shopKinds,
-  shopSelectionPatch,
-  toggleShopSlot,
-  type ShopKind,
-  type ShopState,
-} from "@/shared/ShopSelection";
+import { shopSelectionPatch, toggleShopSlot, type ShopState } from "@/shared/ShopSelection";
 import { buildServerOptions } from "@/shared/serverOptions";
 import { useAppTranslation } from "@/shared/useAppTranslation";
-import { useWebSocketStore } from "@/store/WebsocketStore";
+import { useReviewSave } from "./useReviewSave";
 import { ShopGoodsGrid, useShopTitles } from "./ShopGoodsGrid";
 import { ShopChanges } from "./ShopChanges";
 
-export const OpenShopReview = createContext<(id: string, kind: ShopKind) => void>(() => {});
-
-interface Review {
-  id: string;
-  name: string;
-  server: string;
-  shop: ShopState;
-  signature: string;
-}
-
-/** Keep deferrals in this window only. Imports, server changes and new catalogs are re-evaluated. */
-export function ShopReviewProvider({ children }: { children: ReactNode }) {
-  const { profiles } = useApp();
-  const ready = useWebSocketStore((state) => state._client_data_ready);
-  const configs = useWebSocketStore((state) => state.configStore);
-  const prices = useWebSocketStore((state) => state.staticStore);
-  const [deferred, setDeferred] = useState<Record<string, string>>({});
-  const pending = useMemo(() => {
-    const reviews: Review[] = [];
-    if (!ready) return reviews;
-    for (const { id, name } of profiles) {
-      const config = configs[id];
-      if (!config?.server) continue;
-      for (const kind of shopKinds) {
-        const shop = getShopState(kind, config, prices);
-        if (shop.mode === "none") continue;
-        const signature = JSON.stringify([
-          id,
-          config.server,
-          kind,
-          shop.snapshot,
-          shop.selection,
-          shop.goods,
-        ]);
-        if (deferred[`${id}:${kind}`] !== signature)
-          reviews.push({ id, name, server: config.server, shop, signature });
-      }
-    }
-    return reviews;
-  }, [ready, profiles, configs, prices, deferred]);
-  const review = pending[0];
-  const open = (id: string, kind: ShopKind) =>
-    setDeferred((previous) => ({ ...previous, [`${id}:${kind}`]: "" }));
-
-  return (
-    <OpenShopReview.Provider value={open}>
-      {children}
-      {review && (
-        <ShopReviewDialog
-          key={review.signature}
-          review={review}
-          count={pending.length}
-          onLater={() =>
-            setDeferred((previous) => ({
-              ...previous,
-              [`${review.id}:${review.shop.kind}`]: review.signature,
-            }))
-          }
-        />
-      )}
-    </OpenShopReview.Provider>
-  );
-}
-
-function ShopReviewDialog({
+export function ShopReviewDialog({
   review,
   count,
   onLater,
 }: {
-  review: Review;
+  review: ReviewProfile & { shop: ShopState };
   count: number;
   onLater: () => void;
 }) {
@@ -105,41 +34,13 @@ function ShopReviewDialog({
   const empty = shop.goods.map(() => 0);
   const [selection, setSelection] = useState(diff?.suggested ?? empty);
   const [confirmed, setConfirmed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const cancel = useRef<(() => void) | void>(undefined);
+  const { saving, failed, save } = useReviewSave(id, "shop");
   const oldSlots = shop.selection
     .flatMap((value, index) => (value ? [`#${index + 1}`] : []))
     .join(", ");
   const toggle = (index: number) => {
     setSelection((previous) => toggleShopSlot(previous, index, shop.goods.length));
     setConfirmed(false);
-  };
-
-  // The Sync broadcast removes this review only after the new pair is actually in the store.
-  useEffect(() => {
-    if (!saving) return;
-    const timer = window.setTimeout(() => {
-      setFailed(true);
-      setSaving(false);
-    }, 12000);
-    return () => {
-      window.clearTimeout(timer);
-      cancel.current?.();
-    };
-  }, [saving]);
-
-  const save = () => {
-    if (saving || (diff?.requiresConfirmation && !confirmed)) return;
-    setFailed(false);
-    try {
-      cancel.current = useWebSocketStore
-        .getState()
-        .modify(`${id}::config`, shopSelectionPatch(shop, selection));
-      setSaving(true);
-    } catch {
-      setFailed(true);
-    }
   };
 
   return (
@@ -261,7 +162,10 @@ function ShopReviewDialog({
           <CButton variant="secondary" disabled={saving} onClick={onLater}>
             {t("shopReview.later")}
           </CButton>
-          <CButton disabled={saving || (diff?.requiresConfirmation && !confirmed)} onClick={save}>
+          <CButton
+            disabled={saving || (diff?.requiresConfirmation && !confirmed)}
+            onClick={() => save(shopSelectionPatch(shop, selection))}
+          >
             {saving ? t("shopReview.saving") : t("shopReview.save")}
           </CButton>
         </div>

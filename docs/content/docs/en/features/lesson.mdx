@@ -3,9 +3,22 @@ title: Lessons
 description: Preferred student order, relationship opportunity selection, every campus/tier/count control and ticket purchasing.
 ---
 
-Open **Configuration → Lessons**. Settings save automatically. The list of
-campuses comes from backend data for the profile's server; it is not a fixed
-four-campus layout for every server.
+Open **Configuration → Lessons**. Regular edits save automatically. The campus
+list comes from the backend for the profile's server.
+
+## Reviewing campus changes
+
+Each profile stores its last confirmed campus names and order locally in
+`lesson_region_catalog`. After an update or server switch, the client prompts
+you after sync if campuses were added, removed, renamed or reordered. Matching
+names keep their counts and tiers. New campuses start at **0 lessons**.
+
+Edit the table and choose **Confirm and save**, or choose **Later** and reopen it
+from **Configuration → Lessons → Review area changes**. Until you confirm, the
+saved plan stays intact. The scheduler skips lessons, preferred student visits
+and ticket purchases for this profile and continues with other tasks. If an old
+profile lacks reliable names, use its previous rows to check the table manually.
+The next lesson task reads the confirmed settings without a scheduler restart.
 
 <img
   className="baas-screenshot"

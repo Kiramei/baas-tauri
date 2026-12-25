@@ -1237,6 +1237,17 @@
   "label": {
     "installDir": "Installationsverzeichnis"
   },
+  "lessonReview": {
+    "added": "Neu",
+    "checked": "Ich habe Gebiete, Anzahl und Stufen geprüft",
+    "manual": "Im alten Profil fehlen die Gebietsnamen. Richte die Lektionen anhand der bisherigen Werte neu ein.",
+    "matched": "Bei gleichem Gebietsnamen bleiben Anzahl und Stufen erhalten. Prüfe die Tabelle vor dem Speichern.",
+    "newAreas": "Neue Gebiete (standardmäßig 0 Lektionen) — {{names}}",
+    "paused": "Lektionen und Ticketkäufe für dieses Profil pausieren bis zur Bestätigung.",
+    "review": "Gebiete prüfen",
+    "title": "Lektionsgebiete geändert",
+    "unmatched": "Diese alten Einträge konnten nicht vollständig zugeordnet werden. Prüfe die Tabelle unten."
+  },
   "menu": {
     "bar": "Anwendungsmenü",
     "edit": "Bearbeiten",
