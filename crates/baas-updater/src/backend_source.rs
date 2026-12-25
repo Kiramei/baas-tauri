@@ -150,7 +150,9 @@ impl BackendSource {
 pub fn installed_version(root: &Path, recorded: &str) -> Option<String> {
     if !root.as_os_str().is_empty()
         && root.join(".git").exists()
-        && let Ok(sha) = RealGitExecutor.local_sha_git2(root)
+        && let Ok(sha) = RealGitExecutor
+            .local_sha_git2(root)
+            .or_else(|_| RealGitExecutor.local_sha_cli(root))
     {
         return Some(sha);
     }

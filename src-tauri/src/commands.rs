@@ -9,7 +9,7 @@ use baas_term::types::{RendererEvent, SessionMetadata};
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
     backend_source::{git_sources, installed_version, BackendSource},
-    config::{BackendTransport, ConfigManager, UpdaterConfig},
+    config::{resolve_install_root, BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
         backend_pid_path, backend_service_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
@@ -506,13 +506,13 @@ pub fn android_set_system_bars(_background_color: String, _dark_icons: bool) -> 
 /// Simple path probe used by the setup page to recover from older configs
 /// where the install root was lost but the frontend still has a cached path.
 #[tauri::command]
-pub fn updater_path_exists_non_empty(path: PathBuf) -> bool {
+pub fn updater_path_exists_non_empty(app: AppHandle, path: PathBuf) -> bool {
     system_log(
         "DEBUG",
         "storage",
         format!("Install path probe path={}", path.display()),
     );
-    path_exists_non_empty(&path)
+    desktop_install_path(&app, &path).is_ok_and(|root| path_exists_non_empty(&root))
 }
 
 /// Performs the updater get storage state operation.
@@ -522,11 +522,7 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
     let portable = is_portable_install(&app);
     let storage_file_path = storage_file_path(&app, portable)?;
     Ok(StorageStartupState {
-        store_path: if portable {
-            storage_file_path.clone()
-        } else {
-            PathBuf::from(STORAGE_FILE_NAME)
-        },
+        store_path: storage_file_path.clone(),
         storage_file_path,
         portable,
     })
@@ -632,22 +628,14 @@ impl Drop for BackendProcessManager {
 pub fn updater_get_startup_state(app: AppHandle) -> Result<UpdaterStartupState, String> {
     system_log("DEBUG", "updater", "Updater startup state requested");
     let portable = is_portable_install(&app);
-    let default_install_path = default_install_path();
-    let stored_install_path = if portable {
-        None
-    } else {
-        read_stored_install_path(&app, false)?.filter(|path| path_exists_non_empty(path))
-    };
-    let install_path = if portable {
-        PathBuf::from(".")
-    } else {
-        stored_install_path
-            .clone()
-            .unwrap_or_else(|| default_install_path.clone())
-    };
-    let manager = config_manager_for_install_path(&app, &install_path, portable)?;
+    let default_install_path = default_install_path(&app)?;
+    let stored_install_path = stored_install_path(&app, portable)?;
+    let install_path = stored_install_path
+        .clone()
+        .unwrap_or_else(|| default_install_path.clone());
+    let manager = config_manager_for_install_path(&app, &install_path)?;
     let config = public_updater_config(&manager.config, &mirrorc_dir(&app)?)?;
-    let baas_root_exists_non_empty = portable || stored_install_path.is_some();
+    let baas_root_exists_non_empty = stored_install_path.is_some();
     let has_previous_setup = if portable {
         // Portable storage sets base_dir to "." even on its first launch.
         read_client_storage(&app, true)?.is_some_and(|value| {
@@ -735,13 +723,7 @@ pub fn updater_update_config(
                 .is_some_and(|value| !value.is_empty())
         ),
     );
-    let portable = is_portable_install(&app);
-    let request_baas_root_path = if portable {
-        Some(PathBuf::from("."))
-    } else {
-        request.baas_root_path.clone()
-    };
-    let mut manager = ensure_config_for_install_path(&app, request_baas_root_path.as_deref())?;
+    let mut manager = ensure_config_for_install_path(&app, request.baas_root_path.as_deref())?;
     let parsed_channel = match request.channel.as_deref() {
         Some(value) => Some(UpdateChannel::parse(value).map_err(|error| error.message())?),
         None => None,
@@ -765,9 +747,6 @@ pub fn updater_update_config(
         .map_err(|error| error.message())?;
     manager
         .update(|config| {
-            if let Some(path) = request_baas_root_path {
-                config.paths.baas_root_path = persisted_baas_root_path(&path, portable);
-            }
             if let Some(channel) = parsed_channel {
                 config.general.channel = channel;
             }
@@ -1301,44 +1280,27 @@ pub fn updater_start_workflow(
     } else {
         None
     };
-    let (install_path, mut config_manager) = if let Some((_, path)) = &legacy_migration {
-        let config_path = if portable {
-            portable_config_path(&app)?
+    let mut config_manager = if let Some((_, path)) = &legacy_migration {
+        let root = if portable {
+            client_directory(&app)?
         } else {
-            path.join("setup.toml")
+            desktop_install_path(&app, path)?
         };
+        let config_path = root.join("setup.toml");
         validate_persistent_client_path(&app, &config_path)?;
         let mut manager = load_config_recovering_invalid(config_path)?;
-        manager.config.paths.baas_root_path = persisted_baas_root_path(path, portable);
-        let install_path = if portable {
-            PathBuf::from(".")
-        } else {
-            path.clone()
-        };
-        (install_path, manager)
+        manager.config.paths.baas_root_path = root.to_string_lossy().into_owned();
+        manager
     } else {
-        let initial_config_manager = ensure_default_config(&app)?;
-        let install_path = if portable {
-            PathBuf::from(".")
-        } else {
-            request.install_path
-                .or_else(|| non_empty_path(&initial_config_manager.config.paths.baas_root_path))
-                .unwrap_or_else(default_install_path)
-        };
-        let manager = ensure_config_for_install_path(&app, Some(&install_path))?;
-        (install_path, manager)
+        ensure_config_for_install_path(&app, request.install_path.as_deref())?
     };
+    let install_path = config_manager.config.baas_root();
     backend.stop_for_config(&config_manager.config)?;
-    let mut next_config = config_manager.config.clone();
-    next_config.paths.baas_root_path = persisted_baas_root_path(&install_path, portable);
-    backend.stop_for_config(&next_config)?;
-    backend.remember_config(&next_config)?;
 
     // The updater launch stage checks both WorkflowOptions.launch and
     // general.launch. Persisting this makes setup.toml reflect the app mode.
     config_manager
         .update(|config| {
-            config.paths.baas_root_path = persisted_baas_root_path(&install_path, portable);
             config.general.launch = request.launch.unwrap_or(true);
         })
         .map_err(|error| error.message())?;
@@ -1864,50 +1826,31 @@ fn resolve_blue_archive_package(serial: &str, log: &mut Vec<String>) -> Result<S
 
 /// Returns the active setup.toml manager without using app-data setup storage.
 pub fn ensure_default_config(app: &AppHandle) -> Result<ConfigManager, String> {
-    let portable = is_portable_install(app);
-    let default_install_path = default_install_path();
-    let install_path = startup_install_path(app, portable, &default_install_path)?;
-    config_manager_for_install_path(app, &install_path, portable)
+    ensure_config_for_install_path(app, None)
 }
 
-/// Performs the ensure config for install path operation.
 fn ensure_config_for_install_path(
     app: &AppHandle,
     install_path: Option<&Path>,
 ) -> Result<ConfigManager, String> {
     let portable = is_portable_install(app);
-    if portable {
-        return config_manager_for_install_path(app, Path::new("."), true);
-    }
-
-    let install_path = match install_path {
-        Some(path) => path.to_path_buf(),
-        None => startup_install_path(app, false, &default_install_path())?,
+    let root = match install_path {
+        Some(path) if !portable => desktop_install_path(app, path)?,
+        _ => match stored_install_path(app, portable)? {
+            Some(path) => path,
+            None => default_install_path(app)?,
+        },
     };
-    let mut manager = config_manager_for_install_path(app, &install_path, false)?;
-    manager
-        .update(|config| {
-            config.paths.baas_root_path = install_path.to_string_lossy().to_string();
-        })
-        .map_err(|error| error.message())?;
-    Ok(manager)
+    config_manager_for_install_path(app, &root)
 }
 
-/// Handles the config manager for install path workflow.
-fn config_manager_for_install_path(
-    app: &AppHandle,
-    install_path: &Path,
-    portable: bool,
-) -> Result<ConfigManager, String> {
-    let path = if portable { portable_config_path(app)? } else { install_path.join("setup.toml") };
+fn config_manager_for_install_path(app: &AppHandle, root: &Path) -> Result<ConfigManager, String> {
+    let path = root.join("setup.toml");
     validate_persistent_client_path(app, &path)?;
     let mut manager = load_config_recovering_invalid(path)?;
     mirrorc_credentials::migrate(&mut manager, &mirrorc_dir(app)?)?;
-    if portable {
-        normalize_portable_config(&mut manager)?;
-    } else {
-        manager.config.paths.baas_root_path = install_path.to_string_lossy().to_string();
-    }
+    // The selected root also anchors the PID, transport and version probes.
+    manager.config.paths.baas_root_path = root.to_string_lossy().into_owned();
     Ok(manager)
 }
 
@@ -1979,64 +1922,28 @@ fn backup_invalid_config(config_path: &Path, backup_path: &Path) -> Result<(), S
         .map(|_| ())
 }
 
-/// Performs the startup install path operation.
-fn startup_install_path(
-    app: &AppHandle,
-    portable: bool,
-    default_install_path: &Path,
-) -> Result<PathBuf, String> {
-    if portable {
-        return Ok(PathBuf::from("."));
-    }
-
-    Ok(read_stored_install_path(app, portable)?
-        .filter(|path| path_exists_non_empty(path))
-        .unwrap_or_else(|| default_install_path.to_path_buf()))
-}
-
-/// Handles the configure portable working dir workflow.
-pub fn configure_portable_working_dir(app: &AppHandle) -> Result<(), String> {
-    if !is_portable_install(app) {
-        return Ok(());
-    }
-    let Some(dir) = current_exe_dir(app) else {
-        return Ok(());
-    };
-    std::env::set_current_dir(&dir).map_err(|error| error.to_string())
-}
-
-/// Returns the normalize portable config result.
-fn normalize_portable_config(manager: &mut ConfigManager) -> Result<(), String> {
-    if manager.config.paths.baas_root_path == "." {
-        return Ok(());
-    }
-    manager
-        .update(|config| {
-            config.paths.baas_root_path = ".".to_string();
-        })
-        .map_err(|error| error.message())
-}
-
-/// Handles the persisted baas root path workflow.
-fn persisted_baas_root_path(path: &Path, portable: bool) -> String {
-    if portable {
-        ".".to_string()
-    } else {
-        path.to_string_lossy().to_string()
-    }
-}
-
-/// Returns the is portable install result.
-fn is_portable_install(app: &AppHandle) -> bool {
-    portable_config_path(app)
-        .map(|path| path.is_file())
-        .unwrap_or(false)
-}
-
-/// Handles the portable config path workflow.
-fn portable_config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    current_exe_dir(app).map(|directory| directory.join("setup.toml"))
+fn client_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    current_exe_dir(app)
         .ok_or_else(|| "Cannot locate a persistent directory beside this client".into())
+}
+
+fn desktop_install_path(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
+    let root =
+        resolve_install_root(&client_directory(app)?, path).map_err(|error| error.message())?;
+    validate_persistent_client_path(app, &root)?;
+    Ok(root)
+}
+
+fn is_portable_install(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    let installed = !crate::portable_client_update::is_portable_client(app);
+    #[cfg(not(windows))]
+    let installed = false;
+    current_exe_dir(app).is_some_and(|dir| portable_layout(&dir, installed))
+}
+
+fn portable_layout(dir: &Path, installed: bool) -> bool {
+    !installed && dir.join("setup.toml").is_file()
 }
 
 /// Handles the current exe dir workflow.
@@ -2064,32 +1971,46 @@ fn validate_persistent_client_path(app: &AppHandle, path: &Path) -> Result<(), S
     Ok(())
 }
 
-/// Handles the storage file path workflow.
 fn storage_file_path(app: &AppHandle, portable: bool) -> Result<PathBuf, String> {
     if portable {
-        return Ok(current_exe_dir(app)
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(STORAGE_FILE_NAME));
+        return Ok(client_directory(app)?.join(STORAGE_FILE_NAME));
     }
-    Ok(app
+    let storage = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?
-        .join(STORAGE_FILE_NAME))
+        .join(STORAGE_FILE_NAME);
+    #[cfg(windows)]
+    if let Some(dir) = current_exe_dir(app) {
+        return Ok(installed_storage_path(&dir, storage));
+    }
+    Ok(storage)
 }
 
-/// Returns the read stored install path result.
-fn read_stored_install_path(app: &AppHandle, portable: bool) -> Result<Option<PathBuf>, String> {
-    let Some(value) = read_client_storage(app, portable)? else {
+// An in-place NSIS upgrade can inherit the only copy of the user's preferences
+// next to the client. Reuse that store without forcing portable mode.
+#[cfg(any(windows, test))]
+fn installed_storage_path(dir: &Path, storage: PathBuf) -> PathBuf {
+    let adjacent = dir.join(STORAGE_FILE_NAME);
+    if !storage.exists() && dir.join("setup.toml").is_file() && adjacent.is_file() {
+        return adjacent;
+    }
+    storage
+}
+
+fn stored_install_path(app: &AppHandle, portable: bool) -> Result<Option<PathBuf>, String> {
+    if portable {
+        return client_directory(app).map(Some);
+    }
+    let Some(value) = read_client_storage(app, false)? else {
         return Ok(None);
     };
     Ok(value
         .get(STORAGE_INSTALL_DIR_KEY)
         .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .filter(|path| validate_persistent_client_path(app, path).is_ok()))
+        .and_then(non_empty_path)
+        .and_then(|path| desktop_install_path(app, &path).ok())
+        .filter(|path| path_exists_non_empty(path)))
 }
 
 fn read_client_storage(app: &AppHandle, portable: bool) -> Result<Option<serde_json::Value>, String> {
@@ -2102,9 +2023,9 @@ fn read_client_storage(app: &AppHandle, portable: bool) -> Result<Option<serde_j
 }
 
 /// Handles the default install path workflow.
-fn default_install_path() -> PathBuf {
-    if cfg!(target_os = "windows") {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+fn default_install_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = if cfg!(target_os = "windows") {
+        return client_directory(app);
     } else if cfg!(target_os = "macos") {
         std::env::current_exe()
             .ok()
@@ -2118,7 +2039,8 @@ fn default_install_path() -> PathBuf {
         directories::BaseDirs::new()
             .map(|dirs| dirs.home_dir().join(".baas"))
             .unwrap_or_else(|| PathBuf::from(".baas"))
-    }
+    };
+    desktop_install_path(app, &path)
 }
 
 /// Handles the macos app adjacent install path from exe workflow.
@@ -2675,6 +2597,44 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_client_keeps_legacy_settings_without_becoming_portable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("BAAS Tauri");
+        fs::create_dir_all(&dir).unwrap();
+        let storage = tmp.path().join("appdata").join(STORAGE_FILE_NAME);
+        let adjacent = dir.join(STORAGE_FILE_NAME);
+        assert!(!portable_layout(&dir, false));
+        fs::write(dir.join("setup.toml"), "[paths]\nbaas_root_path = '.'").unwrap();
+        fs::write(&adjacent, r#"{"base_dir":".","hotkey":"Ctrl+1"}"#).unwrap();
+        assert!(!portable_layout(&dir, true));
+        assert!(portable_layout(&dir, false));
+        assert_eq!(installed_storage_path(&dir, storage.clone()), adjacent);
+        let mut manager = ConfigManager::load_from(dir.join("setup.toml")).unwrap();
+        let root = resolve_install_root(&dir, &manager.config.baas_root()).unwrap();
+        assert_eq!(root, dir);
+        manager.set_baas_root_path(&root).unwrap();
+        let instance = BackendInstance::from_config(&manager.config).unwrap();
+        assert_eq!(instance.pid_file, dir.join(".baas-updater/backend.pid"));
+        assert_eq!(instance.service_path, dir.join("main.service.py"));
+        assert_eq!(
+            ConfigManager::load_from(dir.join("setup.toml"))
+                .unwrap()
+                .config
+                .baas_root(),
+            dir
+        );
+
+        // The installed client's existing AppData selection takes precedence.
+        fs::create_dir_all(storage.parent().unwrap()).unwrap();
+        fs::write(&storage, r#"{"base_dir":"other"}"#).unwrap();
+        assert_eq!(installed_storage_path(&dir, storage.clone()), storage);
+        assert_eq!(
+            fs::read_to_string(adjacent).unwrap(),
+            r#"{"base_dir":".","hotkey":"Ctrl+1"}"#
+        );
+    }
 
     #[test]
     fn desktop_shutdown_blocks_late_recovery_but_allows_repeated_cleanup() {

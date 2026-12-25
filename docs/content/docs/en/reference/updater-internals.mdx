@@ -89,13 +89,15 @@ When the APK archive exists, startup rewrites overlay files that differ from it.
 
 | Path | Writes and interruption consequences |
 | --- | --- |
-| Desktop fresh Git clone | Stages first, then moves entries into the destination individually; each colliding destination is deleted separately, with copy-and-delete fallback if rename fails. Interruption can leave mixed or missing content |
+| Desktop fresh Git clone | Each attempt uses a private temporary directory. Verified files merge individually, with `.git` placed last. Profiles, client settings, virtual environments and unrelated files remain. An interruption can leave some code updated. |
 | Desktop existing Git repository | Fetches and hard-resets in place to the validated target, overwriting tracked local edits without keeping an old-code backup |
 | Desktop MirrorC | Extracts temporarily, then copies into the installation; incremental updates delete, add and modify files in sequence. Success removes `.git` metadata; application edits the live directory |
 | Android git2 | Clones at the destination or initializes/fetches/hard-resets in place; missing objects can trigger `.git` rebuilding and retry. Completed writes are not undone |
 | Android bootstrap archive | Prepares `.baas-next` inside the root, deletes non-preserved live content, then moves entries individually; there is no whole-directory atomic swap |
 
 Bootstrap preserves existing `.app_storage.json`, `.baas-updater`, `.git`, `config`, `files` and `setup.toml` entries and skips the staging directory itself. A missing backend first uses an archive if present in the APK, then falls back to downloading. When the APK archive changes but the existing backend is Git-managed, bootstrap does not overwrite the repository with that archive. The preservation list provides no backup of other custom files or code rollback.
+
+If `.git` exists but libgit2 cannot open it, the desktop updater leaves the checkout in place. A read-only Git CLI check can skip synchronization when HEAD matches the remote and any requested version. Otherwise the update stops for that repository. Check Git metadata and permissions or choose a new empty backend directory in setup. Retries, mirror changes and cancellation only clean staging directories created by the current workflow.
 
 Desktop abort invalidates the session, terminates registered child processes and sets thread cancellation flags. It can clean transient paths registered for that run. Terminal Git CLI and environment-process paths check cancellation at operation boundaries; synchronous git2 and MirrorC downloading/extraction/copying have no uniform immediate-interruption guarantee. Cleanup does not restore the live directory. Abort cannot undo completed replacement or dependency changes.
 

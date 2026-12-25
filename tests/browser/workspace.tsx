@@ -257,6 +257,7 @@ const configurationProfile = (secondary: boolean) => ({
   adbIP: "127.0.0.1",
   adbPort: secondary ? "5557" : "5555",
   screenshot_interval: secondary ? "0.8" : "0.3",
+  android_global_ocr_language: "auto",
   autostart: false,
   then: "无动作",
   screenshot_method: "adb",

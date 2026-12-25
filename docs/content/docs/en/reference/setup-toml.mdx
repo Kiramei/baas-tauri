@@ -3,7 +3,7 @@ title: Installer Configuration setup.toml
 description: Current Rust updater schema, file ownership, every persisted field, legacy migration, source/cache behavior and workflow contracts.
 ---
 
-This is the current **Rust desktop updater** configuration, not a recipe for the legacy Python installer. Normal installs use `<selected-backend-root>/setup.toml`. An existing executable-adjacent file activates portable mode and normalizes the backend root to `"."`; see [Installation](../guide/install#directory-selection-and-startup).
+The **Rust desktop updater** uses `<selected-backend-root>/setup.toml` for normal installations. Windows checks for a registered installation first. Portable mode locates the backend beside the client on each launch. See [Installation](../guide/install#directory-selection-and-startup).
 
 Stop tasks and exit the owning client before manual editing. The app rewrites supported typed fields; concurrent edits can be lost. A MirrorC key, private source URL or machine path makes this file unsuitable for public posting.
 
@@ -76,7 +76,7 @@ Use the [client runtime controls](../features/system#connection-and-runtime) for
 | Field                       | Scope                                                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `desktop.backend_update_source` | Desktop source used for both version checks and installation. Set it under **Preferences → Updates** |
-| `paths.baas_root_path`      | Backend root; portable deployments force `"."` and change the working directory to the executable's directory |
+| `paths.baas_root_path`      | The desktop client writes an absolute backend path. Legacy `"."` resolves beside the configuration file regardless of the launch working directory. |
 | `paths.tmp_path`            | Temporary/staging path, default `tmp`, resolved under the root unless absolute                                |
 | `paths.toolkit_path`        | Tool directory, default `toolkit`, likewise resolved under the root                                           |
 | `repositories.main_sources` | Main repository ranking entries with `url` and integer `order`                                                |

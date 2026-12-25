@@ -18,6 +18,8 @@ use std::{
 };
 
 const DEFAULT_BRANCH: &str = "master";
+// Fresh checkouts must be readable by GitUpdateGuard even when Git defaults to reftable.
+pub(crate) const CLONE_REF_FORMAT: &str = "init.defaultRefFormat=files";
 
 const DELIVERY_REPOSITORY: &str = "baas.deliveryRepository";
 const DELIVERY_REF: &str = "baas.deliveryRef";
@@ -707,6 +709,8 @@ impl GitExecutor for RealGitExecutor {
     fn clone_cli(&self, url: &str, branch: &str, target: &Path) -> UpdaterResult<()> {
         run_git(
             &[
+                "-c",
+                CLONE_REF_FORMAT,
                 "clone",
                 "--depth",
                 "1",
@@ -735,8 +739,8 @@ impl GitExecutor for RealGitExecutor {
     fn local_sha_cli(&self, target: &Path) -> UpdaterResult<String> {
         let mut cmd = git_cli_command()?;
         let output = cmd
-            .arg("rev-parse")
-            .arg("HEAD")
+            .arg("--git-dir=.git")
+            .args(["rev-parse", "--verify", "HEAD^{commit}"])
             .current_dir(target)
             .env("GIT_TERMINAL_PROMPT", "0")
             .output()
@@ -904,6 +908,9 @@ impl<E: GitExecutor> RepoManager<E> {
         probe: &(impl SourceProbe + Clone + 'static),
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<RepoSyncResult> {
+        self.executor.check_cancelled()?;
+        let target =
+            prepare_repository_target(&options.target_dir, options.git_backend, &self.executor)?;
         let expected_urls = repository_urls(options.kind, options.channel);
         if options.git_backend == GitBackend::GitCli && !self.executor.has_cli() {
             return Err(UpdaterError::Git(
@@ -940,7 +947,7 @@ impl<E: GitExecutor> RepoManager<E> {
                     });
                 }
             };
-            match self.sync_source(options, &source_url, &branch, output) {
+            match self.sync_source(options, &source_url, &branch, &target, output) {
                 Ok(result) => {
                     selector.mark_succeeded(&source_url)?;
                     return Ok(result);
@@ -954,7 +961,6 @@ impl<E: GitExecutor> RepoManager<E> {
                     can_keep_installed &= matches!(error, UpdaterError::VersionUnavailable(_));
                     selector.mark_failed(&source_url)?;
                     last_error = Some(error);
-                    cleanup_failed_clone(&options.target_dir)?;
                 }
             }
         }
@@ -968,7 +974,16 @@ impl<E: GitExecutor> RepoManager<E> {
         url: &str,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<RepoSyncResult> {
-        self.sync_source(options, url, &repository_branch(options.kind)?, output)
+        self.executor.check_cancelled()?;
+        let target =
+            prepare_repository_target(&options.target_dir, options.git_backend, &self.executor)?;
+        self.sync_source(
+            options,
+            url,
+            &repository_branch(options.kind)?,
+            &target,
+            output,
+        )
     }
 
     fn sync_source(
@@ -976,11 +991,41 @@ impl<E: GitExecutor> RepoManager<E> {
         options: &RepoSyncOptions,
         url: &str,
         branch: &str,
+        target: &RepositoryTarget,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<RepoSyncResult> {
+        // Git may understand a newer reference format than libgit2. Only
+        // accept a verified no-op: neither reset nor edit delivery metadata
+        // without the normal GitUpdateGuard.
+        if let RepositoryTarget::ReadOnly { sha, error } = target {
+            self.executor.check_cancelled()?;
+            let remote = self.executor.remote_sha(url, branch)?;
+            self.executor.check_cancelled()?;
+            if &remote != sha
+                || options
+                    .expected_sha
+                    .is_some_and(|expected| expected.to_string() != remote)
+            {
+                return Err(error.clone());
+            }
+            output.line(
+                OutputStyle::Success,
+                &format!(
+                    "{} repository already at {sha} (read-only Git check)",
+                    options.target_dir.display()
+                ),
+            );
+            return Ok(RepoSyncResult {
+                kind: options.kind,
+                status: UpdateStatus::Skipped,
+                source_url: url.to_owned(),
+                sha: remote,
+            });
+        }
+        let is_update = matches!(target, RepositoryTarget::Checkout);
         let mut retries = 0;
         loop {
-            match self.sync_source_once(options, url, branch, output) {
+            match self.sync_source_once(options, url, branch, is_update, output) {
                 Err(error @ (UpdaterError::Local(_) | UpdaterError::Io(_))) => {
                     self.executor.check_cancelled()?;
                     if retries == MAX_LOCAL_UPDATE_RETRIES {
@@ -1009,6 +1054,7 @@ impl<E: GitExecutor> RepoManager<E> {
         options: &RepoSyncOptions,
         url: &str,
         branch: &str,
+        is_update: bool,
         output: &(impl OutputSink + ?Sized),
     ) -> UpdaterResult<RepoSyncResult> {
         self.executor.check_cancelled()?;
@@ -1019,33 +1065,15 @@ impl<E: GitExecutor> RepoManager<E> {
                 options.kind.as_str()
             ),
         );
-        let status = self.try_source(url, branch, options, output)?;
-        self.executor.check_cancelled()?;
-        if status == UpdateStatus::Installed {
-            self.executor
-                .record_delivery(url, branch, &options.target_dir)?;
-        }
-        Ok(RepoSyncResult {
-            kind: options.kind,
-            status,
-            source_url: url.to_owned(),
-            sha: self.local_sha(&options.target_dir, options.git_backend)?,
-        })
-    }
-
-    /// Handles the try source workflow.
-    fn try_source(
-        &self,
-        url: &str,
-        branch: &str,
-        options: &RepoSyncOptions,
-        output: &(impl OutputSink + ?Sized),
-    ) -> UpdaterResult<UpdateStatus> {
-        self.executor.check_cancelled()?;
         let target = &options.target_dir;
         let git_backend = options.git_backend;
         let expected_sha = options.expected_sha;
-        let is_update = prepare_repository_target(target, output)?;
+        let result = |status, sha| RepoSyncResult {
+            kind: options.kind,
+            status,
+            source_url: url.to_owned(),
+            sha,
+        };
         let can_check_remote = git_backend != GitBackend::Git2 && self.executor.has_cli();
         if (is_update || expected_sha.is_some())
             && can_check_remote
@@ -1068,98 +1096,78 @@ impl<E: GitExecutor> RepoManager<E> {
                     OutputStyle::Success,
                     &format!("{} repository already at {local_sha}", target.display()),
                 );
-                return Ok(UpdateStatus::Skipped);
+                return Ok(result(UpdateStatus::Skipped, local_sha));
             }
         }
 
-        let status = match git_backend {
-            GitBackend::GitCli => {
-                if !self.executor.has_cli() {
-                    return Err(UpdaterError::Git(
-                        "Git CLI backend selected, but system git is unavailable".to_string(),
-                    ));
-                }
-                if is_update {
+        // A failed CLI clone may leave files behind. Give every attempt, including
+        // git2 fallback, a fresh directory that only this operation owns.
+        let attempt = |cli: bool| {
+            self.executor.check_cancelled()?;
+            if is_update {
+                if cli {
                     self.executor
                         .update_cli(url, branch, target, expected_sha)?;
-                    UpdateStatus::Updated
                 } else {
-                    self.executor.clone_cli(url, branch, target)?;
-                    UpdateStatus::Installed
+                    self.executor
+                        .update_git2(url, branch, target, expected_sha, output)?;
                 }
+                self.executor.check_cancelled()?;
+                return Ok(result(
+                    UpdateStatus::Updated,
+                    self.local_sha(target, git_backend)?,
+                ));
             }
-            GitBackend::Auto => {
-                let cli = self.executor.has_cli().then(|| {
-                    if is_update {
-                        self.executor.update_cli(url, branch, target, expected_sha)
-                    } else {
-                        self.executor.clone_cli(url, branch, target)
-                    }
-                });
-                match cli {
-                    Some(Ok(())) if is_update => UpdateStatus::Updated,
-                    Some(Ok(())) => UpdateStatus::Installed,
-                    Some(Err(
-                        error @ (UpdaterError::Cancelled
-                        | UpdaterError::VersionUnavailable(_)
-                        | UpdaterError::Local(_)
-                        | UpdaterError::Io(_)),
-                    )) => {
-                        // Local conditions cannot be fixed by another Git
-                        // backend either; report them directly instead of
-                        // burning a git2 attempt on the same locked file.
-                        return Err(error);
-                    }
-                    Some(Err(error)) => {
-                        output.line(
-                            OutputStyle::Warning,
-                            &format!("Git CLI failed; falling back to git2: {error}"),
-                        );
-                        self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
-                    }
-                    None => {
-                        self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
-                    }
-                }
+
+            let parent = target
+                .parent()
+                .ok_or_else(|| local_workspace_error(target, "Invalid clone path"))?;
+            fs::create_dir_all(parent)?;
+            let staging = tempfile::Builder::new()
+                .prefix("clone-")
+                .tempdir_in(parent)?;
+            let candidate = staging.path();
+            if cli {
+                self.executor.clone_cli(url, branch, candidate)?;
+            } else {
+                self.executor.clone_git2(url, branch, candidate, output)?;
             }
-            GitBackend::Git2 => {
-                self.try_source_git2(url, branch, target, is_update, expected_sha, output)?
-            }
-        };
-        if status == UpdateStatus::Installed
-            && let Some(expected) = expected_sha
-        {
-            let actual = self.local_sha(target, git_backend)?;
-            if git2::Oid::from_str(&actual).ok() != Some(expected) {
-                // This candidate was cloned into a new staging path. The active installation
-                // can only be replaced after a matching candidate completes.
-                remove_dir_all_retry(target)?;
+            self.executor.check_cancelled()?;
+            let sha = self.local_sha(candidate, git_backend)?;
+            if let Some(expected) = expected_sha
+                && git2::Oid::from_str(&sha).ok() != Some(expected)
+            {
                 return Err(UpdaterError::VersionUnavailable(format!(
-                    "Source {url} delivered {actual}, awaiting checked backend version {expected}"
+                    "Source {url} delivered {sha}, awaiting checked backend version {expected}"
                 )));
             }
-        }
-        Ok(status)
-    }
-
-    /// Handles the try source git2 workflow.
-    fn try_source_git2(
-        &self,
-        url: &str,
-        branch: &str,
-        target: &Path,
-        is_update: bool,
-        expected_sha: Option<git2::Oid>,
-        output: &(impl OutputSink + ?Sized),
-    ) -> UpdaterResult<UpdateStatus> {
-        self.executor.check_cancelled()?;
-        if is_update {
-            self.executor
-                .update_git2(url, branch, target, expected_sha, output)?;
-            Ok(UpdateStatus::Updated)
-        } else {
-            self.executor.clone_git2(url, branch, target, output)?;
-            Ok(UpdateStatus::Installed)
+            self.executor.record_delivery(url, branch, candidate)?;
+            self.executor.check_cancelled()?;
+            fs::rename(candidate, target).map_err(|error| local_workspace_error(target, error))?;
+            Ok(result(UpdateStatus::Installed, sha))
+        };
+        match git_backend {
+            GitBackend::GitCli if !self.executor.has_cli() => Err(UpdaterError::Git(
+                "Git CLI backend selected, but system git is unavailable".to_string(),
+            )),
+            GitBackend::GitCli => attempt(true),
+            GitBackend::Auto if self.executor.has_cli() => match attempt(true) {
+                Err(
+                    error @ (UpdaterError::Cancelled
+                    | UpdaterError::VersionUnavailable(_)
+                    | UpdaterError::Local(_)
+                    | UpdaterError::Io(_)),
+                ) => Err(error),
+                Err(error) => {
+                    output.line(
+                        OutputStyle::Warning,
+                        &format!("Git CLI failed; falling back to git2: {error}"),
+                    );
+                    attempt(false)
+                }
+                result => result,
+            },
+            GitBackend::Auto | GitBackend::Git2 => attempt(false),
         }
     }
 
@@ -1747,138 +1755,62 @@ fn git2_fetch_options(output: &(impl OutputSink + ?Sized)) -> FetchOptions<'_> {
     fetch_options
 }
 
-/// Performs the cleanup failed clone operation.
-fn cleanup_failed_clone(target: &Path) -> UpdaterResult<()> {
-    if is_valid_git_repository(target) {
-        return Ok(());
-    }
-    if target.exists() {
-        remove_dir_all_retry(target)?;
-    }
-    Ok(())
+enum RepositoryTarget {
+    Vacant,
+    Checkout,
+    ReadOnly { sha: String, error: UpdaterError },
 }
 
-/// Handles the prepare repository target workflow.
+/// Only a missing target can receive a new clone. An unreadable checkout
+/// is a local error, never evidence that the updater owns its contents.
 fn prepare_repository_target(
     target: &Path,
-    output: &(impl OutputSink + ?Sized),
-) -> UpdaterResult<bool> {
-    if !target.exists() {
-        return Ok(false);
+    backend: GitBackend,
+    executor: &impl GitExecutor,
+) -> UpdaterResult<RepositoryTarget> {
+    if !target.is_absolute() {
+        return Err(local_workspace_error(
+            target,
+            "An absolute repository path is required",
+        ));
     }
-    if is_valid_git_repository(target) {
-        return Ok(true);
+    match fs::symlink_metadata(target) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(RepositoryTarget::Vacant);
+        }
+        Err(error) => return Err(local_workspace_error(target, error)),
+        Ok(_) => {}
     }
-    output.line(
-        OutputStyle::Warning,
-        &format!(
-            "Removing incomplete repository staging directory: {}",
-            target.display()
-        ),
-    );
-    remove_dir_all_retry(target).map_err(|error| {
-        UpdaterError::Io(format!(
-            "failed to remove incomplete repository at {}; close any process using this directory and retry: {}",
-            target.display(),
-            error.message()
-        ))
-    })?;
-    Ok(false)
-}
-
-/// Returns the is valid git repository result.
-fn is_valid_git_repository(target: &Path) -> bool {
-    target.join(".git").exists() && Repository::open(target).is_ok()
-}
-
-/// Performs the remove dir all retry operation.
-fn remove_dir_all_retry(target: &Path) -> UpdaterResult<()> {
-    let mut last_error = None;
-    for attempt in 0..5 {
-        match fs::remove_dir_all(target) {
-            Ok(()) => return Ok(()),
-            Err(_) if !target.exists() => return Ok(()),
-            Err(error) => {
-                last_error = Some(error);
-                clear_readonly_recursive(target);
-                release_repository_locks(target);
-                thread::sleep(Duration::from_millis(50 * (attempt + 1)));
+    if !target.join(".git").exists() {
+        return Err(local_workspace_error(
+            target,
+            "Expected an existing Git working tree",
+        ));
+    }
+    match Repository::open(target) {
+        Ok(repo) if !repo.is_bare() => Ok(RepositoryTarget::Checkout),
+        Ok(_) => Err(local_workspace_error(
+            target,
+            "Cannot update a bare repository",
+        )),
+        Err(cause) => {
+            let error = local_workspace_error(
+                target,
+                format!(
+                    "Cannot open the existing Git checkout ({cause}). Check its metadata or choose a new empty backend directory"
+                ),
+            );
+            if backend != GitBackend::Git2
+                && executor.has_cli()
+                && let Ok(sha) = executor.local_sha_cli(target)
+                && git2::Oid::from_str(&sha).is_ok()
+            {
+                return Ok(RepositoryTarget::ReadOnly { sha, error });
             }
-        }
-    }
-    match fs::remove_dir_all(target) {
-        Ok(()) => Ok(()),
-        Err(_) if !target.exists() => Ok(()),
-        Err(error) => Err(last_error.unwrap_or(error).into()),
-    }
-}
-
-/// Performs the clear readonly recursive operation.
-fn clear_readonly_recursive(target: &Path) {
-    if let Ok(metadata) = fs::metadata(target) {
-        clear_readonly(target, metadata);
-    }
-    if let Ok(entries) = fs::read_dir(target) {
-        for entry in entries.flatten() {
-            clear_readonly_recursive(&entry.path());
+            Err(error)
         }
     }
 }
-
-/// Performs the clear readonly operation.
-#[cfg(target_family = "windows")]
-#[allow(clippy::permissions_set_readonly_false)]
-fn clear_readonly(target: &Path, metadata: fs::Metadata) {
-    let mut permissions = metadata.permissions();
-    if permissions.readonly() {
-        permissions.set_readonly(false);
-        let _ = fs::set_permissions(target, permissions);
-    }
-}
-
-/// Performs the clear readonly operation.
-#[cfg(target_family = "unix")]
-fn clear_readonly(target: &Path, metadata: fs::Metadata) {
-    use std::os::unix::fs::PermissionsExt;
-
-    let mut permissions = metadata.permissions();
-    let mode = permissions.mode();
-    if mode & 0o200 == 0 {
-        permissions.set_mode(mode | 0o200);
-        let _ = fs::set_permissions(target, permissions);
-    }
-}
-
-/// Handles the release repository locks workflow.
-#[cfg(target_os = "windows")]
-fn release_repository_locks(target: &Path) {
-    let script = r#"
-$target = [System.IO.Path]::GetFullPath($args[0]).ToLowerInvariant()
-$names = @('git.exe', 'git-remote-http.exe', 'git-remote-https.exe', 'ssh.exe')
-Get-CimInstance Win32_Process |
-  Where-Object {
-    $_.CommandLine -and
-    $names -contains $_.Name.ToLowerInvariant() -and
-    $_.CommandLine.ToLowerInvariant().Contains($target)
-  } |
-  ForEach-Object {
-    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-  }
-"#;
-    let mut command = Command::new("powershell");
-    hide_command_window(&mut command);
-    let _ = command
-        .arg("-NoProfile")
-        .arg("-NonInteractive")
-        .arg("-Command")
-        .arg(script)
-        .arg(target)
-        .status();
-}
-
-/// Handles the release repository locks workflow.
-#[cfg(not(target_os = "windows"))]
-fn release_repository_locks(_target: &Path) {}
 
 /// Removes the existing Git index before a hard reset.
 fn remove_git_index(target: &Path) -> UpdaterResult<()> {
@@ -3091,9 +3023,7 @@ mod tests {
             let mut mock = MockGit::up_to_date();
             mock.record_real_delivery = true;
             let result = RepoManager::new(mock)
-                .try_source(
-                    selected_url,
-                    requested_ref,
+                .sync_source_once(
                     &RepoSyncOptions {
                         kind: RepositoryKind::Main,
                         channel: crate::UpdateChannel::Dev,
@@ -3102,10 +3032,13 @@ mod tests {
                         git_backend: GitBackend::Auto,
                         expected_sha: None,
                     },
+                    selected_url,
+                    requested_ref,
+                    true,
                     &crate::NoopOutput,
                 )
                 .unwrap();
-            assert_eq!(result, UpdateStatus::Skipped);
+            assert_eq!(result.status, UpdateStatus::Skipped);
             let guard = GitUpdateGuard::capture(
                 constants::MAIN_REPO_SRC_DEV.proxy[0],
                 requested_ref,
@@ -3190,44 +3123,171 @@ mod tests {
         );
     }
 
-    /// Performs the sync removes incomplete staging directory before clone operation.
     #[test]
-    fn sync_removes_incomplete_staging_directory_before_clone() {
+    fn unreadable_checkout_never_becomes_a_clone_target() {
         let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("repo");
-        fs::create_dir_all(target.join("objects")).unwrap();
-        fs::write(target.join("objects").join("partial.pack"), "partial").unwrap();
-        let ranking = dir.path().join("ranking.json");
-        let url = repository_urls(RepositoryKind::Main, UpdateChannel::Stable)
-            .into_iter()
-            .next()
-            .unwrap();
+        let root = dir.path().join("BAAS Tauri");
+        Repository::init(&root).unwrap();
+        let files = [
+            ".app_storage.json",
+            "config/1/profile.json",
+            "setup.toml",
+            ".venv/pyvenv.cfg",
+            ".baas-updater/state",
+            "custom.txt",
+        ];
+        for name in files {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        fs::write(root.join(".git/config"), "[core\n").unwrap();
+        assert!(Repository::open(&root).is_err());
+
         let git = MockGit::default();
         let calls = Arc::clone(&git.calls);
         let manager = RepoManager::new(git);
-
-        let result = manager
-            .sync(
-                &RepoSyncOptions {
-                    kind: RepositoryKind::Main,
-                    channel: UpdateChannel::Stable,
-                    target_dir: target.clone(),
-                    ranking_path: Some(ranking),
-                    git_backend: GitBackend::Git2,
-                    expected_sha: None,
-                },
-                &Probe {
-                    ok: vec![url.clone()],
-                },
-                &crate::NoopOutput,
-            )
-            .unwrap();
-
-        assert_eq!(result.status, UpdateStatus::Installed);
-        assert!(!target.exists());
+        let options = RepoSyncOptions {
+            kind: RepositoryKind::Main,
+            channel: UpdateChannel::Stable,
+            target_dir: root.clone(),
+            ranking_path: Some(dir.path().join("ranking.json")),
+            git_backend: GitBackend::Auto,
+            expected_sha: None,
+        };
+        let error = manager
+            .sync(&options, &Probe { ok: vec![] }, &crate::NoopOutput)
+            .unwrap_err();
+        assert!(matches!(error, UpdaterError::Local(_)));
+        assert!(error.message().contains(&root.display().to_string()));
+        #[cfg(not(target_os = "android"))]
+        assert!(matches!(
+            manager.sync_from(&options, "unused", &crate::NoopOutput),
+            Err(UpdaterError::Local(_))
+        ));
+        assert!(calls.lock().unwrap().is_empty());
+        assert!(!options.ranking_path.unwrap().exists());
         assert_eq!(
-            *calls.lock().unwrap(),
-            vec![format!("clone_git2:{url}:master")]
+            fs::read_to_string(root.join(".git/config")).unwrap(),
+            "[core\n"
+        );
+        for name in files {
+            assert_eq!(fs::read_to_string(root.join(name)).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn rejects_relative_paths_and_unowned_staging_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let old_stage = dir.path().join("tmp/main-repo");
+        fs::create_dir_all(&old_stage).unwrap();
+        fs::write(old_stage.join("user.txt"), "keep").unwrap();
+        for path in [Path::new("."), Path::new("relative"), old_stage.as_path()] {
+            assert!(matches!(
+                prepare_repository_target(path, GitBackend::Auto, &RealGitExecutor),
+                Err(UpdaterError::Local(_))
+            ));
+        }
+        assert_eq!(
+            fs::read_to_string(old_stage.join("user.txt")).unwrap(),
+            "keep"
+        );
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn cli_only_checkout_can_skip_but_never_reset_or_reclone() {
+        if !RealGitExecutor.has_cli() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("BAAS Tauri");
+        fs::create_dir_all(target.join("config")).unwrap();
+        // Older Git releases do not implement reftable.
+        if run_git(
+            &["init", "-b", "master", "--ref-format=reftable"],
+            Some(&target),
+        )
+        .is_err()
+        {
+            return;
+        }
+        run_git(
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "installed",
+            ],
+            Some(&target),
+        )
+        .unwrap();
+        run_git(&["fsck", "--full"], Some(&target)).unwrap();
+        fs::write(target.join("config/profile"), "keep").unwrap();
+        let sha = RealGitExecutor.local_sha_cli(&target).unwrap();
+        assert_eq!(
+            crate::backend_source::installed_version(&target, "stale"),
+            Some(sha.clone())
+        );
+        let options = RepoSyncOptions {
+            kind: RepositoryKind::Main,
+            channel: UpdateChannel::Stable,
+            target_dir: target.clone(),
+            ranking_path: None,
+            git_backend: GitBackend::Auto,
+            expected_sha: None,
+        };
+        let manager = RepoManager::new(RealGitExecutor);
+        let url = target.to_string_lossy().replace('\\', "/");
+        let result = manager
+            .sync_from(&options, &url, &crate::NoopOutput)
+            .unwrap();
+        assert_eq!(result.status, UpdateStatus::Skipped);
+        assert_eq!(result.sha, sha);
+        if Repository::open(&target).is_err() {
+            let mismatch = RepoSyncOptions {
+                expected_sha: Some(git2::Oid::ZERO_SHA1),
+                ..options
+            };
+            assert!(matches!(
+                manager.sync_from(&mismatch, &url, &crate::NoopOutput),
+                Err(UpdaterError::Local(_))
+            ));
+        }
+        assert_eq!(RealGitExecutor.local_sha_cli(&target).unwrap(), sha);
+        assert_eq!(
+            fs::read_to_string(target.join("config/profile")).unwrap(),
+            "keep"
+        );
+    }
+
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn wrong_version_only_discards_the_fresh_clone() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("main-repo");
+        fs::write(dir.path().join("user.txt"), "keep").unwrap();
+        let options = RepoSyncOptions {
+            kind: RepositoryKind::Main,
+            channel: UpdateChannel::Stable,
+            target_dir: target.clone(),
+            ranking_path: None,
+            git_backend: GitBackend::Git2,
+            expected_sha: Some(git2::Oid::ZERO_SHA1),
+        };
+        let error = RepoManager::new(MockGit::default())
+            .sync_from(&options, "unused", &crate::NoopOutput)
+            .unwrap_err();
+        assert!(matches!(error, UpdaterError::VersionUnavailable(_)));
+        assert!(!target.exists());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("user.txt")).unwrap(),
+            "keep"
         );
     }
 

@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "Protokolle",
@@ -600,10 +601,12 @@
     "$self": "Skripte",
     "autostart": "Aufgaben automatisch starten",
     "controlMethod": "Steuerungsmethode",
+    "detectGameLanguage": "Automatisch erkennen",
     "doNothing": "Nichts tun",
     "exitBaas": "BAAS beenden",
     "exitBoth": "BAAS und Emulator beenden",
     "exitEmu": "Emulator beenden",
+    "globalGameLanguage": "Spielsprache (Global)",
     "screenshotInterval": "Aufnahmeintervall (s)",
     "screenshotMethod": "Aufnahmemethode",
     "shutdown": "Computer herunterfahren",
@@ -1068,6 +1071,7 @@
     "friendLogin": "Grenze in Offline-Tagen; -1 deaktiviert den Filter.",
     "friendRank": "Ranggrenze des letzten Total Assault; -1 deaktiviert sie.",
     "friendWhitelist": "Aufgelistete Freunde werden nicht entfernt; × hebt den Schutz auf.",
+    "globalGameLanguage": "OCR und Bildvorlagen richten sich nach der Textsprache im Spiel. Falls die Erkennung fehlschlägt, wähle die Sprache und starte die Aufgabe neu.",
     "hardSweepPlan": "Stufen und Anzahl wählen oder alle Eleph-Stufen einer Schülerin hinzufügen.",
     "lessonFavorEnabled": "Schülerinnen aus den Favoriten bevorzugen.",
     "lessonFavorOrder": "Priorität von links nach rechts; Namen zum Sortieren ziehen.",

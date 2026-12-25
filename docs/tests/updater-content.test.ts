@@ -97,11 +97,22 @@ test("updater documentation pins inspected sources without claiming a runtime up
   const discovery = audit.desktopDiscoverySupplement;
   expect(discovery.verificationKind).toContain("code inspection");
   expect(discovery.runtimeUpdateExecuted).toBe(false);
+  const installProtection = audit.desktopInstallProtectionSupplement;
+  expect(installProtection.verificationKind).toContain("code inspection");
+  expect(installProtection.runtimeUpdateExecuted).toBe(false);
+  expect(new Set(installProtection.sources.map(source => source.revision)).size).toBe(1);
+  const protectedFiles = installProtection.sources.map(source => source.file);
+  expect(protectedFiles).toContain("crates/baas-updater/src/repo.rs");
+  expect(protectedFiles).toContain("crates/baas-updater/src/workflow.rs");
+  expect(protectedFiles).toContain("src-tauri/src/commands.rs");
+  expect(protectedFiles).toContain("src/pages/SetupPage.tsx");
   const appearance = audit.appearanceSupplement;
   expect(appearance.verificationKind).toContain("code inspection");
   expect(appearance.runtimeUpdateExecuted).toBe(false);
   expect(appearance.sources.map(source => source.file)).toEqual(["src/pages/SettingsPage.tsx", "src/android/pages/SettingsPage.tsx"]);
-  const followupSources = new Map([...appImage.sources, ...discovery.sources, ...appearance.sources].map(source => [source.file, source]));
+  const followupSources = new Map([
+    ...appImage.sources, ...discovery.sources, ...installProtection.sources, ...appearance.sources,
+  ].map(source => [source.file, source]));
   for (const file of followupSources.keys()) {
     expect(current.has(file)).toBe(true);
     expect(overrides.get(file)?.repository).not.toBe("Kiramei/baas-dev");
@@ -127,7 +138,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
     ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
-    ...appImage.testedPages, ...appearance.testedPages,
+    ...appImage.testedPages, ...installProtection.testedPages, ...appearance.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");
