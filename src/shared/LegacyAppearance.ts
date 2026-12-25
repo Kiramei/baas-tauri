@@ -2,9 +2,9 @@ import type { UISettings } from "@/types/app";
 
 // A client-only namespace keeps local preferences separate from API v1 package IDs.
 export const LEGACY_APPEARANCE_ID = "client:legacy-ui";
-export const PACK_VERSION = "1.0.0";
+export const PACK_VERSION = "1.0.1";
 export const PACK_FILENAME = `baas-legacy-ui-${PACK_VERSION}.zip`;
-export const PACK_SIZE = 538494;
+export const PACK_SIZE = 468023;
 export const BA_BLUE = "#128afa";
 
 export interface LegacyAppearance {

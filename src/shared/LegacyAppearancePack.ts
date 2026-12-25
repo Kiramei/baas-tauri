@@ -2,7 +2,7 @@ import { unzipSync } from "fflate";
 import sodium from "libsodium-wrappers-sumo";
 import { LEGACY_APPEARANCE_ID, PACK_SIZE, PACK_VERSION } from "./LegacyAppearance";
 
-const PACK_SHA256 = "fc76419c8376f4702409763796ccee48a6356343a286373ab1813e2c878c22ef";
+const PACK_SHA256 = "4402523b814728ac78343ca1484b639aafa891e6fb36c9246de5a4e169ef3049";
 
 export type LegacyAssets = Readonly<Record<string, string>>;
 
