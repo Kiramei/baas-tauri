@@ -1,4 +1,9 @@
 [[permission]]
 identifier = "allow-native-window-controls"
-description = "Reads native caption button bounds and synchronizes the application's modal input barrier."
-commands.allow = ["native_window_controls_state", "native_window_controls_set_blocked"]
+description = "Manages caption controls, modal input and the desktop WebView lifecycle."
+commands.allow = [
+  "native_window_controls_state",
+  "native_window_controls_set_blocked",
+  "enter_lightweight_mode",
+  "lightweight_resume",
+]

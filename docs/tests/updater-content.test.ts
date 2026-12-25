@@ -106,8 +106,16 @@ test("updater documentation pins inspected sources without claiming a runtime up
   expect(protectedFiles).toContain("crates/baas-updater/src/workflow.rs");
   expect(protectedFiles).toContain("src-tauri/src/commands.rs");
   expect(protectedFiles).toContain("src/pages/SetupPage.tsx");
+  const lightweight = audit.desktopLightweightSupplement;
+  expect(lightweight.verificationKind).toContain("code inspection");
+  expect(lightweight.runtimeUpdateExecuted).toBe(false);
+  expect(new Set(lightweight.sources.map(source => source.revision)).size).toBe(1);
+  const resumeFiles = lightweight.sources.map(source => source.file);
+  expect(resumeFiles).toContain("src-tauri/src/platform/desktop.rs");
+  expect(resumeFiles).toContain("src/pages/SetupPage.tsx");
+  expect(resumeFiles).toContain("src/store/WebsocketStore.ts");
   const followupSources = new Map([
-    ...appImage.sources, ...discovery.sources, ...installProtection.sources,
+    ...appImage.sources, ...discovery.sources, ...installProtection.sources, ...lightweight.sources,
   ].map(source => [source.file, source]));
   for (const file of followupSources.keys()) {
     expect(current.has(file)).toBe(true);
@@ -134,7 +142,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
     ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
-    ...appImage.testedPages, ...installProtection.testedPages,
+    ...appImage.testedPages, ...installProtection.testedPages, ...lightweight.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");

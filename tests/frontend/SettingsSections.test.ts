@@ -24,6 +24,14 @@ function translator(locale: Record<string, unknown>) {
 }
 
 describe("global settings categories", () => {
+  test("lightweight mode is only searchable on the desktop", () => {
+    for (const [locale, query] of [[zh, "轻量模式"], [en, "lightweight"]] as const) {
+      const t = translator(locale);
+      expect(filterSettingsSections(query, t).map(({ id }) => id)).toEqual(["general"]);
+      for (const sections of [ANDROID_SETTINGS_SECTIONS, WEBUI_SETTINGS_SECTIONS])
+        expect(filterSettingsSections(query, t, sections)).toEqual([]);
+    }
+  });
   test("BACursors is searchable on desktop and WebUI, with no Android-only dead end", () => {
     const t = translator(en);
     for (const sections of [SETTINGS_SECTIONS, WEBUI_SETTINGS_SECTIONS])

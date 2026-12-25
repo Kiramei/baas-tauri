@@ -126,6 +126,17 @@
       "display": "Anzeige und Effekte",
       "preferences": "Voreinstellungen"
     },
+    "lightweight": {
+      "automatic": "Automatischer Sparmodus",
+      "delayHint": "Der Timer startet beim Ausblenden im Infobereich und endet beim erneuten Öffnen.",
+      "description": "Gibt den Speicher des Fensters frei. Aufgaben laufen weiter. Das Fenster lässt sich über das Infobereichssymbol öffnen.",
+      "enter": "Jetzt aktivieren",
+      "immediate": "Sofort",
+      "manual": "Nur manuell",
+      "minutes": "Nach {{minutes}} Min.",
+      "noTray": "Der Sparmodus erfordert ein Symbol im Infobereich.",
+      "title": "Sparmodus"
+    },
     "noResults": "Keine passenden Voreinstellungen",
     "search": "Voreinstellungen suchen",
     "sections": {

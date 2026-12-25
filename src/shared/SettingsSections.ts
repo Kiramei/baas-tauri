@@ -13,6 +13,8 @@ export const SETTINGS_SECTIONS = [
       "contextMenu.reload",
       "settings.ui.enableSystemNotifications",
       "workflow.minimizeToTray",
+      "settings.lightweight.title",
+      "settings.lightweight.automatic",
     ],
   },
   {
@@ -83,12 +85,16 @@ export const ANDROID_SETTINGS_SECTIONS: SettingsSectionList = SETTINGS_SECTIONS.
   (section) => section.id !== "shortcuts"
 ).map((section) => ({
   ...section,
-  keywords: section.keywords.filter((key) => key !== "settings.ui.enableBACursors"),
+  keywords: section.keywords.filter(
+    (key) => key !== "settings.ui.enableBACursors" && !key.startsWith("settings.lightweight.")
+  ),
 }));
 
 const WEBUI_HIDDEN_KEYWORDS = new Set<TranslationKey>([
   "settings.ui.enableSystemNotifications",
   "workflow.minimizeToTray",
+  "settings.lightweight.title",
+  "settings.lightweight.automatic",
   "settings.shortcuts.global",
   "settings.shortcuts.profileRun",
   "transport.label",

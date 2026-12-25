@@ -35,6 +35,20 @@ impl BackendShmManager {
             Err("Shared-memory transport requires Windows, Linux or macOS desktop".into())
         }
     }
+    /// Close only the old WebView's logical streams. The native mapping stays live.
+    #[cfg(not(mobile))]
+    pub fn detach_webview(&self) {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        if let Ok(session) = self.session() {
+            let streams = session.detach_streams();
+            tauri::async_runtime::spawn(async move {
+                for stream in streams {
+                    let _ = session.send(stream, 3, Vec::new()).await;
+                }
+            });
+        }
+    }
+
     pub fn close_all(&self) -> Result<(), String> {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if let Some(session) = self
@@ -461,6 +475,13 @@ mod native_impl {
                 .copied()
                 .ok_or_else(|| format!("shared-memory channel is not open: {channel}:{name}"))
         }
+        pub fn detach_streams(&self) -> Vec<u32> {
+            let Ok(mut registry) = self.registry.lock() else {
+                return Vec::new();
+            };
+            registry.routes.clear();
+            registry.streams.drain().map(|(id, _)| id).collect()
+        }
         pub fn remove_checked(&self, key: &str, connection_id: &str) -> Option<u32> {
             let mut registry = self.registry.lock().ok()?;
             let stream = *registry.routes.get(key)?;
@@ -569,6 +590,28 @@ mod native_impl {
                 .enqueue(old_stream, 1, b"{}".to_vec(), Some("provider:same".into()))
                 .await
                 .is_err());
+            assert!(!session.stopped.load(Ordering::Acquire));
+            session.fail("test complete".into());
+        }
+        #[test]
+        fn webview_detach_drops_routes_without_stopping_the_mapping() {
+            let session = session();
+            let (on_message, _) = channel();
+            let mut registry = session.registry.lock().unwrap();
+            let key = "provider:provider";
+            registry.routes.insert(key.into(), 7);
+            registry.streams.insert(
+                7,
+                Entry {
+                    key: key.into(),
+                    on_message,
+                    open_ack: None,
+                },
+            );
+            drop(registry);
+            assert_eq!(session.detach_streams(), vec![7]);
+            assert!(session.route("provider", "provider").is_err());
+            assert!(session.detach_streams().is_empty());
             assert!(!session.stopped.load(Ordering::Acquire));
             session.fail("test complete".into());
         }

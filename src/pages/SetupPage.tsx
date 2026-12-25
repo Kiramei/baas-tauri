@@ -16,7 +16,12 @@ import {
 } from "@/shared/IdleUpdateState";
 import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
-import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
+import {
+  resetSetupConnection,
+  markDesktopAutostartHandled,
+  waitForNormal,
+  useWebSocketStore,
+} from "@/store/WebsocketStore";
 import { copyBrowserText } from "@/shared/BrowserClipboard";
 import {
   finishTerminalCapture,
@@ -112,6 +117,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const enteringRef = useRef(false);
   const setupCompletedRef = useRef(false);
   const resumingIdleUpdate = useRef(false);
+  const resumingWindow = useRef(false);
   const abortingRef = useRef(false);
   const pendingWorkflowRef = useRef<{
     path: string;
@@ -204,7 +210,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
 
   useEffect(() => {
     if (!canEnter) return;
-    if (autoEnterAfterInstall) {
+    if (resumingWindow.current || autoEnterAfterInstall) {
       onEnter();
       return;
     }
@@ -396,6 +402,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           await authenticateBackend(payload);
         } catch (error) {
           if (abortingRef.current) return;
+          // Reopening a window must not reset credentials or stop a live scheduler.
+          if (resumingWindow.current) throw error;
           firstError = error;
           const recovered = await invoke<BackendReadyPayload>(
             "updater_reset_backend_auth_and_restart"
@@ -407,7 +415,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         if (!abortingRef.current) void useWebSocketStore.getState().init();
       } catch (retryError) {
         if (!abortingRef.current)
-          showWorkflowFailure({ step: "auth", message: `${firstError}\n\n${retryError}` });
+          showWorkflowFailure({
+            step: "auth",
+            message: firstError ? `${firstError}\n\n${retryError}` : String(retryError),
+          });
       } finally {
         enteringRef.current = false;
         setEntering(false);
@@ -440,6 +451,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     if (abortingRef.current) return;
     abortingRef.current = true;
     resumingIdleUpdate.current = false;
+    resumingWindow.current = false;
     pendingWorkflowRef.current = null;
     workflowStartedRef.current = false;
     setBackendReady(null);
@@ -550,12 +562,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
 
     (async () => {
       try {
-        await invoke("updater_abort_workflow", {
-          request: {
-            cleanup: false,
-            emitEvents: false,
-          },
-        }).catch(() => undefined);
+        resumingWindow.current = await invoke<boolean>("lightweight_resume");
+        if (!resumingWindow.current) {
+          await invoke("updater_abort_workflow", {
+            request: { cleanup: false, emitEvents: false },
+          }).catch(() => undefined);
+        }
         const startup = await invoke<StartupState>("updater_get_startup_state");
         const root = startup.installPath || startup.defaultInstallPath;
         const configSeparator = Math.max(
@@ -571,6 +583,16 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         setPortable(startup.portable);
         setInstallPath(root);
         setConfig(startup.config);
+        if (resumingWindow.current) {
+          const port = StorageUtil.get<number>("baseBackendPort");
+          if (!port || !Number.isInteger(port) || port < 1 || port > 65535)
+            throw new Error(t("installer.backendNotReady"));
+          markDesktopAutostartHandled();
+          const endpoint = { baseBackendAddr: "127.0.0.1", baseBackendPort: port };
+          setBackendReady(endpoint);
+          await connectBackend(endpoint);
+          return;
+        }
         let migration = startup.legacyMigrationPending;
         let showManualSetup = false;
         if (startup.legacyMigrationAvailable) {
@@ -627,12 +649,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         setStartupPending(false);
       }
     })();
-  }, [setTheme, setUISettings, startInstall, t]);
+  }, [connectBackend, setTheme, setUISettings, startInstall, t]);
 
   return (
     <TauriSelfUpdateProvider backendReady={false}>
       <InstallerLayout title={t("installer.title.wizard")} filling={!setupPhase && started}>
-        {setupPhase && !startupPending && config && (
+        {setupPhase && !startupPending && !backendReady && config && (
           <InstallPreflight
             updatesDisabled={setupNoUpdate(config)}
             channelLabel={
@@ -661,7 +683,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           </InstallPreflight>
         )}
 
-        {setupPhase && startupPending && (
+        {setupPhase && (startupPending || backendReady) && (
           <div
             className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"
             role="status"
