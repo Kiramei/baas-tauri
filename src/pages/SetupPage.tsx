@@ -258,7 +258,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       migrate = false,
       resume?: UpdateResumeState
     ) => {
-      const targetPath = portable ? "." : path || installPath;
+      const targetPath = path || installPath;
       abortingRef.current = false;
       workflowStartedRef.current = false;
       pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate, resume };
@@ -269,9 +269,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       setBackendReady(null);
       setSetupPhase(false);
       setStarted(true);
-      if (!migrate) StorageUtil.set("base_dir", targetPath);
     },
-    [config, installPath, portable]
+    [config, installPath]
   );
 
   const startWorkflowWhenTerminalReady = useCallback(async () => {
@@ -280,9 +279,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     const pendingWorkflow = pendingWorkflowRef.current;
     const { path, config: requestConfig, migrate, resume } = pendingWorkflow;
     try {
+      let root = path;
       if (!migrate) {
-        StorageUtil.set("base_dir", path);
-        await persistConfig(path, requestConfig);
+        const saved = await persistConfig(path, requestConfig);
+        root = saved.paths?.baas_root_path || saved.paths?.baasRootPath || path;
+        // Only portable UI storage uses the relocatable marker. Native paths are absolute.
+        StorageUtil.set("base_dir", portable ? "." : root);
       }
       const update =
         !resume?.updateStarted && isCheckedBackendUpdateTarget(resume?.update)
@@ -298,7 +300,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       captureRef.current = capture;
       const session = await invoke<{ sessionId: string } | null>("updater_start_workflow", {
         request: {
-          installPath: path,
+          installPath: root,
           launch: true,
           legacyMigration: migrate,
           ...(resume ? { backendUpdate: update ?? { mode: "resume" } } : {}),
@@ -320,7 +322,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     } finally {
       if (pendingWorkflowRef.current === pendingWorkflow) pendingWorkflowRef.current = null;
     }
-  }, [persistConfig, showWorkflowFailure]);
+  }, [persistConfig, portable, showWorkflowFailure]);
 
   const ensureAutoPassword = (forceNew = false) => {
     let password = StorageUtil.get<string>("baasAutoPassword");
@@ -593,8 +595,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         }
 
         if (migration) {
-          const path = startup.portable ? "." : migration.installPath;
-          migrationAttemptRef.current = { path, fallbackPath: root };
+          const path = startup.portable ? root : migration.installPath;
+          migrationAttemptRef.current = { path: startup.portable ? "." : path, fallbackPath: root };
           setMigrating(true);
           setInstallPath(path);
           const { language, theme } = migration;
@@ -608,7 +610,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           await startInstall(path, startup.config, true);
         } else if (startup.baasRootExistsNonEmpty && root) {
           const resume = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
-          const pendingResume = isUpdateResumeStateForRoot(resume, root) ? resume : undefined;
+          const storageRoot = startup.portable ? "." : root;
+          const pendingResume = isUpdateResumeStateForRoot(resume, storageRoot) ? resume : undefined;
           resumingIdleUpdate.current = Boolean(
             pendingResume && Object.keys(pendingResume.running).length
           );

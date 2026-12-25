@@ -1,6 +1,6 @@
 use crate::{
     behavior::{self, disable_f5_press_event, inject_tray_icon, BehaviorState},
-    commands::{configure_portable_working_dir, ensure_default_config, BackendProcessManager},
+    commands::{ensure_default_config, BackendProcessManager},
     native_window_controls,
     pipe_commands::BackendPipeManager,
     shm_commands::BackendShmManager,
@@ -31,7 +31,6 @@ pub(crate) fn run(builder: Builder<Wry>) {
             native_window_controls::initialize(app.handle());
             #[cfg(windows)]
             window_material::initialize(app.handle());
-            configure_portable_working_dir(app.handle()).map_err(std::io::Error::other)?;
             app.manage(ShortcutRegistry::default());
             install_global_shortcut_plugin(app.handle()).map_err(std::io::Error::other)?;
 
