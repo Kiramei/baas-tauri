@@ -126,6 +126,17 @@
       "display": "Affichage et effets",
       "preferences": "Préférences"
     },
+    "lightweight": {
+      "automatic": "Mode léger automatique",
+      "delayHint": "Le délai commence quand la fenêtre est masquée dans la zone de notification et s’annule à sa réouverture.",
+      "description": "Libère la mémoire de la fenêtre sans interrompre les tâches. Rouvrez la fenêtre depuis la zone de notification.",
+      "enter": "Activer",
+      "immediate": "Immédiatement",
+      "manual": "Manuel uniquement",
+      "minutes": "Après {{minutes}} min",
+      "noTray": "Le mode léger nécessite une zone de notification.",
+      "title": "Mode léger"
+    },
     "noResults": "Aucune préférence correspondante",
     "search": "Rechercher des préférences",
     "sections": {

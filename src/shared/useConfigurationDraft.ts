@@ -8,6 +8,7 @@ import {
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { shopDefinitions } from "./ShopSelection";
 import { lessonRegionFields } from "./LessonRegions";
+import { beforeLightweightMode } from "./LightweightMode";
 import {
   ConfigurationHistory,
   serializeConfigurationDraft,
@@ -59,7 +60,12 @@ export function useConfigurationDraft<T>(
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
+    const unsubscribe = beforeLightweightMode(() => {
+      flush();
+      return true;
+    });
     return () => {
+      unsubscribe();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);

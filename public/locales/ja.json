@@ -126,6 +126,17 @@
       "display": "表示と効果",
       "preferences": "基本設定"
     },
+    "lightweight": {
+      "automatic": "軽量モードへの自動切り替え",
+      "delayHint": "トレイに隠すとタイマーが始まり、再表示すると解除されます。",
+      "description": "画面のメモリを解放し、タスクはバックグラウンドで続行します。トレイから画面を再表示できます。",
+      "enter": "今すぐ切り替え",
+      "immediate": "すぐに",
+      "manual": "手動のみ",
+      "minutes": "{{minutes}} 分後",
+      "noTray": "軽量モードにはシステムトレイが必要です。",
+      "title": "軽量モード"
+    },
     "noResults": "一致する環境設定がありません",
     "search": "環境設定を検索",
     "sections": {
