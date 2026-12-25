@@ -585,7 +585,12 @@ const ANDROID_CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] 
     section.id === "script"
       ? {
           ...section,
-          keywords: section.keywords.filter((key) => !ANDROID_HIDDEN_SCRIPT_KEYWORDS.has(key)),
+          keywords: [
+            ...section.keywords.filter((key) => !ANDROID_HIDDEN_SCRIPT_KEYWORDS.has(key)),
+            "script.globalGameLanguage",
+            "configurationHelp.globalGameLanguage",
+            "language.traditionalChinese",
+          ] as const,
         }
       : section
   ),

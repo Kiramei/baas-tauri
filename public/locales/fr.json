@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "Journaux",
@@ -600,10 +601,12 @@
     "$self": "Scripts",
     "autostart": "Lancer les tâches automatiquement",
     "controlMethod": "Méthode de contrôle",
+    "detectGameLanguage": "Détection automatique",
     "doNothing": "Ne rien faire",
     "exitBaas": "Quitter BAAS",
     "exitBoth": "Quitter BAAS et l'émulateur",
     "exitEmu": "Quitter l'émulateur",
+    "globalGameLanguage": "Langue du jeu (Global)",
     "screenshotInterval": "Intervalle de capture (s)",
     "screenshotMethod": "Méthode de capture",
     "shutdown": "Éteindre l'ordinateur",
@@ -1068,6 +1071,7 @@
     "friendLogin": "Seuil de jours hors ligne ; -1 désactive ce filtre.",
     "friendRank": "Seuil de classement du dernier Total Assault ; -1 le désactive.",
     "friendWhitelist": "Les amis listés sont protégés du nettoyage ; × retire la protection.",
+    "globalGameLanguage": "La langue du texte du jeu détermine le modèle OCR et les images de référence. Si la détection échoue, choisissez la langue et relancez la tâche.",
     "hardSweepPlan": "Choisissez les niveaux et le nombre, ou ajoutez tous les niveaux d'Elephs d'une élève.",
     "lessonFavorEnabled": "Privilégiez les élèves favorites.",
     "lessonFavorOrder": "Priorité de gauche à droite ; faites glisser les noms pour réordonner.",
