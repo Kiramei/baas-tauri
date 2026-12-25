@@ -1,6 +1,6 @@
 {
   "sourceRevision": "be186c524ab9f7a91c41582aec3a5fef06614751",
-  "scope": "15 configuration categories and two tools moved to Plugins. The original manual audit at the base revision covered controls, choices, validation, conditional visibility, persistence and task side effects. An incremental source review adds the Cafe interaction delay, Arena rank-one stop, exploration simple mode, ordered story selection and six notification fields introduced by dev PR #57. The Total Assault update for #244 covers seven editable fields. The read-only total_assault season state is excluded from the draft. This update does not claim a fresh manual or browser audit of every category.",
+  "scope": "15 configuration categories and two tools moved to Plugins. The original manual audit at the base revision covered controls, choices, validation, conditional visibility, persistence and task side effects. An incremental source review adds the Cafe interaction delay, Arena rank-one stop, exploration simple mode, ordered story selection and six notification fields introduced by dev PR #57. The Total Assault update for #244 covers seven editable fields. The read-only total_assault season state is excluded from the draft. The Android update for #241 adds the optional Global game language field to Scripts. This update does not claim a fresh manual or browser audit of every category.",
   "automatedCheck": "TypeScript type-checker comparison of the actual useConfigurationDraft initial-value model with this ledger, including local interfaces, imported models and normalization return types; plus field mentions in both localized pages and immediate-command literals. Passing does not prove prose correctness, complete conditional-state coverage, backend implementation, browser appearance or successful game execution.",
   "backendRevision": "d0a86a089068766ff53682b501b90bee99857a71",
   "sections": [
@@ -159,7 +159,8 @@
         "autostart": "autostart",
         "then": "then",
         "screenshot_method": "screenshot_method",
-        "control_method": "control_method"
+        "control_method": "control_method",
+        "android_global_ocr_language": "android_global_ocr_language"
       }
     },
     {

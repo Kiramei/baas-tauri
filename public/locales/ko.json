@@ -57,7 +57,8 @@
     "french": "Français",
     "japanese": "日本語",
     "korean": "한국어",
-    "russian": "Русский"
+    "russian": "Русский",
+    "traditionalChinese": "繁體中文"
   },
   "log": {
     "$self": "로그",
@@ -600,10 +601,12 @@
     "$self": "스크립트",
     "autostart": "작업 자동 시작",
     "controlMethod": "조작 방식",
+    "detectGameLanguage": "자동 감지",
     "doNothing": "아무것도 안 함",
     "exitBaas": "BAAS 종료",
     "exitBoth": "BAAS 및 에뮬레이터 종료",
     "exitEmu": "에뮬레이터 종료",
+    "globalGameLanguage": "글로벌 서버 게임 언어",
     "screenshotInterval": "캡처 간격(초)",
     "screenshotMethod": "캡처 방식",
     "shutdown": "컴퓨터 종료",
@@ -1068,6 +1071,7 @@
     "friendLogin": "정리할 미접속 일수입니다. -1은 사용 안 함입니다.",
     "friendRank": "지난 총력전 순위 기준입니다. -1은 사용 안 함입니다.",
     "friendWhitelist": "목록의 친구는 정리하지 않습니다. ×로 보호를 해제합니다.",
+    "globalGameLanguage": "게임 내 텍스트 언어에 맞춰 OCR 모델과 이미지 템플릿을 선택합니다. 자동 감지에 실패하면 언어를 직접 선택하고 작업을 다시 시작하세요.",
     "hardSweepPlan": "스테이지와 횟수를 정하거나 학생의 엘레프가 나오는 모든 스테이지를 추가합니다.",
     "lessonFavorEnabled": "즐겨찾기의 학생을 우선합니다.",
     "lessonFavorOrder": "왼쪽부터 우선합니다. 이름을 드래그해 순서를 바꾸세요.",
