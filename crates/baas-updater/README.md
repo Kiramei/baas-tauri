@@ -13,11 +13,13 @@ tasks so stdout/stderr is captured by the terminal renderer.
 
 Tauri callers pass the active configuration path explicitly:
 
-1. Portable deployments are detected by an existing executable-adjacent
-   `setup.toml`; `.app_storage.json` is kept next to the executable and
-   `baas_root_path` is normalized to `"."`.
-2. Normal deployments remember the chosen install directory in
-   `.app_storage.json`; updates load and save only `<install-dir>/setup.toml`.
+1. Windows checks the registered NSIS installation before considering
+   executable-adjacent `setup.toml` a portable layout. A normal installation
+   uses AppData preferences, falling back to an existing adjacent store on
+   an in-place upgrade if no AppData store exists.
+2. Portable UI storage keeps `base_dir = "."`. On every launch the desktop
+   resolves that marker against the executable directory. The service, PID
+   file, Git and setup writer all use the absolute backend root.
 3. If the remembered install directory is missing or empty, the frontend shows
    the setup wizard instead of creating app-data `setup.toml`.
 
@@ -78,7 +80,11 @@ flow:
 
 1. Load and migrate configuration.
 2. Synchronize the main repository and Cpp repository in parallel.
-3. Move fresh temporary clones into the configured BAAS root.
+3. Merge fresh clones into the configured BAAS root, preserving local files
+   and placing Git metadata last. Each clone attempt uses a private temporary
+   directory. If only Git CLI can read a checkout, a matching HEAD can
+   skip synchronization. Otherwise an unreadable checkout stops the update
+   without deleting the target.
 4. Install/select UV and Python when `python.runtime_path = "default"`.
 5. Compile and sync dependencies with `uv pip`.
 6. Launch the backend when both workflow options and config allow it.

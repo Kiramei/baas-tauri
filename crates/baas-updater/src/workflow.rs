@@ -4,7 +4,7 @@ use crate::{
     BackendUpdateMode, GitBackend, OutputSink, OutputStyle, RepositoryKind, UpdateStatus,
     UpdaterError, UpdaterResult, WorkflowOptions,
     backend_source::{BackendSource, installed_version},
-    config::{ConfigManager, UpdaterConfig},
+    config::{ConfigManager, UpdaterConfig, resolve_install_root},
     environ::{
         CommandSpec, EnvironmentManager, EnvironmentSourceKind, HttpSourceProbe, RealProcessRunner,
         ReqwestDownloader, cleanup_uv_cache_after_sync, ensure_uv_installed_from,
@@ -35,7 +35,6 @@ use baas_term::{
     workflow::{WorkflowBuilder, WorkflowTask},
 };
 use std::{
-    collections::BTreeSet,
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -64,37 +63,34 @@ const BACKEND_TERMINATE_GRACE_BUDGET: Duration = Duration::from_secs(3);
 const BACKEND_TERMINATE_FORCE_BUDGET: Duration = Duration::from_secs(2);
 const BACKEND_TERMINATE_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-/// Shared cleanup registry for one updater workflow run.
-///
-/// The workflow registers only transient paths it creates itself. Cleanup is
-/// intentionally limited to staging and ranking directories so aborting an
-/// update never removes an existing installation.
+/// Cleanup owns only the unique staging directory created by this run.
+/// In particular, a configured tmp_path or a pre-existing main-repo is never disposable.
 #[derive(Debug, Default)]
 pub struct WorkflowCleanupState {
-    transient_paths: BTreeSet<PathBuf>,
+    staging: Option<tempfile::TempDir>,
 }
 
 impl WorkflowCleanupState {
-    /// Registers a transient path for later cleanup.
-    pub fn register_path(&mut self, path: impl Into<PathBuf>) {
-        self.transient_paths.insert(path.into());
+    fn staging_dir(&mut self, parent: &Path) -> UpdaterResult<&Path> {
+        if self.staging.is_none() {
+            fs::create_dir_all(parent)?;
+            self.staging = Some(
+                tempfile::Builder::new()
+                    .prefix("baas-")
+                    .tempdir_in(parent)?,
+            );
+        }
+        Ok(self.staging.as_ref().unwrap().path())
     }
 
-    /// Removes registered transient paths that still exist.
-    pub fn cleanup(&self) -> UpdaterResult<Vec<PathBuf>> {
-        let mut removed = Vec::new();
-        for path in self.transient_paths.iter().rev() {
-            if !path.exists() {
-                continue;
-            }
-            if path.is_dir() {
-                fs::remove_dir_all(path)?;
-            } else {
-                fs::remove_file(path)?;
-            }
-            removed.push(path.clone());
-        }
-        Ok(removed)
+    /// Consume ownership so subsequent aborts cannot remove a reused path.
+    pub fn cleanup(&mut self) -> UpdaterResult<Vec<PathBuf>> {
+        let Some(staging) = self.staging.take() else {
+            return Ok(Vec::new());
+        };
+        let path = staging.path().to_owned();
+        staging.close()?;
+        Ok(vec![path])
     }
 }
 
@@ -276,11 +272,23 @@ struct RepositoryJob {
 
 /// Returns the load manager result.
 fn load_manager(options: &WorkflowOptions) -> UpdaterResult<ConfigManager> {
-    if let Some(path) = &options.config_path {
-        ConfigManager::load_from(path)
+    let mut manager = if let Some(path) = &options.config_path {
+        ConfigManager::load_from(path)?
     } else {
-        ConfigManager::load_default_path()
-    }
+        ConfigManager::load_default_path()?
+    };
+    let base = manager
+        .config_path
+        .parent()
+        .ok_or_else(|| UpdaterError::Config("Missing parent directory for setup.toml".into()))?;
+    let path = options
+        .install_path
+        .as_deref()
+        .unwrap_or_else(|| Path::new(&manager.config.paths.baas_root_path));
+    manager.config.paths.baas_root_path = resolve_install_root(base, path)?
+        .to_string_lossy()
+        .into_owned();
+    Ok(manager)
 }
 
 fn expected_git_sha(version: Option<&str>) -> UpdaterResult<Option<git2::Oid>> {
@@ -304,56 +312,31 @@ fn configured_repository_source(config: &UpdaterConfig, kind: RepositoryKind) ->
     )
 }
 
-/// Handles the repository job workflow.
-fn repository_job(config: &UpdaterConfig, kind: RepositoryKind) -> RepositoryJob {
+fn repository_job(
+    config: &UpdaterConfig,
+    kind: RepositoryKind,
+    cleanup: &mut WorkflowCleanupState,
+) -> UpdaterResult<RepositoryJob> {
     let root = config.baas_root();
-    let tmp = config.tmp_dir();
-    let using_mirrorc = configured_repository_source(config, kind) == BackendSource::MirrorChyan;
-    match kind {
-        RepositoryKind::Main => {
-            if using_mirrorc {
-                return RepositoryJob {
-                    target_dir: root.clone(),
-                    final_dir: root,
-                    needs_move: false,
-                };
-            }
-            let has_repo = root.join(".git").exists();
-            if has_repo {
-                RepositoryJob {
-                    target_dir: root.clone(),
-                    final_dir: root,
-                    needs_move: false,
-                }
-            } else {
-                RepositoryJob {
-                    target_dir: tmp.join("main-repo"),
-                    final_dir: root,
-                    needs_move: true,
-                }
-            }
-        }
-        RepositoryKind::Cpp => {
-            let final_dir = root
-                .join("core")
-                .join("ocr")
-                .join("baas_ocr_client")
-                .join("bin");
-            if using_mirrorc || final_dir.join(".git").exists() {
-                RepositoryJob {
-                    target_dir: final_dir.clone(),
-                    final_dir,
-                    needs_move: false,
-                }
-            } else {
-                RepositoryJob {
-                    target_dir: tmp.join("cpp-repo"),
-                    final_dir,
-                    needs_move: true,
-                }
-            }
-        }
-    }
+    let final_dir = match kind {
+        RepositoryKind::Main => root,
+        RepositoryKind::Cpp => root.join("core/ocr/baas_ocr_client/bin"),
+    };
+    let needs_move = !config.general.no_update
+        && configured_repository_source(config, kind) != BackendSource::MirrorChyan
+        && !final_dir.join(".git").try_exists()?;
+    let target_dir = if needs_move {
+        cleanup
+            .staging_dir(&config.tmp_dir())?
+            .join(format!("{}-repo", kind.as_str()))
+    } else {
+        final_dir.clone()
+    };
+    Ok(RepositoryJob {
+        target_dir,
+        final_dir,
+        needs_move,
+    })
 }
 
 /// Handles the skipped repository outcome workflow.
@@ -369,30 +352,30 @@ fn skipped_repository_outcome(kind: RepositoryKind, config: &UpdaterConfig) -> R
     }
 }
 
-/// Performs the register cleanup paths operation.
-fn register_cleanup_paths(
-    cleanup_state: &Arc<Mutex<WorkflowCleanupState>>,
-    main_job: &RepositoryJob,
-    cpp_job: &RepositoryJob,
-) -> UpdaterResult<()> {
-    let mut cleanup = cleanup_state
-        .lock()
-        .map_err(|_| UpdaterError::Workflow("workflow cleanup lock poisoned".to_string()))?;
-    if main_job.needs_move {
-        cleanup.register_path(main_job.target_dir.clone());
-    }
-    if cpp_job.needs_move {
-        cleanup.register_path(cpp_job.target_dir.clone());
-    }
-    Ok(())
-}
-
 /// Performs the finalize job operation.
 fn finalize_job(job: &RepositoryJob) -> UpdaterResult<()> {
     if !job.needs_move {
         return Ok(());
     }
-    move_dir_contents(&job.target_dir, &job.final_dir)
+    let metadata = job.target_dir.join(".git");
+    let destination = job.final_dir.join(".git");
+    if !metadata.is_dir() || destination.try_exists()? {
+        return Err(local_workspace_error(
+            &destination,
+            "Cannot safely install staged Git metadata",
+        ));
+    }
+    crate::mirrorc::install_dir_contents(&job.target_dir, &job.final_dir, true)?;
+    // Publish Git metadata last. An interrupted merge must not look up-to-date.
+    if let Err(error) = fs::rename(&metadata, &destination) {
+        if error.kind() != std::io::ErrorKind::CrossesDevices {
+            return Err(local_workspace_error(&destination, error));
+        }
+        let local = tempfile::tempdir_in(&job.final_dir)?;
+        copy_dir(&metadata, local.path())?;
+        fs::rename(local.path(), destination)?;
+    }
+    Ok(())
 }
 
 /// Performs the remove git metadata if present operation.
@@ -415,37 +398,6 @@ fn remove_git_metadata_if_present(
         fs::remove_dir_all(git_path)?;
     } else {
         fs::remove_file(git_path)?;
-    }
-    Ok(())
-}
-
-/// Performs the move dir contents operation.
-fn move_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
-    fs::create_dir_all(target)?;
-    if !source.exists() {
-        return Ok(());
-    }
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let source_path = entry.path();
-        let target_path = target.join(entry.file_name());
-        if target_path.exists() {
-            if target_path.is_dir() {
-                fs::remove_dir_all(&target_path)?;
-            } else {
-                fs::remove_file(&target_path)?;
-            }
-        }
-        fs::rename(&source_path, &target_path).or_else(|_| {
-            if source_path.is_dir() {
-                copy_dir(&source_path, &target_path)?;
-                fs::remove_dir_all(&source_path)?;
-            } else {
-                fs::copy(&source_path, &target_path)?;
-                fs::remove_file(&source_path)?;
-            }
-            Ok::<(), std::io::Error>(())
-        })?;
     }
     Ok(())
 }
@@ -488,6 +440,7 @@ struct TerminalWorkflowState {
     legacy_migration: bool,
     backend_update: BackendUpdateMode,
     main_job: Option<RepositoryJob>,
+    legacy_git_job: Option<RepositoryJob>,
     cpp_job: Option<RepositoryJob>,
     ranking_dir: Option<PathBuf>,
     main_outcome: Option<RepositoryOutcome>,
@@ -641,6 +594,7 @@ pub fn run_terminal_workflow_flow(
         return;
     }
 
+    let _ = cleanup_workflow_state(&cleanup_state);
     let completed = run_terminal_dependency_stage(&context, Arc::clone(&state))
         && match terminal_config(&state) {
             Ok(config) => {
@@ -940,10 +894,6 @@ fn terminal_config_task(
     output.with_spinner("configuration", "Configuration ready", |spinner| {
         spinner.set_detail("loading setup.toml");
         let mut manager = load_manager(&args.options).map_err(|error| error.message())?;
-        if let Some(path) = &args.options.install_path {
-            spinner.set_detail("applying selected install path");
-            manager.config.paths.baas_root_path = path.to_string_lossy().to_string();
-        }
         let legacy_migration = args.options.legacy_migration_dir.as_deref();
         let private_mirrorc_cdk = if let Some(path) = legacy_migration {
             let prefs = legacy_ui::load(path).map_err(|error| error.message())?;
@@ -973,20 +923,6 @@ fn terminal_config_task(
         fs::create_dir_all(&ranking_dir).map_err(|error| error.to_string())?;
 
         spinner.set_detail("planning repository targets");
-        let main_job = repository_job(&update_config, RepositoryKind::Main);
-        let cpp_job = repository_job(&update_config, RepositoryKind::Cpp);
-        register_cleanup_paths(&args.cleanup_state, &main_job, &cpp_job)
-            .map_err(|error| error.message())?;
-        if legacy_migration.is_some()
-            && configured_source == BackendSource::MirrorChyan
-            && update_config.desktop.backend_update_source.is_none()
-        {
-            // Reserve the Git staging path too, since a rejected CDK can switch sources.
-            update_config.desktop.backend_update_source = Some("auto".into());
-            let git_job = repository_job(&update_config, RepositoryKind::Main);
-            register_cleanup_paths(&args.cleanup_state, &git_job, &cpp_job)
-                .map_err(|error| error.message())?;
-        }
         let mut state = args
             .state
             .lock()
@@ -1009,9 +945,30 @@ fn terminal_config_task(
             }
             mode => mode,
         };
+        update_config.general.no_update |= state.backend_update == BackendUpdateMode::Resume;
+        let mut cleanup = args
+            .cleanup_state
+            .lock()
+            .map_err(|_| "workflow cleanup lock poisoned".to_string())?;
+        state.main_job = Some(
+            repository_job(&update_config, RepositoryKind::Main, &mut cleanup)
+                .map_err(|error| error.message())?,
+        );
+        state.cpp_job = Some(
+            repository_job(&update_config, RepositoryKind::Cpp, &mut cleanup)
+                .map_err(|error| error.message())?,
+        );
+        if legacy_migration.is_some()
+            && configured_source == BackendSource::MirrorChyan
+            && update_config.desktop.backend_update_source.is_none()
+        {
+            update_config.desktop.backend_update_source = Some("auto".into());
+            state.legacy_git_job = Some(
+                repository_job(&update_config, RepositoryKind::Main, &mut cleanup)
+                    .map_err(|error| error.message())?,
+            );
+        }
         state.manager = Some(manager);
-        state.main_job = Some(main_job);
-        state.cpp_job = Some(cpp_job);
         state.ranking_dir = Some(ranking_dir);
         Ok(())
     })
@@ -1322,7 +1279,13 @@ fn terminal_repo_thread_task(
                 rejected_legacy_cdk = true;
                 config.general.mirrorc_cdk.clear();
                 config.desktop.backend_update_source = Some("auto".into());
-                job = repository_job(&config, args.kind);
+                job = args
+                    .state
+                    .lock()
+                    .map_err(|_| "terminal workflow state lock poisoned".to_string())?
+                    .legacy_git_job
+                    .clone()
+                    .ok_or("Missing legacy Git fallback target")?;
                 terminal_sync_repository(
                     &args,
                     &config,
@@ -1433,6 +1396,8 @@ fn terminal_sync_repository(
 /// Handles the git clone command workflow.
 fn git_clone_command(url: &str, branch: &str, target_dir: &Path) -> CommandSpec {
     git_cli_command()
+        .arg("-c")
+        .arg(crate::repo::CLONE_REF_FORMAT)
         .arg("clone")
         .arg("--depth")
         .arg("1")
@@ -3145,6 +3110,169 @@ mod tests {
         assert_eq!(context.inner.lock().unwrap().tasks.len(), 1);
     }
 
+    #[test]
+    fn dot_installation_uses_setup_parent_after_relocation() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["first", "relocated"] {
+            let root = dir.path().join(name);
+            fs::create_dir_all(&root).unwrap();
+            let setup = root.join("setup.toml");
+            fs::write(&setup, "[paths]\nbaas_root_path = '.'\n").unwrap();
+            for install_path in [None, Some(PathBuf::from("."))] {
+                let manager = load_manager(&WorkflowOptions {
+                    config_path: Some(setup.clone()),
+                    install_path,
+                    ..Default::default()
+                })
+                .unwrap();
+                assert_eq!(manager.config.baas_root(), root);
+                assert_eq!(manager.config.tmp_dir(), root.join("tmp"));
+                assert_eq!(
+                    crate::environ::backend_pid_path(&manager.config),
+                    root.join(".baas-updater/backend.pid")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn abort_cleans_only_owned_staging_in_a_shared_tmp_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("main-repo");
+        fs::create_dir_all(root.join("config")).unwrap();
+        fs::write(root.join("config/profile"), "keep").unwrap();
+        fs::create_dir_all(dir.path().join("cpp-repo")).unwrap();
+        let mut config = UpdaterConfig::default();
+        config.paths.baas_root_path = root.to_string_lossy().into_owned();
+        config.paths.tmp_path = dir.path().to_string_lossy().into_owned();
+        let mut cleanup = WorkflowCleanupState::default();
+        for kind in [RepositoryKind::Main, RepositoryKind::Cpp] {
+            let job = repository_job(&config, kind, &mut cleanup).unwrap();
+            fs::create_dir_all(&job.target_dir).unwrap();
+            fs::write(job.target_dir.join("partial.pack"), "partial").unwrap();
+        }
+        let removed = cleanup.cleanup().unwrap();
+        assert_eq!(removed.len(), 1);
+        assert!(!removed[0].exists());
+        fs::create_dir(&removed[0]).unwrap();
+        assert!(cleanup.cleanup().unwrap().is_empty());
+        assert!(removed[0].exists());
+        assert_eq!(
+            fs::read_to_string(root.join("config/profile")).unwrap(),
+            "keep"
+        );
+        assert!(dir.path().join("cpp-repo").exists());
+    }
+
+    #[test]
+    fn gitless_upgrade_merges_code_and_restarts_at_the_same_revision() {
+        if !RealGitExecutor.has_cli() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("BAAS Tauri");
+        let source = dir.path().join("upstream");
+        let repo = git2::Repository::init(&source).unwrap();
+        repo.set_head("refs/heads/master").unwrap();
+        let mut index = repo.index().unwrap();
+        for file in [
+            "core/managed.py",
+            "main.service.py",
+            "config/profile",
+            ".app_storage.json",
+            "setup.toml",
+        ] {
+            let path = source.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "new").unwrap();
+            index.add_path(Path::new(file)).unwrap();
+        }
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let sig = git2::Signature::now("offline test", "test@example.invalid").unwrap();
+        let sha = repo
+            .commit(Some("HEAD"), &sig, &sig, "test", &tree, &[])
+            .unwrap();
+        let url = source.to_string_lossy().replace('\\', "/");
+        let preserved = [
+            "config/profile",
+            ".app_storage.json",
+            "setup.toml",
+            ".venv/pyvenv.cfg",
+            ".baas-updater/state",
+            "core/local.py",
+            "core/ocr/baas_ocr_client/bin/local",
+            "user.txt",
+        ];
+        for file in preserved {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "keep").unwrap();
+        }
+        fs::write(root.join("core/managed.py"), "old").unwrap();
+        let mut config = UpdaterConfig::default();
+        config.paths.baas_root_path = root.to_string_lossy().into_owned();
+        let manager = RepoManager::new(RealGitExecutor);
+        for expected in [UpdateStatus::Installed, UpdateStatus::Skipped] {
+            let mut cleanup = WorkflowCleanupState::default();
+            let job = repository_job(&config, RepositoryKind::Main, &mut cleanup).unwrap();
+            assert_eq!(job.needs_move, expected == UpdateStatus::Installed);
+            let result = manager
+                .sync_from(
+                    &RepoSyncOptions {
+                        kind: RepositoryKind::Main,
+                        channel: config.general.channel,
+                        target_dir: job.target_dir.clone(),
+                        ranking_path: None,
+                        git_backend: GitBackend::GitCli,
+                        expected_sha: Some(sha),
+                    },
+                    &url,
+                    &NoopOutput,
+                )
+                .unwrap();
+            assert_eq!(result.status, expected);
+            finalize_job(&job).unwrap();
+            cleanup.cleanup().unwrap();
+            assert_eq!(
+                RealGitExecutor.local_sha_git2(&root).unwrap(),
+                sha.to_string()
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("core/managed.py")).unwrap(),
+                "new"
+            );
+            for file in preserved {
+                assert_eq!(
+                    fs::read_to_string(root.join(file)).unwrap(),
+                    "keep",
+                    "{file}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn conflicting_directory_is_not_replaced_by_a_staged_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("installed");
+        let stage = dir.path().join("staged");
+        fs::create_dir_all(root.join("custom")).unwrap();
+        fs::write(root.join("custom/notes"), "keep").unwrap();
+        git2::Repository::init(&stage).unwrap();
+        fs::write(stage.join("custom"), "file").unwrap();
+        let job = RepositoryJob {
+            target_dir: stage,
+            final_dir: root.clone(),
+            needs_move: true,
+        };
+        assert!(finalize_job(&job).is_err());
+        assert!(!root.join(".git").exists());
+        assert_eq!(
+            fs::read_to_string(root.join("custom/notes")).unwrap(),
+            "keep"
+        );
+    }
+
     /// Handles the git cpp job reclones when existing bin has no git metadata workflow.
     #[test]
     fn git_cpp_job_reclones_when_existing_bin_has_no_git_metadata() {
@@ -3161,10 +3289,12 @@ mod tests {
         let mut config = UpdaterConfig::default();
         config.paths.baas_root_path = install_path.to_string_lossy().to_string();
 
-        let job = repository_job(&config, RepositoryKind::Cpp);
+        let mut cleanup = WorkflowCleanupState::default();
+        let job = repository_job(&config, RepositoryKind::Cpp, &mut cleanup).unwrap();
 
         assert!(job.needs_move);
-        assert_eq!(job.target_dir, install_path.join("tmp").join("cpp-repo"));
+        assert!(job.target_dir.starts_with(install_path.join("tmp")));
+        assert!(job.target_dir.ends_with("cpp-repo"));
         assert_eq!(job.final_dir, bin_dir);
     }
 
@@ -3177,15 +3307,21 @@ mod tests {
         config.paths.baas_root_path = install_path.to_string_lossy().to_string();
         config.general.mirrorc_cdk = "cdk".to_string();
 
-        let main_job = repository_job(&config, RepositoryKind::Main);
-        let cpp_job = repository_job(&config, RepositoryKind::Cpp);
+        let mut cleanup = WorkflowCleanupState::default();
+        let main_job = repository_job(&config, RepositoryKind::Main, &mut cleanup).unwrap();
+        let cpp_job = repository_job(&config, RepositoryKind::Cpp, &mut cleanup).unwrap();
 
         assert!(!main_job.needs_move);
         assert_eq!(main_job.target_dir, install_path);
         assert!(cpp_job.needs_move);
-        assert_eq!(cpp_job.target_dir, install_path.join("tmp/cpp-repo"));
+        assert!(cpp_job.target_dir.starts_with(install_path.join("tmp")));
+        assert!(cpp_job.target_dir.ends_with("cpp-repo"));
         config.general.channel = crate::UpdateChannel::Dev;
-        assert!(repository_job(&config, RepositoryKind::Main).needs_move);
+        assert!(
+            repository_job(&config, RepositoryKind::Main, &mut cleanup)
+                .unwrap()
+                .needs_move
+        );
         assert_ne!(
             configured_repository_source(&config, RepositoryKind::Main),
             BackendSource::MirrorChyan

@@ -98,6 +98,20 @@ impl Default for UpdaterConfig {
     }
 }
 
+/// Resolve legacy relative roots against a trusted directory, never the process CWD.
+#[cfg(not(target_os = "android"))]
+pub fn resolve_install_root(base: &Path, path: &Path) -> UpdaterResult<PathBuf> {
+    let root = base.join(path);
+    if !root.is_absolute() {
+        return Err(UpdaterError::Config(format!(
+            "Cannot resolve installation directory {} against {}",
+            path.display(),
+            base.display()
+        )));
+    }
+    Ok(std::path::absolute(root)?)
+}
+
 impl UpdaterConfig {
     /// Returns the BAAS installation root as a path.
     pub fn baas_root(&self) -> PathBuf {
