@@ -6,6 +6,7 @@ import remarkParse from "remark-parse";
 import captures from "../public/media/desktop/installer-manifest.json";
 import privacyReview from "../evidence/privacy-review.json";
 import baasxScreenshots from "../evidence/baasx-screenshots.json";
+import appearanceScreenshots from "../evidence/legacy-appearance.json";
 import readmeBanner from "../evidence/readme-banner.json";
 import macosPrivacyReview from "../evidence/macos-gatekeeper-privacy-review.json";
 import iconMatcherReview from "../evidence/icon-matcher-privacy-review.json";
@@ -115,7 +116,9 @@ test("privacy review covers the current image inventory without publishing OCR t
   expect(baasxScreenshots.checkedAt).toBeTruthy();
   expect(baasxScreenshots.sourceRevision).toMatch(/^[a-f0-9]{40}$/);
   expect(baasxScreenshots.method).toContain("--demo");
-  for (const capture of baasxScreenshots.files) {
+  const appearanceFiles = ["en", "zh"].map(locale => `media/webui/${locale}/plugin-legacy.webp`);
+  expect(appearanceScreenshots.files.map(capture => capture.file)).toEqual(appearanceFiles);
+  for (const capture of [...baasxScreenshots.files, ...appearanceScreenshots.files]) {
     const published = publication.files.find((item) => item.file === capture.file);
     expect(inventory.find((item) => item.file === capture.file)?.sha256).toBe(capture.sha256);
     expect(published?.sha256).toBe(capture.sha256);
@@ -151,7 +154,7 @@ test("privacy review covers the current image inventory without publishing OCR t
     expect(figure.visualReview).toBeTruthy();
     expect(figure).not.toHaveProperty("text");
   }
-  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles, readmeBanner.file, ...matcherFiles]);
+  const addedNames = new Set([...additions.map((file) => file.file), ...demoFiles, ...appearanceFiles, readmeBanner.file, ...matcherFiles]);
   const baselineInventory = inventory.filter((file) => !addedNames.has(file.file));
   const baselinePublication = {
     ...publication,

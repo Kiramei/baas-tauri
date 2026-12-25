@@ -114,8 +114,12 @@ test("updater documentation pins inspected sources without claiming a runtime up
   expect(resumeFiles).toContain("src-tauri/src/platform/desktop.rs");
   expect(resumeFiles).toContain("src/pages/SetupPage.tsx");
   expect(resumeFiles).toContain("src/store/WebsocketStore.ts");
+  const appearance = audit.appearanceSupplement;
+  expect(appearance.verificationKind).toContain("code inspection");
+  expect(appearance.runtimeUpdateExecuted).toBe(false);
+  expect(appearance.sources.map(source => source.file)).toEqual(["src/pages/SettingsPage.tsx", "src/android/pages/SettingsPage.tsx"]);
   const followupSources = new Map([
-    ...appImage.sources, ...discovery.sources, ...installProtection.sources, ...lightweight.sources,
+    ...appImage.sources, ...discovery.sources, ...installProtection.sources, ...lightweight.sources, ...appearance.sources,
   ].map(source => [source.file, source]));
   for (const file of followupSources.keys()) {
     expect(current.has(file)).toBe(true);
@@ -142,7 +146,7 @@ test("updater documentation pins inspected sources without claiming a runtime up
     ...desktopBackendSources.testedPages, ...desktopUpdateRecovery.testedPages,
     ...audit.baasxRegistrySupplement.testedPages, ...bridgeAndPid.testedPages, ...launchLogs.testedPages,
     ...audit.runtimeMigrationSupplement.testedPages, ...audit.readmeReleaseSupplement.testedPages,
-    ...appImage.testedPages, ...installProtection.testedPages, ...lightweight.testedPages,
+    ...appImage.testedPages, ...installProtection.testedPages, ...lightweight.testedPages, ...appearance.testedPages,
   }))
     expect(sha(read(file))).toBe(expected);
   expect(audit.historySupplement.revision).toBe("7cb82895bcb78adb82b8f185199f51ef18b57cfa");

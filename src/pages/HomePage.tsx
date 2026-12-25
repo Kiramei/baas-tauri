@@ -13,6 +13,8 @@ import CButton from "@/components/ui/CButton.tsx";
 import Logger from "@/components/ui/Logger";
 import AssetsDisplay from "@/components/AssetsDisplay";
 import PluginHomeShortcuts from "@/components/plugins/PluginHomeShortcuts";
+import { LegacyBanner } from "@/components/plugins/LegacyBanner";
+import { useLegacyAppearance } from "@/shared/useLegacyAppearance";
 import {
   ArrowDownToLine,
   Copy,
@@ -88,6 +90,7 @@ const HomePage: React.FC<ProfileProps> = ({ profileId }) => {
   const { t } = useAppTranslation();
   const scrollToEnd = useUISetting((settings) => settings.scrollToEnd);
   const assetsDisplay = useUISetting((settings) => settings.assetsDisplay);
+  const appearance = useLegacyAppearance();
   const setUiSettings = useSetUISettings();
   const { hotkeys, saveHotkeys, setShortcutsSuspended } = useTauriShortcuts();
   const { profiles, activeProfile } = useApp();
@@ -628,6 +631,14 @@ const HomePage: React.FC<ProfileProps> = ({ profileId }) => {
         className={`flex min-h-0 min-w-0 flex-1 flex-col ${isAndroid ? "gap-2" : "gap-5"}`}
         data-home-sections
       >
+        {appearance?.banner && (
+          <LegacyBanner
+            appearance={appearance}
+            order={
+              appearance.bannerPosition === "top" ? -1 : homePresentation.order.indexOf("logs")
+            }
+          />
+        )}
         <div
           className="min-w-0 shrink-0 empty:hidden"
           hidden={!homePresentation.visible.shortcuts}

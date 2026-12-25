@@ -2204,5 +2204,32 @@
       "docs/content/docs/zh/features/system.mdx": "3a0f95a3024f78258b64bc59ddcc79a6367fe0805f24b38a14fc0447a347b5c6",
       "docs/content/docs/zh/reference/client-api.mdx": "5645d4cb9cd21ddee1f28b0f2f3de3165ebc78d0500ad4e99c63b9bbf4b7ccbd"
     }
+  },
+  "appearanceSupplement": {
+    "checkedAt": "2026-12-26",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Desktop and Android preferences open the optional client appearance plugin and share a local image picker. The appearance pack uses a separate download and storage key. The installer, update channel and backend controls are unchanged.",
+      "Desktop preferences keep the lightweight tray controls alongside the optional appearance plugin. DesktopTrayProvider owns tray configuration and GlobalAppearanceEffects restores the local appearance pack."
+    ],
+    "sources": [
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "8f4751bdc94bce79f857eec34d97e0fc3f79a0e8",
+        "sha256": "0152feb12cab156443d12df3d4ae9a90bf72b4cf18725e4da4dd101a394034db",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "8f4751bdc94bce79f857eec34d97e0fc3f79a0e8",
+        "sha256": "1b91c990a037838546d1d4c3c6865f76e09be7ba373c0188e1d85d86530b0f50",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "5a9fb09555d338383643e74ce8df5dc4cc0c2d038db971b6e903142accf36f7b",
+      "docs/content/docs/zh/features/system.mdx": "726c2e73e986e9ab90fa49741a02d5292c10158bb5bafc77a82c0167ccea7db2"
+    }
   }
 }

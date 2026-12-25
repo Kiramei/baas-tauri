@@ -1,4 +1,5 @@
-import { Image, Map, Power, Puzzle } from "lucide-react";
+import { Download, Image, Map as MapIcon, Palette, Power, Puzzle } from "lucide-react";
+import { LEGACY_APPEARANCE_ID } from "@/shared/LegacyAppearance";
 import { useAppTranslation } from "@/shared/useAppTranslation";
 import { FormSelect } from "@/components/ui/FormSelect";
 import { SearchInput } from "@/components/ui/SearchInput";
@@ -7,9 +8,16 @@ import { WorkspaceNavigationItem } from "./WorkspaceNavigationItem";
 import { AUTO_PUSH_PLUGIN_ID } from "@/features/autoPushSettings";
 import { RESTORE_ARTWORK_PLUGIN_ID } from "@/components/plugins/RestoreArtworkPlugin";
 
+const pluginIcons = new Map([
+  [AUTO_PUSH_PLUGIN_ID, MapIcon],
+  [RESTORE_ARTWORK_PLUGIN_ID, Image],
+  [LEGACY_APPEARANCE_ID, Palette],
+]);
+
 interface PluginNavigationEntry {
   id: string;
   name: string;
+  installable?: boolean;
   enablement?: { checked: boolean; disabled: boolean };
 }
 
@@ -33,6 +41,18 @@ export function PluginNavigation({
   const { t } = useAppTranslation();
   const catalogLabel = t("plugins.catalog");
   const enableSwitch = (entry?: PluginNavigationEntry) => {
+    if (entry?.installable && !compact)
+      return (
+        <button
+          type="button"
+          className="grid h-8 w-9 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-foreground/7 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          title={t("plugins.legacy.notInstalled")}
+          aria-label={t("plugins.legacy.view")}
+          onClick={() => onSelect(entry.id)}
+        >
+          <Download size={16} aria-hidden="true" />
+        </button>
+      );
     if (!entry?.enablement) return null;
     const { checked, disabled } = entry.enablement;
     return (
@@ -114,9 +134,7 @@ export function PluginNavigation({
             return (
               <WorkspaceNavigationItem
                 key={id}
-                icon={
-                  id === AUTO_PUSH_PLUGIN_ID ? Map : id === RESTORE_ARTWORK_PLUGIN_ID ? Image : Puzzle
-                }
+                icon={pluginIcons.get(id) ?? Puzzle}
                 active={selected === id}
                 label={name}
                 action={enableSwitch(entry)}

@@ -1,5 +1,7 @@
 import { i18nKey } from "@/shared/I18nKeys";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
+import { useLegacyAppearance } from "@/shared/useLegacyAppearance";
+import { LegacyCategoryCard } from "@/components/plugins/LegacyCategoryCard";
 import {
   Amphora,
   ArrowUpFromLine,
@@ -69,8 +71,42 @@ export default function ConfigurationNavigation({
 }: ConfigurationNavigationProps) {
   const { t } = useAppTranslation();
   const navigationId = useId();
+  const appearance = useLegacyAppearance();
+  const cards = appearance?.categoryCards;
+  const strip = useRef<HTMLElement>(null);
   const sections = filterConfigurationSections(query, t, platform);
   const selectedIsVisible = sections.some(({ id }) => id === selected);
+  useLayoutEffect(() => {
+    const nav = strip.current;
+    const item = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !item) return;
+    if (item.offsetLeft < nav.scrollLeft) nav.scrollLeft = item.offsetLeft;
+    else if (item.offsetLeft + item.offsetWidth > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = item.offsetLeft + item.offsetWidth - nav.clientWidth;
+  }, [selected, query, cards, compact]);
+  const renderSection = ({ id, title }: (typeof sections)[number]) => {
+    const label = t(i18nKey(title));
+    return cards ? (
+      <LegacyCategoryCard
+        key={id}
+        id={id}
+        image={appearance.assets[id]}
+        label={label}
+        active={selected === id}
+        disabled={disabled}
+        onSelect={onSelect}
+      />
+    ) : (
+      <WorkspaceNavigationItem
+        key={id}
+        icon={sectionIcons[id]}
+        label={label}
+        active={selected === id}
+        disabled={disabled}
+        onClick={() => onSelect(id)}
+      />
+    );
+  };
 
   return (
     <div
@@ -91,14 +127,23 @@ export default function ConfigurationNavigation({
           }
         }}
         placeholder={t("configuration.search")}
-        aria-controls={compact ? undefined : navigationId}
+        aria-controls={compact && (!cards || !sections.length) ? undefined : navigationId}
         autoComplete="off"
         disabled={disabled}
         containerClassName="shrink-0 [&>svg]:size-4"
         className="pl-9"
       />
 
-      {compact ? (
+      {compact && cards && sections.length ? (
+        <nav
+          ref={strip}
+          id={navigationId}
+          aria-label={t("configuration.categories")}
+          className="relative grid auto-cols-[96px] grid-flow-col gap-2 overflow-x-auto overscroll-x-contain snap-x scroll-px-1 p-1"
+        >
+          {sections.map(renderSection)}
+        </nav>
+      ) : compact ? (
         sections.length > 0 ? (
           <FormSelect
             value={selectedIsVisible ? selected : ""}
@@ -133,17 +178,8 @@ export default function ConfigurationNavigation({
                 >
                   {group === "feature" ? t("settings.feature") : t("settings.general")}
                 </h3>
-                <div className="space-y-1">
-                  {groupSections.map(({ id, title }) => (
-                    <WorkspaceNavigationItem
-                      key={id}
-                      icon={sectionIcons[id]}
-                      label={t(i18nKey(title))}
-                      active={selected === id}
-                      disabled={disabled}
-                      onClick={() => onSelect(id)}
-                    />
-                  ))}
+                <div className={cards ? "grid grid-cols-2 gap-2 p-1" : "space-y-1"}>
+                  {groupSections.map(renderSection)}
                 </div>
               </section>
             );

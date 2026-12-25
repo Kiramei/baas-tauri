@@ -611,8 +611,8 @@ interface StoreState {
 interface Store {
   subscribe: (cb: () => void) => () => void;
   getState: () => StoreState;
-  setColor: (value: ColorValue) => void;
-  setHsv: (value: HSVColorValue) => void;
+  syncColor: (value: ColorValue, hsv?: HSVColorValue) => void;
+  setColor: (value: ColorValue, hsv?: HSVColorValue) => void;
   setOpen: (value: boolean) => void;
   setFormat: (value: ColorFormat) => void;
   notify: () => void;
@@ -722,32 +722,16 @@ function ColorPicker(props: ColorPickerProps) {
         return () => listenersRef.current.delete(cb);
       },
       getState: () => stateRef.current,
-      setColor: (value: ColorValue) => {
-        if (Object.is(stateRef.current.color, value)) return;
-
-        const prevState = { ...stateRef.current };
-        stateRef.current.color = value;
-
-        if (propsRef.current.onValueChange) {
-          const colorString = colorToString(value, prevState.format);
-          propsRef.current.onValueChange(colorString);
-        }
-
+      // A controlled value updates the swatch without reporting a user edit.
+      syncColor: (color, hsv = rgbToHsv(color)) => {
+        stateRef.current.color = color;
+        stateRef.current.hsv = hsv;
         store.notify();
       },
-      setHsv: (value: HSVColorValue) => {
-        if (Object.is(stateRef.current.hsv, value)) return;
-
-        const prevState = { ...stateRef.current };
-        stateRef.current.hsv = value;
-
-        if (propsRef.current.onValueChange) {
-          const colorValue = hsvToRgb(value);
-          const colorString = colorToString(colorValue, prevState.format);
-          propsRef.current.onValueChange(colorString);
-        }
-
-        store.notify();
+      setColor: (color, hsv) => {
+        store.syncColor(color, hsv);
+        // Rounded HSV coordinates cannot reproduce every original RGB value.
+        propsRef.current.onValueChange?.(colorToString(color, stateRef.current.format));
       },
       setOpen: (value: boolean) => {
         if (Object.is(stateRef.current.open, value)) return;
@@ -829,13 +813,9 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
 
   useIsomorphicLayoutEffect(() => {
     if (valueProp !== undefined) {
-      const currentState = store.getState();
-      const color = hexToRgb(valueProp, currentState.color.a);
-      const hsv = rgbToHsv(color);
-      store.setColor(color);
-      store.setHsv(hsv);
+      store.syncColor(hexToRgb(valueProp, store.getState().color.a));
     }
-  }, [valueProp]);
+  }, [store, valueProp]);
 
   useIsomorphicLayoutEffect(() => {
     if (openProp !== undefined) {
@@ -989,8 +969,7 @@ function ColorPickerArea(props: DivProps) {
         a: hsv?.a ?? 1,
       };
 
-      store.setHsv(newHsv);
-      store.setColor(hsvToRgb(newHsv));
+      store.setColor(hsvToRgb(newHsv), newHsv);
     },
     [hsv, store]
   );
@@ -1103,8 +1082,7 @@ function ColorPickerHueSlider(props: React.ComponentProps<typeof SliderPrimitive
         v: hsv?.v ?? 0,
         a: hsv?.a ?? 1,
       };
-      store.setHsv(newHsv);
-      store.setColor(hsvToRgb(newHsv));
+      store.setColor(hsvToRgb(newHsv), newHsv);
     },
     [hsv, store]
   );
@@ -1148,8 +1126,7 @@ function ColorPickerAlphaSlider(props: React.ComponentProps<typeof SliderPrimiti
       const alpha = (values[0] ?? 0) / 100;
       const newColor = { ...color, a: alpha };
       const newHsv = { ...hsv, a: alpha };
-      store.setColor(newColor);
-      store.setHsv(newHsv);
+      store.setColor(newColor, newHsv);
     },
     [color, hsv, store]
   );
@@ -1271,9 +1248,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
       if (result.sRGBHex) {
         const currentAlpha = color?.a ?? 1;
         const newColor = hexToRgb(result.sRGBHex, currentAlpha);
-        const newHsv = rgbToHsv(newColor);
         store.setColor(newColor);
-        store.setHsv(newHsv);
       }
     } catch (error) {
       console.warn("EyeDropper error:", error);
@@ -1371,9 +1346,7 @@ function ColorPickerInput(props: ColorPickerInputProps) {
   /** Handles the on color change interaction. */
   const onColorChange = React.useCallback(
     (newColor: ColorValue) => {
-      const newHsv = rgbToHsv(newColor);
       store.setColor(newColor);
-      store.setHsv(newHsv);
     },
     [store]
   );
