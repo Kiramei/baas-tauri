@@ -19,6 +19,10 @@ import {
 } from "@/components/configuration/ConfigurationControls";
 import { PluginNavigation } from "@/components/layout/PluginNavigation";
 import { useWindowLayout } from "@/context/WindowLayoutProvider";
+import { useSetUISettings, useUISetting } from "@/context/UISettingsProvider";
+import { LEGACY_APPEARANCE_ID, patchLegacyAppearance } from "@/shared/LegacyAppearance";
+import { isLegacyPackFile, useLegacyPack } from "@/shared/useLegacyAppearance";
+import LegacyAppearancePlugin from "@/components/plugins/LegacyAppearancePlugin";
 import AutoPushEditor, { isInlineAutoPushAction } from "@/components/plugins/AutoPushEditor";
 import RestoreArtworkPlugin, {
   RESTORE_ARTWORK_PLUGIN_ID,
@@ -858,6 +862,9 @@ function PluginsWorkspaceContent({
   request?: PluginRequester;
 }) {
   const { t, i18n } = useTranslation();
+  const legacyEnabled = useUISetting((state) => state.legacyAppearance?.enabled ?? false);
+  const { assets, busy: legacyBusy } = useLegacyPack();
+  const setUiSettings = useSetUISettings();
   const autosave = useMemo(
     () =>
       new PluginSettingsAutosave((revision, values) =>
@@ -984,6 +991,12 @@ function PluginsWorkspaceContent({
       plugin: null,
     });
   }
+  entries.push({
+    id: LEGACY_APPEARANCE_ID,
+    name: t("plugins.legacy.title"),
+    description: t("plugins.legacy.description"),
+    plugin: null,
+  });
   const plugins = entries.filter(({ id, name, description, plugin }) =>
     `${id} ${name} ${description} ${plugin?.author ?? ""}`
       .toLocaleLowerCase()
@@ -1061,6 +1074,12 @@ function PluginsWorkspaceContent({
     setError(null);
     try {
       if (!file.size || file.size > 10 * 1024 * 1024) throw new Error(t("plugins.archiveSize"));
+      if (await isLegacyPackFile(file)) {
+        setQuery("");
+        setSelectedId(LEGACY_APPEARANCE_ID);
+        await useLegacyPack.getState().install(file);
+        return;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       await request("install_plugin", undefined, { filename: file.name }, bytes);
       if (live.current) refresh();
@@ -1074,15 +1093,25 @@ function PluginsWorkspaceContent({
     plugins: plugins.map(({ id, name, plugin }) => ({
       id,
       name,
+      installable: id === LEGACY_APPEARANCE_ID && !assets,
       enablement: plugin
         ? { checked: plugin.enabled, disabled: toggleDisabled(plugin) }
-        : undefined,
+        : id === LEGACY_APPEARANCE_ID && assets
+          ? { checked: legacyEnabled, disabled: legacyBusy }
+          : undefined,
     })),
     selected: selected?.id ?? "",
     query,
     onQueryChange: setQuery,
     onSelect: setSelectedId,
     onToggle: (id: string) => {
+      if (id === LEGACY_APPEARANCE_ID) {
+        if (!assets || legacyBusy) return;
+        setUiSettings((state) =>
+          patchLegacyAppearance(state, { enabled: !state.legacyAppearance?.enabled })
+        );
+        return;
+      }
       const plugin = catalog?.plugins.find((item) => item.id === id);
       if (!plugin || toggleDisabled(plugin)) return;
       if (plugin.source === "external" && !plugin.enabled && !plugin.trusted) {
@@ -1149,7 +1178,7 @@ function PluginsWorkspaceContent({
           ))}
         </div>
       ) : null}
-      {loading && !catalog ? (
+      {loading && !catalog && selected?.id !== LEGACY_APPEARANCE_ID ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           {t("plugins.loading")}
@@ -1162,7 +1191,9 @@ function PluginsWorkspaceContent({
           </div>
           {selected && (
             <div ref={detailScroll} className="plugin-detail-scroll" data-plugin-detail-scroll>
-              {selected.plugin ? (
+              {selected.id === LEGACY_APPEARANCE_ID ? (
+                <LegacyAppearancePlugin />
+              ) : selected.plugin ? (
                 <PluginDetail
                   key={selected.id}
                   plugin={selected.plugin}

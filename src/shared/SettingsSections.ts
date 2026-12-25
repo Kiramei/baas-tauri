@@ -19,6 +19,8 @@ export const SETTINGS_SECTIONS = [
     id: "appearance",
     label: "settings.sections.appearance",
     keywords: [
+      "plugins.legacy.title",
+      "plugins.legacy.description",
       "common.theme",
       "settings.ui.themeColor",
       "settings.ui.backgroundImage",

@@ -5,6 +5,7 @@ import { AuthPhase, ControlConnection, ControlSessionBundle } from "@/shared/Sec
 import type { BackendConnection, BackendTransportMode } from "@/transport/types";
 import type { SettingsSection } from "@/shared/SettingsSections";
 import type { ApplicationShortcutOverrides } from "@/shared/ApplicationShortcuts";
+import type { LegacyAppearance } from "@/shared/LegacyAppearance";
 
 export interface ConfigProfile {
   id: string;
@@ -29,6 +30,7 @@ export interface UISettings {
   lang: string;
   theme: string;
   themeColor: string;
+  legacyAppearance?: LegacyAppearance;
   backgroundImageBase64: string | null;
   backgroundImageOpacity: number;
   zoomScale: number;
