@@ -5,6 +5,16 @@ description: BAAS Tauri release notes, affected areas, upgrade guidance, and tro
 
 This page tracks BAAS Tauri changes across the desktop client, Android client, updater, docs site, and runtime integration. When an issue appears after upgrading, first confirm the version, then check the affected areas and upgrade notes below.
 
+## Client 0.0.16
+
+[Download 0.0.16](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.16) · [BAASX 0.1.11](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.11)
+
+- **Desktop** can release the UI from the tray in lightweight mode while tasks keep running. Reopen the window to reconnect. The optional BA appearance pack is available in [Plugins](../features/plugins).
+- **Lessons and BAASX** retain counts and tiers for matching area names. New areas start at zero. Review and save changes in the client's [Lesson settings](../features/lesson) to resume lessons and ticket purchases. Both tables in BAASX are read-only until then.
+- **Total Assault** adds three play modes, ticket reservations and season status. Check the play mode and unfinished battle setting after upgrading.
+- **Android Global** profiles can select the [in-game text language](../features/script#android) for OCR. Update the scripts before using the new settings.
+- **Installation and updates** now protect backend files and profiles when restarting after an in-place installation. If the script updater cannot read the checkout, it stops and keeps the directory intact.
+
 ## Client 0.0.15
 
 [Download 0.0.15](https://github.com/Kiramei/baas-tauri/releases/tag/0.0.15) · [BAASX 0.1.10](https://github.com/Kiramei/baas-tauri/releases/tag/baasx-0.1.10)

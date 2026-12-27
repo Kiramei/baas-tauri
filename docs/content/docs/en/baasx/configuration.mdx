@@ -96,7 +96,9 @@ Open **Configuration → Lessons**. Area settings use two tables:
 | Lesson counts           | Requested count for each area              | `lesson_times`                       |
 | Lesson areas · Priority | Each area's tier selection and saved order | `lesson_each_region_object_priority` |
 
-Rows use the full area catalog for the profile's server. Older, shorter arrays still expose the missing areas: a new area defaults to count `1` and all four tiers. Existing zero counts, empty tier selections and saved order remain intact. If saved arrays extend beyond the current catalog, the extra rows are retained. Opening a table alone does not write these defaults.
+Starting with BAASX 0.1.11, both tables keep the saved area names and become read-only while a lesson review is pending. Open the same profile in the graphical client, review and save the changes under [Configuration → Lessons](../features/lesson), then reopen the tables in BAASX. Matching areas retain their counts and tiers. New areas start at `0`.
+
+On older backends without `lesson_region_catalog`, missing rows still default to count `1` and all four tiers. Existing zero counts, empty tier selections, saved order and extra rows remain intact. Opening a table alone does not write these defaults.
 
 ### Change an Area's Count
 
