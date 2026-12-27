@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
+import { copyBrowserText } from "@/shared/BrowserClipboard";
+import { contextMenuShortcutLabels, shouldUseCustomContextMenu } from "@/shared/ContextMenuPolicy";
 
 type MenuState = {
   x: number;
@@ -99,11 +101,14 @@ const GlobalContextMenu: React.FC = () => {
   const [menu, setMenu] = React.useState<MenuState | null>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const focusBeforeMenu = React.useRef<HTMLElement | null>(null);
+  const platform = typeof navigator === "undefined" ? "" : navigator.platform || "";
+  const enabled = shouldUseCustomContextMenu(__WITH_TAURI__, __WITH_ANDROID__, platform);
+  const shortcuts = contextMenuShortcutLabels(platform);
 
   const close = React.useCallback(() => setMenu(null), []);
 
   React.useEffect(() => {
-    if (__WITH_ANDROID__) return;
+    if (!enabled) return;
     const onContextMenu = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest("[data-context-menu]")) {
@@ -142,7 +147,7 @@ const GlobalContextMenu: React.FC = () => {
       window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("blur", close);
     };
-  }, [close]);
+  }, [close, enabled]);
 
   React.useLayoutEffect(() => {
     const element = menuRef.current;
@@ -178,7 +183,7 @@ const GlobalContextMenu: React.FC = () => {
 
   const copySelection = async () => {
     if (!menu?.selectedText) return;
-    await navigator.clipboard?.writeText(menu.selectedText);
+    await copyBrowserText(menu.selectedText);
     close();
     focusBeforeMenu.current?.focus({ preventScroll: true });
   };
@@ -196,7 +201,7 @@ const GlobalContextMenu: React.FC = () => {
 
   const canPaste = Boolean(menu && getEditableElement(menu.target));
 
-  if (__WITH_ANDROID__) return null;
+  if (!enabled) return null;
 
   return createPortal(
     <AnimatePresence>
@@ -221,7 +226,7 @@ const GlobalContextMenu: React.FC = () => {
               onClick={() => void copySelection()}
             >
               {t("contextMenu.copy")}
-              <span className="text-[12px] text-muted-foreground">Ctrl+C</span>
+              <span className="text-[12px] text-muted-foreground">{shortcuts.copy}</span>
             </button>
           )}
           {canPaste && (
@@ -232,7 +237,7 @@ const GlobalContextMenu: React.FC = () => {
               onClick={() => void pasteClipboard()}
             >
               {t("contextMenu.paste")}
-              <span className="text-[12px] text-muted-foreground">Ctrl+V</span>
+              <span className="text-[12px] text-muted-foreground">{shortcuts.paste}</span>
             </button>
           )}
         </motion.div>

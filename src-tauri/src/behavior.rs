@@ -17,10 +17,15 @@ use tauri::{
 use tauri::{App, AppHandle, Manager, State};
 
 #[cfg(not(mobile))]
+#[path = "lightweight.rs"]
+pub mod lightweight;
+
+#[cfg(not(mobile))]
 #[derive(Default)]
 pub struct BehaviorState {
     pub tray_enabled: bool,
     pub minimize_to_tray: AtomicBool,
+    lifecycle: Mutex<lightweight::Lifecycle>,
     tray_menu: Mutex<Option<TrayMenuItems>>,
     initial_window_reveal: OnceLock<()>,
 }
@@ -34,6 +39,9 @@ pub struct TrayMenuItems {
     language: Language,
     show_item: MenuItem<tauri::Wry>,
     hide_item: MenuItem<tauri::Wry>,
+    lightweight_item: MenuItem<tauri::Wry>,
+    #[cfg(target_os = "macos")]
+    menu: Menu<tauri::Wry>,
     quit_item: MenuItem<tauri::Wry>,
 }
 
@@ -44,8 +52,29 @@ impl BehaviorState {
         Self {
             tray_enabled: tray_menu.is_some(),
             minimize_to_tray: AtomicBool::new(false),
+            lifecycle: Mutex::default(),
             tray_menu: Mutex::new(tray_menu),
             initial_window_reveal: OnceLock::new(),
+        }
+    }
+
+    fn set_workspace_ready(&self, ready: bool) {
+        if let Some(menu) = self.tray_menu.lock().unwrap().as_ref() {
+            let _ = menu.lightweight_item.set_enabled(ready);
+        }
+    }
+
+    // The detached AppKit menu normally needs a window to anchor it.
+    #[cfg(target_os = "macos")]
+    fn attach_sleep_menu(&self, app: &AppHandle, sleeping: bool) {
+        if let Some(tray) = app.tray_by_id("main") {
+            let menu = self
+                .tray_menu
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|items| items.menu.clone());
+            let _ = tray.set_menu(menu.filter(|_| sleeping));
         }
     }
 
@@ -69,10 +98,13 @@ impl BehaviorState {
         menu.quit_item
             .set_text(labels.exit)
             .map_err(|error| error.to_string())?;
-        menu.language = language;
         menu.hide_item
             .set_text(labels.hide_main_window)
             .map_err(|error| error.to_string())?;
+        menu.lightweight_item
+            .set_text(labels.lightweight_mode)
+            .map_err(|error| error.to_string())?;
+        menu.language = language;
 
         Ok(())
     }
@@ -80,15 +112,21 @@ impl BehaviorState {
 
 /// Frontend persists this preference and reapplies it after startup.
 #[tauri::command]
-pub fn set_minimize_to_tray(state: State<'_, BehaviorState>, enabled: bool) -> bool {
+pub fn set_minimize_to_tray(
+    state: State<'_, BehaviorState>,
+    enabled: bool,
+    lightweight_delay: Option<u32>,
+) -> bool {
     #[cfg(not(mobile))]
     {
         state.minimize_to_tray.store(enabled, Ordering::Relaxed);
+        state.lifecycle.lock().unwrap().configure(lightweight_delay);
+        state.set_workspace_ready(true);
         state.tray_enabled
     }
     #[cfg(mobile)]
     {
-        let _ = (state, enabled);
+        let _ = (state, enabled, lightweight_delay);
         false
     }
 }
@@ -98,12 +136,17 @@ pub fn handle_main_window_event(window: &tauri::Window, event: &tauri::WindowEve
     if window.label() != "main" {
         return;
     }
-    let state = window.state::<BehaviorState>();
+    let Some(state) = window.try_state::<BehaviorState>() else {
+        return;
+    };
     if !state.tray_enabled || !state.minimize_to_tray.load(Ordering::Relaxed) {
         return;
     }
-    if matches!(event, tauri::WindowEvent::Resized(_)) && window.is_minimized().unwrap_or(false) {
-        let _ = window.hide();
+    if matches!(event, tauri::WindowEvent::Resized(_))
+        && window.is_minimized().unwrap_or(false)
+        && window.hide().is_ok()
+    {
+        lightweight::hidden(window.app_handle());
     }
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         system_log(
@@ -114,12 +157,16 @@ pub fn handle_main_window_event(window: &tauri::Window, event: &tauri::WindowEve
         // If hiding fails, leave the original close operation available.
         if window.hide().is_ok() {
             api.prevent_close();
+            lightweight::hidden(window.app_handle());
         }
     }
 }
 
 #[cfg(not(mobile))]
 pub fn show_main_window(app: &AppHandle) {
+    if !lightweight::show_or_restore(app) {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -131,9 +178,18 @@ pub fn show_main_window(app: &AppHandle) {
 pub fn toggle_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
-            let _ = window.hide();
-        } else {
-            show_main_window(app);
+            hide_main_window(app);
+            return;
+        }
+    }
+    show_main_window(app);
+}
+
+#[cfg(not(mobile))]
+fn hide_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.hide().is_ok() {
+            lightweight::hidden(app);
         }
     }
 }
@@ -193,7 +249,14 @@ pub fn inject_tray_icon(app: &mut App) -> Result<TrayMenuItems, Box<dyn Error>> 
     let show_i = MenuItem::with_id(app, "show", labels.show_main_window, true, None::<&str>)?;
     let quit_i = MenuItem::with_id(app, "quit", labels.exit, true, None::<&str>)?;
     let hide_i = MenuItem::with_id(app, "hide", labels.hide_main_window, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show_i, &hide_i, &quit_i])?;
+    let lightweight_i = MenuItem::with_id(
+        app,
+        "lightweight",
+        labels.lightweight_mode,
+        false,
+        None::<&str>,
+    )?;
+    let menu = Menu::with_items(app, &[&show_i, &hide_i, &lightweight_i, &quit_i])?;
 
     #[cfg(target_os = "macos")]
     let tray_icon = tauri::image::Image::new(include_bytes!("../icons/tray-macos.rgba"), 44, 44);
@@ -203,7 +266,7 @@ pub fn inject_tray_icon(app: &mut App) -> Result<TrayMenuItems, Box<dyn Error>> 
         .ok_or("Missing application tray icon")?
         .clone();
 
-    let tray = TrayIconBuilder::new()
+    let tray = TrayIconBuilder::with_id("main")
         .icon(tray_icon)
         .icon_as_template(cfg!(target_os = "macos"))
         .show_menu_on_left_click(false)
@@ -214,15 +277,14 @@ pub fn inject_tray_icon(app: &mut App) -> Result<TrayMenuItems, Box<dyn Error>> 
             "quit" => {
                 app.exit(0);
             }
-            "hide" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
-            }
+            "hide" => hide_main_window(app),
+            "lightweight" => lightweight::request(app),
             _ => {}
         });
     #[cfg(not(target_os = "macos"))]
     let tray = tray.menu(&menu);
+    #[cfg(target_os = "macos")]
+    let sleep_menu = menu.clone();
 
     tray.on_tray_icon_event(move |tray, event| match event {
         TrayIconEvent::Click {
@@ -291,12 +353,15 @@ pub fn inject_tray_icon(app: &mut App) -> Result<TrayMenuItems, Box<dyn Error>> 
         language,
         show_item: show_i,
         hide_item: hide_i,
+        lightweight_item: lightweight_i,
+        #[cfg(target_os = "macos")]
+        menu: sleep_menu,
         quit_item: quit_i,
     })
 }
 
 /// Handles the disable f5 press event workflow.
-pub fn disable_f5_press_event(app: &mut App) {
+pub fn disable_f5_press_event(app: &impl Manager<tauri::Wry>) {
     let _win = app
         .get_webview_window("main")
         .expect("window 'main' not found");

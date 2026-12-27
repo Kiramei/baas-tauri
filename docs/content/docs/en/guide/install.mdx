@@ -80,11 +80,11 @@ There are two desktop modes:
 | Mode           | Directory and persistence                                                                                                                                                                                                                    |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Normal install | Type the backend directory or use the folder button. Cancelling the folder picker retains the current value. The selected root is remembered as `base_dir` in app-data `.app_storage.json`; its updater configuration is `<root>/setup.toml` |
-| Portable       | An existing `setup.toml` beside the executable activates portable mode. The displayed directory is read-only, `baas_root_path` is normalized to `"."`, and `.app_storage.json` stays beside the executable                                   |
+| Portable       | An adjacent `setup.toml` enables portable mode unless Windows identifies a registered installation. The folder is read-only in setup. The adjacent `.app_storage.json` keeps `base_dir` set to `"."` so the directory can move. |
 
-The screenshot is **portable**, not a normal-install folder-picker demonstration. Do not create an adjacent `setup.toml` merely to experiment with a normal installation: it changes mode. Moving portable files separately can break code/runtime/configuration relationships.
+The screenshot shows **portable mode**. Move the application, backend, runtime and settings together. A registered Windows installation can select a backend even when the old backend shares its folder. If AppData has no settings store yet, the installed client can reuse the existing `.app_storage.json` next to `setup.toml` beside the executable.
 
-Normal Windows defaults to the current working directory, macOS to an app-adjacent BAAS directory, and Linux to `~/.baas`. Choose a stable writable location, not a source checkout with edits you need to keep. Repository updates can replace tracked code; back up profiles and local work first. Changing the selected root does not migrate old profiles automatically.
+Normal Windows installations default to the client directory, macOS to an app-adjacent BAAS directory, and Linux to `~/.baas`. Choose a stable writable location. Repository updates can replace tracked code. Back up profiles and local work first. Changing the selected root does not migrate old profiles automatically.
 
 If a remembered normal root still exists and is nonempty, or the app is portable, startup proceeds into the workflow automatically. Nonempty is **not** validation of a working backend. An invalid old directory can therefore produce a setup failure rather than the first-run form.
 

@@ -40,7 +40,9 @@ snapshot.entries;
 | `native_window_controls_set_blocked` | `{ blocked }` | 更新原生窗口控制的阻塞状态。 |
 | `set_backend_locale` | `{ lang }` | 更新桌面宿主与托盘语言；移动端实现为空操作。 |
 | `open_backend_config_folder` | 可选布尔值 `logs` | 打开受管理后端的配置目录。传入 `true` 时打开其中的 `logs` 日志目录。 |
-| `set_minimize_to_tray` | `{ enabled }` | 返回托盘处理是否可用，移动端返回 `false`。 |
+| `set_minimize_to_tray` | `{ enabled, lightweightDelay? }` | 返回托盘是否可用，移动端返回 `false`。隐藏后的延时以分钟计，省略时仅手动进入，传 `0` 时立即进入。 |
+| `enter_lightweight_mode` | `{ generation? }` | 仅桌面。保存编辑后释放主窗口，保留后端进程。托盘与定时请求回传 `desktop://lightweight` 携带的序号。请求已过期或托盘不可用时返回 `false`。 |
+| `lightweight_resume` | 无 | 仅桌面。窗口重建后首次调用返回 `true`。启动页在运行安装流程前读取此标记，重新认证并连接原后端，跳过调度器自启。 |
 | `shortcut_apply_bindings` | `{ bindings }` | 注册桌面全局快捷键，Android 将启用的绑定列入拒绝报告。 |
 | `open_main_devtools` | 无 | 打开桌面 WebView 开发工具，Android 为空操作。 |
 

@@ -157,9 +157,7 @@
   min-height: 32px;
 }
 .settings-opacity {
-  margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid var(--border);
 }
 .settings-version-fields {
   display: grid;
@@ -232,8 +230,7 @@
 .settings-card > .settings-version-footer,
 .settings-card > .stage-plan-section,
 .settings-card > .settings-update-form > div:first-child,
-.settings-card > .settings-update-form > .settings-row,
-.settings-card .settings-opacity {
+.settings-card > .settings-update-form > .settings-row {
   margin-inline: calc(-1 * var(--settings-card-inset));
   padding-inline: var(--settings-card-inset);
 }
@@ -301,7 +298,6 @@
     border-bottom-color: color-mix(in srgb, var(--border) 65%, transparent);
   }
   .settings-block + .settings-block,
-  .settings-opacity,
   .settings-version-footer {
     border-top-color: color-mix(in srgb, var(--border) 65%, transparent);
   }

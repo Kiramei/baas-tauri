@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-19T06:24:14.957Z",
+  "checkedAt": "2026-12-25T17:56:47.738Z",
   "cases": 8,
   "failures": 0,
   "testedSources": {
@@ -17,11 +17,11 @@
     "docs/app/layout.tsx": "fefd0048b1c85f0fa63082422352bcd38cf4f3cb3fcc53bb951a529ed7056314",
     "docs/lib/locale.ts": "793a12cf1116e88a11c0d6a0b74320226bff7e6d4dada0151ba8845ee201b8a2",
     "docs/lib/ui-translations.ts": "cc7c87abbb0e31c1cf8467d608b3ef81dc141a6d034483ec64938011f9f03448",
-    "docs/content/docs/zh/reference/updater-internals.mdx": "2d18c103389dea4d1a801e7f32bbc949a1e3863de416cb7c67e3fdf759b1fae1",
-    "docs/content/docs/en/reference/updater-internals.mdx": "f917ec361bdbbbc0bf1ddfdd31760c2183c52e32f7184674b1d71bcf34d7139e"
+    "docs/content/docs/zh/reference/updater-internals.mdx": "1fe24da2bb583701b480bb9c420fc16e83c8647e693d4150b6e49ea099bf8420",
+    "docs/content/docs/en/reference/updater-internals.mdx": "8fefcb9a694081cdc269ca56232247a7a272a358cbfe4ba08197ea887ec0c7ee"
   },
-  "searchIndexPath": "search-index/076cc7a89839fb2e10a7143d4634761831b6468f9c7d18df62e6e5559cd51b8f.json",
-  "searchIndexSha256": "4fbde0cc22d8851b14542fb1ecfe198e7bddd81a8337dda5ff79c18bd2ffd287",
+  "searchIndexPath": "search-index/1c7941908a87c9ba34b43dd2042d28f62d36c71d00e2c07c5537aab6e7d975d2.json",
+  "searchIndexSha256": "8de82ebff6190315e071d4ec98ab651e0872cf281f6f6b76e22ed991565772f7",
   "results": [
     {
       "locale": "zh",

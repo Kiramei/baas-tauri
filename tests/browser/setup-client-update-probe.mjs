@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL });
-async function testSetupUpdate(configured) {
+async function testSetupUpdate(configured, portable = false) {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript((configured) => {
+  await page.addInitScript(({ configured, portable }) => {
     let callbackId = 0;
     window.nativeCalls = [];
+    window.installPaths = {};
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
@@ -21,6 +22,9 @@ async function testSetupUpdate(configured) {
         switch (command) {
           case "plugin:event|listen":
             return args.handler;
+          case "plugin:store|set":
+            if (args.key === "base_dir") window.installPaths.stored = args.value;
+            return;
           case "plugin:store|get":
             return [null, false];
           case "plugin:store|keys":
@@ -29,11 +33,15 @@ async function testSetupUpdate(configured) {
           case "plugin:app|version":
             return "0.1.0";
           case "updater_get_storage_state":
-            return { storePath: "/fixture/store.json", portable: false };
+            return { storePath: "/fixture/store.json", portable };
           case "updater_terminal_snapshot":
             return {};
           case "updater_update_config":
-            return { general: {} };
+            window.installPaths.config = args.request.baasRootPath;
+            return { general: {}, paths: { baas_root_path: "/fixture" } };
+          case "updater_start_workflow":
+            window.installPaths.workflow = args.request.installPath;
+            return null;
           case "updater_get_startup_state":
             return {
               configPath: "/fixture/setup.toml",
@@ -41,7 +49,7 @@ async function testSetupUpdate(configured) {
               defaultInstallPath: "/fixture",
               installPath: "/fixture",
               baasRootExistsNonEmpty: configured,
-              portable: false,
+              portable,
             };
           case "tauri_client_check_update":
             return {
@@ -62,10 +70,15 @@ async function testSetupUpdate(configured) {
         }
       },
     };
-  }, configured);
+  }, { configured, portable });
   await page.goto(process.env.FIXTURE_ORIGIN || "http://127.0.0.1:8191");
   if (configured) {
     await page.waitForFunction(() => window.nativeCalls.includes("updater_start_workflow"));
+    assert.deepEqual(await page.evaluate(() => window.installPaths), {
+      stored: portable ? "." : "/fixture",
+      config: "/fixture",
+      workflow: "/fixture",
+    });
     await page.getByRole("button", { name: "Back to setup" }).click();
   }
   const installer = page.locator('[data-installer-phase="settings"]');
@@ -104,6 +117,7 @@ async function testSetupUpdate(configured) {
 try {
   await testSetupUpdate(false);
   await testSetupUpdate(true);
+  await testSetupUpdate(true, true);
   console.log("PASS client updates from fresh setup and an interrupted backend startup");
 } finally {
   await browser.close();

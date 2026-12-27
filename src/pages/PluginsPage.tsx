@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -18,6 +19,10 @@ import {
 } from "@/components/configuration/ConfigurationControls";
 import { PluginNavigation } from "@/components/layout/PluginNavigation";
 import { useWindowLayout } from "@/context/WindowLayoutProvider";
+import { useSetUISettings, useUISetting } from "@/context/UISettingsProvider";
+import { LEGACY_APPEARANCE_ID, patchLegacyAppearance } from "@/shared/LegacyAppearance";
+import { isLegacyPackFile, useLegacyPack } from "@/shared/useLegacyAppearance";
+import LegacyAppearancePlugin from "@/components/plugins/LegacyAppearancePlugin";
 import AutoPushEditor, { isInlineAutoPushAction } from "@/components/plugins/AutoPushEditor";
 import RestoreArtworkPlugin, {
   RESTORE_ARTWORK_PLUGIN_ID,
@@ -40,6 +45,7 @@ import { InventoryToolResult } from "@/components/plugins/InventoryTool";
 import HoardToolResult from "@/components/plugins/HoardToolResult";
 import EquipmentToolResult from "@/components/plugins/EquipmentToolResult";
 import { PluginSettingsAutosave } from "@/shared/PluginSettingsAutosave";
+import { beforeLightweightMode } from "@/shared/LightweightMode";
 import { isBuiltinTool, isDeviceAction, jsonRecord } from "@/shared/PluginTools";
 import {
   hoardActionInput,
@@ -248,10 +254,12 @@ function JobPanel({
   onChange,
   schema,
   plugin,
+  children,
 }: {
   job: PluginJob;
   schema?: PluginSchema;
   plugin: PluginDescriptor;
+  children?: ReactNode;
   configId: string;
   request: PluginRequester;
   onChange: (job: PluginJob) => void;
@@ -362,6 +370,7 @@ function JobPanel({
             ) : null}
           </div>
         )}
+        {children}
       </SettingsGroup>
     </div>
   );
@@ -506,6 +515,19 @@ function PluginDetail({
     (!autoPush && settingsDirty) ||
     (autoPush && settingsIssues.length > 0) ||
     (hasSettings && !settings);
+  // Older hosts report a generic device failure on Quest. Only the player can
+  // confirm that starting a separate event run is appropriate.
+  const eventMission =
+    structuredPush &&
+    job?.state === "failed" &&
+    job.action_id === "current_stage" &&
+    job.error?.code === "DEVICE_TASK_FAILED" &&
+    plugin.actions.find(
+      (action) =>
+        action.id === "activity_mission" &&
+        isInlineAutoPushAction(action) &&
+        validatePluginValue(action.input_schema, {}).length === 0
+    );
   const runAction = async (action: PluginAction, input: JsonValue) => {
     if (actionsBlocked) return;
     const finish = beginOperation(plugin.id);
@@ -767,7 +789,24 @@ function PluginDetail({
           request={request}
           onChange={onJob}
           schema={plugin.actions.find((action) => action.id === job.action_id)?.output_schema}
-        />
+        >
+          {eventMission && (
+            <SettingsRow
+              label={t("stage.eventTab")}
+              description={t("plugins.autoPush.eventMissionFallback")}
+              className="configuration-row-responsive"
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={actionsBlocked}
+                onClick={() => void runAction(eventMission, {})}
+              >
+                {pluginText(eventMission.name, i18n.language)}
+              </Button>
+            </SettingsRow>
+          )}
+        </JobPanel>
       )}
       <SettingsGroup title={t("plugins.details")}>
         <SettingsRow
@@ -824,6 +863,9 @@ function PluginsWorkspaceContent({
   request?: PluginRequester;
 }) {
   const { t, i18n } = useTranslation();
+  const legacyEnabled = useUISetting((state) => state.legacyAppearance?.enabled ?? false);
+  const { assets, busy: legacyBusy } = useLegacyPack();
+  const setUiSettings = useSetUISettings();
   const autosave = useMemo(
     () =>
       new PluginSettingsAutosave((revision, values) =>
@@ -837,6 +879,7 @@ function PluginsWorkspaceContent({
   );
   useEffect(() => {
     const flush = () => void autosave.flush();
+    const unsubscribe = beforeLightweightMode(() => autosave.flush());
     const flushWhenHidden = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -844,6 +887,7 @@ function PluginsWorkspaceContent({
     document.addEventListener("visibilitychange", flushWhenHidden);
     return () => {
       window.removeEventListener("pagehide", flush);
+      unsubscribe();
       document.removeEventListener("visibilitychange", flushWhenHidden);
       flush();
     };
@@ -950,6 +994,12 @@ function PluginsWorkspaceContent({
       plugin: null,
     });
   }
+  entries.push({
+    id: LEGACY_APPEARANCE_ID,
+    name: t("plugins.legacy.title"),
+    description: t("plugins.legacy.description"),
+    plugin: null,
+  });
   const plugins = entries.filter(({ id, name, description, plugin }) =>
     `${id} ${name} ${description} ${plugin?.author ?? ""}`
       .toLocaleLowerCase()
@@ -1027,6 +1077,12 @@ function PluginsWorkspaceContent({
     setError(null);
     try {
       if (!file.size || file.size > 10 * 1024 * 1024) throw new Error(t("plugins.archiveSize"));
+      if (await isLegacyPackFile(file)) {
+        setQuery("");
+        setSelectedId(LEGACY_APPEARANCE_ID);
+        await useLegacyPack.getState().install(file);
+        return;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       await request("install_plugin", undefined, { filename: file.name }, bytes);
       if (live.current) refresh();
@@ -1040,15 +1096,25 @@ function PluginsWorkspaceContent({
     plugins: plugins.map(({ id, name, plugin }) => ({
       id,
       name,
+      installable: id === LEGACY_APPEARANCE_ID && !assets,
       enablement: plugin
         ? { checked: plugin.enabled, disabled: toggleDisabled(plugin) }
-        : undefined,
+        : id === LEGACY_APPEARANCE_ID && assets
+          ? { checked: legacyEnabled, disabled: legacyBusy }
+          : undefined,
     })),
     selected: selected?.id ?? "",
     query,
     onQueryChange: setQuery,
     onSelect: setSelectedId,
     onToggle: (id: string) => {
+      if (id === LEGACY_APPEARANCE_ID) {
+        if (!assets || legacyBusy) return;
+        setUiSettings((state) =>
+          patchLegacyAppearance(state, { enabled: !state.legacyAppearance?.enabled })
+        );
+        return;
+      }
       const plugin = catalog?.plugins.find((item) => item.id === id);
       if (!plugin || toggleDisabled(plugin)) return;
       if (plugin.source === "external" && !plugin.enabled && !plugin.trusted) {
@@ -1115,7 +1181,7 @@ function PluginsWorkspaceContent({
           ))}
         </div>
       ) : null}
-      {loading && !catalog ? (
+      {loading && !catalog && selected?.id !== LEGACY_APPEARANCE_ID ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           {t("plugins.loading")}
@@ -1128,7 +1194,9 @@ function PluginsWorkspaceContent({
           </div>
           {selected && (
             <div ref={detailScroll} className="plugin-detail-scroll" data-plugin-detail-scroll>
-              {selected.plugin ? (
+              {selected.id === LEGACY_APPEARANCE_ID ? (
+                <LegacyAppearancePlugin />
+              ) : selected.plugin ? (
                 <PluginDetail
                   key={selected.id}
                   plugin={selected.plugin}

@@ -1,5 +1,6 @@
 import React from "react";
-import { useTranslation } from "react-i18next";
+import { useAppTranslation } from "@/shared/useAppTranslation";
+import { useLegacyAppearance } from "@/shared/useLegacyAppearance";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { formatIsoToReadable } from "@/shared/GlobalUtilities";
 import { IconTooltip } from "@/components/ui/Tooltip";
@@ -18,9 +19,45 @@ const isRecordedTime = (timestamp: unknown): timestamp is number =>
   timestamp > 0 &&
   Number.isFinite(new Date(timestamp * 1000).getTime());
 
-/** A quiet, horizontally scrollable account summary, rather than eight separate cards. */
+/** Share one clock across all readings and suspend it with the home page. */
+function useReadingAge(enabled: boolean, language: string) {
+  const [now, setNow] = React.useState(Date.now);
+  const formatter = React.useMemo(
+    () =>
+      enabled && typeof Intl.RelativeTimeFormat === "function"
+        ? new Intl.RelativeTimeFormat(language, { numeric: "auto", style: "short" })
+        : null,
+    [enabled, language]
+  );
+  React.useEffect(() => {
+    if (!formatter) return;
+    const refresh = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [formatter]);
+  return (timestamp: number) => {
+    if (!formatter) return new Date(timestamp * 1000).toLocaleString(language);
+    const minutes = Math.floor((now / 1000 - timestamp) / 60);
+    if (minutes < 1) return formatter.format(0, "second");
+    if (minutes < 60) return formatter.format(-minutes, "minute");
+    if (minutes < 1440) return formatter.format(-Math.floor(minutes / 60), "hour");
+    return formatter.format(-Math.floor(minutes / 1440), "day");
+  };
+}
+
+/** A horizontally scrollable account summary. */
 const AssetsDisplay: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { t } = useTranslation();
+  const { t, language } = useAppTranslation();
+  const appearance = useLegacyAppearance();
+  const icons = appearance?.assetIcons;
+  const relativeTime = appearance?.relativeTime;
   const config = useWebSocketStore((state) => state.configStore[profileId]);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const pointerXRef = React.useRef<number | null>(null);
@@ -140,38 +177,56 @@ const AssetsDisplay: React.FC<{ profileId: string }> = ({ profileId }) => {
   const assetItems = [
     {
       name: t("property.ap"),
+      icon: "currency_icon_ap",
       value: fraction(config?.ap?.count, config?.ap?.max, config?.ap?.time),
       time: config?.ap?.time,
     },
     {
       name: t("property.credits"),
+      icon: "currency_icon_gold",
       value: amount(config?.creditpoints?.count, config?.creditpoints?.time),
       time: config?.creditpoints?.time,
     },
     {
       name: t("property.pyroxene"),
+      icon: "currency_icon_gem",
       value: amount(config?.pyroxene?.count, config?.pyroxene?.time),
       time: config?.pyroxene?.time,
     },
     {
       name: t("property.coin.arena"),
+      icon: "item_icon_arenacoin",
       value: amount(config?.tactical_challenge_coin?.count, config?.tactical_challenge_coin?.time),
       time: config?.tactical_challenge_coin?.time,
     },
     {
       name: t("property.coin.commission"),
+      icon: "item_icon_chasecoin",
       value: amount(config?.bounty_coin?.count, config?.bounty_coin?.time),
       time: config?.bounty_coin?.time,
     },
-    { name: t("property.keystone"), value: amount(holding?.Keystone) },
-    { name: t("property.keystone.piece"), value: amount(holding?.["Keystone-Piece"]) },
+    {
+      name: t("property.keystone"),
+      icon: "item_icon_craftitem_1",
+      value: amount(holding?.Keystone),
+    },
+    {
+      name: t("property.keystone.piece"),
+      icon: "item_icon_craftitem_0",
+      value: amount(holding?.["Keystone-Piece"]),
+    },
     {
       name: t("property.pass"),
+      icon: "item_icon_pass",
       value: fraction(config?._pass?.level, config?._pass?.max_level, config?._pass?.time),
       time: config?._pass?.time,
     },
   ];
 
+  const readingAge = useReadingAge(
+    !!relativeTime && assetItems.some((item) => item.value !== "—" && isRecordedTime(item.time)),
+    language
+  );
   return (
     <div
       ref={scrollRef}
@@ -184,10 +239,16 @@ const AssetsDisplay: React.FC<{ profileId: string }> = ({ profileId }) => {
       onScroll={checkScroll}
       className="scrollbar-hide min-w-0 overflow-x-auto overscroll-x-contain"
     >
-      <div className="grid w-full min-w-[800px] max-w-[960px] grid-cols-8 gap-x-4">
+      <div
+        className={
+          icons
+            ? "grid w-full min-w-[920px] max-w-[1080px] grid-cols-8 gap-x-4"
+            : "grid w-full min-w-[800px] max-w-[960px] grid-cols-8 gap-x-4"
+        }
+      >
         {assetItems.map((item) => (
           <IconTooltip
-            key={item.name}
+            key={item.icon}
             content={
               item.value !== "—" && isRecordedTime(item.time)
                 ? formatIsoToReadable(new Date(item.time * 1000).toISOString())
@@ -196,16 +257,36 @@ const AssetsDisplay: React.FC<{ profileId: string }> = ({ profileId }) => {
           >
             <div className="min-w-0">
               <div
-                className="mb-1.5 truncate text-xs leading-4 text-muted-foreground"
+                className={
+                  icons
+                    ? "mb-1 flex items-center gap-1 text-xs leading-4 text-muted-foreground"
+                    : "mb-1.5 truncate text-xs leading-4 text-muted-foreground"
+                }
                 title={item.name}
               >
-                {item.name}
+                {icons && (
+                  <img
+                    alt=""
+                    draggable={false}
+                    className="-ml-1 h-6 w-8 shrink-0 object-contain"
+                    src={appearance.assets[item.icon]}
+                  />
+                )}
+                <span className="truncate">{item.name}</span>
               </div>
               <div
                 className={`whitespace-nowrap text-[15px] font-medium leading-[22px] tabular-nums ${item.value === "—" ? "text-muted-foreground/60" : "text-foreground"}`}
               >
                 {item.value}
               </div>
+              {relativeTime && item.value !== "—" && isRecordedTime(item.time) && (
+                <time
+                  className="mt-0.5 block text-xs leading-4 text-muted-foreground"
+                  dateTime={new Date(item.time * 1000).toISOString()}
+                >
+                  {readingAge(item.time)}
+                </time>
+              )}
             </div>
           </IconTooltip>
         ))}

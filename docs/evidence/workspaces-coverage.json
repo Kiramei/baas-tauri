@@ -68,6 +68,10 @@
       "page": "features/system",
       "mention": "assetsDisplay"
     },
+    "settings.ui.backgroundImageChoose": {
+      "page": "features/system",
+      "mention": "backgroundImageBase64"
+    },
     "settings.ui.enableBAComet": {
       "page": "features/system",
       "mention": "enableBAComet"

@@ -1,6 +1,6 @@
 ---
 title: Combat
-description: Arena opponent rules, Total Assault difficulty, Joint Drill attempts, and formation-copy compatibility.
+description: Arena opponent rules, Total Assault modes, ticket reservations and season status, Joint Drill attempts, and formation-copy compatibility.
 ---
 
 Open **Configuration** and select the relevant combat category. Valid edits save automatically; there is no separate Save dialog. Configuration does not start a battle. Enable a task in [Tasks](../guide/scheduler) only after checking teams, tickets and the currently supported boss.
@@ -28,15 +28,11 @@ Blank, fractional or out-of-range numeric input prevents this section's draft fr
 
 ## Total Assault
 
-<img
-  className="baas-screenshot"
-  src="/media/desktop/en/config-tactical.webp"
-  alt="Total Assault difficulty selection in the inline editor"
-/>
+Open **Configuration → Total Assault**. Check **Season status**, then choose a **Run mode**. **Manual only** shows the mode and both reward switches. **Full auto** adds **Auto-clear difficulty** and **Unfinished battle**. **Manual high difficulty** also shows **Manual target difficulty** and **Reserved tickets**. Switching modes keeps your previous choices.
 
-The current Tauri inline editor directly exposes only the difficulty selector (`totalForceFightDifficulty`); mode, ticket-reservation, formation, unfinished-fight, and reward-switch settings are supported by newer backend builds (`module/total_assault.py`). Choices come from the connected backend and current server. Known labels include NORMAL, HARD, VERY HARD, HARDCORE, EXTREME, INSANE, TORMENT and LUNATIC, but not every backend exposes every difficulty. An existing saved value can remain visible even when absent from the current list.
+Both difficulty menus use `static_config.total_assault_difficulties[server]` for the current server. A saved difficulty remains visible even if the server no longer lists it. Check that your teams can clear the chosen tier reliably before enabling automatic battles. The backend sends squads in order from 1 to 4. The run mode controls both battles and sweeps.
 
-A selectable difficulty is not evidence that the current boss strategy, borrowing flow or your team can clear it. Validate a supported fight manually before scheduling; higher difficulty can spend attempts without completing.
+**Older backends** may omit some fields. The editor disables those controls and prompts you to update. If only difficulty is supported, you can still change it. Check how that backend spends tickets and upgrade before relying on manual play or ticket reservation.
 
 ### Run Mode Semantics
 
@@ -55,13 +51,10 @@ Newer backends select behavior via `totalForceFightMode`, **defaulting to `manua
 | `totalForceFightMode` | String, default `"manual_only"` | All | Run mode: `manual_only`, `auto`, or `manual_high` |
 | `totalForceFightDifficulty` | String, default `"NORMAL"` | `auto`, `manual_high` | **Auto-clear difficulty**: highest difficulty your auto squads can reliably clear for opening climb and daily ticket clearing |
 | `totalForceFightManualDifficulty` | String, default `"INSANE"` | `manual_high` only | **Manual target difficulty**: clearing this tier manually during the season lifts ticket reservation for subsequent runs |
-| `totalForceFightReserveTickets` | Integer, default `1` | `manual_high` only | **Reserved tickets `n` before manual clear**: `0` reserves nothing; `1`–`6` keeps at least `n` tickets after each run; `-1` keeps all tickets untouched (including gifted compensation tickets) |
+| `totalForceFightReserveTickets` | Integer, default `3` | `manual_high` only | **Reserved tickets**. Use `0` to reserve none or a positive integer `n` to keep at least `n`. Negative integers normalize to `-1` to keep all tickets, including gifts. Blank and fractional counts are never saved |
 | `totalForceFightUnfinishedAction` | String, default `"pause"` | `auto`, `manual_high` (ignored in `manual_only`) | **Unfinished-fight handling**: `"pause"` skips battles and sweeps without touching or forfeiting the ongoing fight and without stopping other daily tasks, while still running active-season wrap-up (claiming Accumulated Point Rewards when `totalForceFightCollectAccumulatedReward` is enabled and applying last-day scheduling); `"cancel"` forfeits the ongoing fight, re-reads tickets, and continues the run |
 | `totalForceFightCollectAccumulatedReward` | Boolean, default `true` | All | Whether to automatically claim Accumulated Point Rewards at the end of an active-season run |
 | `totalForceFightCollectSeasonReward` | Boolean, default `true` | All | Whether to automatically claim seasonal Rank Rewards after off-season settlement completes; also controls the active-season last-day scheduling target |
-| `totalForceFightFormation` | String `"1"`–`"4"`, default `"1"` | `auto`, `manual_high` | Preferred starting in-game squad (`1`–`4`); multi-squad relay tries `[preferred, remaining in order]` and skips empty or already-used (`UNUSABLE` / `参加不可` / `无法作战`) squads |
-| `totalForceFightAutoFight` | Boolean, default `true` | `auto`, `manual_high` | Enables auto battle; when off, only sweeping runs |
-| `totalForceFightEnableSweep` | Boolean, default `true` | `auto`, `manual_high` | Enables quick sweep after clearing a battle |
 
 ### Manual High Difficulty (`manual_high`) Phases and Edge Cases
 
@@ -111,7 +104,7 @@ Daily ticket refreshes and seamless cross-season handoffs are driven by the sche
 
 ### Persisted Total Assault Run State
 
-After a run, only the following read-only status fields are persisted in configuration files (boss name, battle-by-battle outcomes, and skip reasons remain in runtime logs only):
+The card at the top shows the last season status reported by the backend (in progress, off-season or not recorded). Start, end, rank reward availability and the estimated next opening use **your device’s local time zone**. Missing times appear as `—`. If all are missing, only the status appears. Backend updates refresh the card while you edit. The editor never writes these read-only fields.
 
 | File | Field | Default | Meaning and update timing |
 | ---- | ----- | ------- | ------------------------- |

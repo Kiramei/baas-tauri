@@ -1,3 +1,14 @@
+## 0.0.16
+
+> Keep background tasks running in lightweight mode and review lesson area changes before spending tickets.
+
+- On desktop, enter lightweight mode from the tray or set a delay after hiding the window. Reopening the window reconnects to the running backend.
+- Install the optional BA appearance pack from Plugins or a local ZIP. You can enable the banner, category thumbnails and resource icons separately.
+- Review lesson areas after a catalog change. Matching areas keep their counts and tier preferences. New areas start at zero. Confirm the plan to resume lessons and ticket purchases.
+- Total Assault now shows season status, three play modes, ticket reservations and how to handle an unfinished battle. If automatic stage takeover fails, you can start an event task manually.
+- On Android, Global profiles can select the game's text language for OCR. Update the script backend to use the new settings.
+- In-place updates protect local profiles and backend files. Desktop fixes also cover search highlighting, macOS Git and ADB discovery, native context menus, Unix process cleanup and Linux AppImage tray crashes.
+
 ## 0.0.15
 
 > Review shop changes before purchases resume, and trace startup problems with a log for each launch.

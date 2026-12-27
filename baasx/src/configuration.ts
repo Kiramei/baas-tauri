@@ -8,6 +8,7 @@ import ru from "../../public/locales/ru.json";
 import { MAX_CRAFTING_COUNT, MIN_CRAFTING_COUNT } from "../../src/shared/CraftingCount";
 import { parseSweepPlan, serializeSweepPlan, sweepPlanAllowsMax } from "../../src/shared/SweepPlan";
 import { createExplorePlanEntry, parseExplorePlan } from "../../src/shared/ExplorePlan";
+import { getLessonState, lessonLevels } from "../../src/shared/LessonRegions";
 import {
   isActivitySweepCountStringValid,
   isSweepCountStringValid,
@@ -508,8 +509,12 @@ export function configurationFields(
     "configurationHelp.lessonFavorOrder",
     config.lesson_enableInviteFavorStudent === true
   );
-  const lessonNames = strings(data.lesson_region_name?.[mode === "Global" ? "Global_en-us" : mode]);
-  const levels = ["primary", "normal", "advanced", "superior"];
+  const lesson = getLessonState(config, data);
+  // Only the client review dialog can confirm all three fields together.
+  const lessonNames = lesson.needsReview ? lesson.snapshot : lesson.names;
+  const lessonHelp = lesson.needsReview
+    ? "lessonReview.paused"
+    : "configurationHelp.lessonRegionTableHint";
   // Older profiles may predate some areas in the current resource catalog. Edit the
   // complete arrays so those areas can be added without writing nonexistent indexes.
   const lessonCount = Math.max(
@@ -528,12 +533,13 @@ export function configurationFields(
     "schedule",
     "rows",
     "lesson.times",
-    "configurationHelp.lessonRegionTableHint",
+    lessonHelp,
     {
+      readOnly: lesson.needsReview,
       codec: "lesson-counts",
       layout: "table",
       editorValue: Array.from({ length: lessonCount }, (_, index) => ({
-        count: config.lesson_times?.[index] ?? 1,
+        count: config.lesson_times?.[index] ?? (lesson.needsReview ? 0 : 1),
       })),
       columns: [
         { key: "count", label: t("lesson.times"), type: "number", min: 0, max: 99, integer: true },
@@ -550,15 +556,16 @@ export function configurationFields(
     "schedule",
     "rows",
     "lesson.region",
-    "configurationHelp.lessonRegionTableHint",
+    lessonHelp,
     {
+      readOnly: lesson.needsReview,
       codec: "lesson-levels",
       layout: "table",
       label: `${t("lesson.region")} · ${t("artifact.priority")}`,
       editorValue: Array.from({ length: lessonCount }, (_, index) => ({
         levels: Array.isArray(config.lesson_each_region_object_priority?.[index])
           ? [...config.lesson_each_region_object_priority[index]]
-          : [...levels],
+          : [...lessonLevels],
       })),
       columns: [
         {
@@ -566,11 +573,11 @@ export function configurationFields(
           label: t("artifact.priority"),
           type: "multiselect",
           options: catalog(
-            levels,
+            lessonLevels,
             Array.isArray(config.lesson_each_region_object_priority)
               ? config.lesson_each_region_object_priority.flat()
               : [],
-            Object.fromEntries(levels.map((level) => [level, `schedule.${level}`]))
+            Object.fromEntries(lessonLevels.map((level) => [level, `schedule.${level}`]))
           ),
           ordered: true,
         },

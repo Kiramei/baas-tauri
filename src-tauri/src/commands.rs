@@ -9,13 +9,16 @@ use baas_term::types::{RendererEvent, SessionMetadata};
 use baas_updater::{
     app::{TerminalSnapshot, UpdaterTermManager, WorkflowAbortReport, WorkflowAbortRequest},
     backend_source::{git_sources, installed_version, BackendSource},
-    config::{BackendTransport, ConfigManager, UpdaterConfig},
+    config::{resolve_install_root, BackendTransport, ConfigManager, UpdaterConfig},
     environ::{
         backend_pid_path, backend_service_path, launch_backend_command, launch_backend_pipe_command,
         launch_backend_shm_command, validate_backend_shm_support, HttpSourceProbe,
     },
     legacy_ui::{self, LegacyAppearance},
-    repo::{git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor, SourceSelector},
+    repo::{
+        git_cli_executable, git_http_branch_sha, repository_branch, GitExecutor, RealGitExecutor,
+        SourceSelector,
+    },
     workflow::{wait_for_backend_ready, SpawnedBackend, BACKEND_READY_TIMEOUT},
     BackendUpdateMode, GitBackend, RepositoryKind, UpdateChannel, UpdaterError, WorkflowOptions,
 };
@@ -27,7 +30,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{mpsc::Sender, Mutex},
+    sync::{atomic::{AtomicBool, Ordering}, mpsc::Sender, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -503,13 +506,13 @@ pub fn android_set_system_bars(_background_color: String, _dark_icons: bool) -> 
 /// Simple path probe used by the setup page to recover from older configs
 /// where the install root was lost but the frontend still has a cached path.
 #[tauri::command]
-pub fn updater_path_exists_non_empty(path: PathBuf) -> bool {
+pub fn updater_path_exists_non_empty(app: AppHandle, path: PathBuf) -> bool {
     system_log(
         "DEBUG",
         "storage",
         format!("Install path probe path={}", path.display()),
     );
-    path_exists_non_empty(&path)
+    desktop_install_path(&app, &path).is_ok_and(|root| path_exists_non_empty(&root))
 }
 
 /// Performs the updater get storage state operation.
@@ -519,11 +522,7 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
     let portable = is_portable_install(&app);
     let storage_file_path = storage_file_path(&app, portable)?;
     Ok(StorageStartupState {
-        store_path: if portable {
-            storage_file_path.clone()
-        } else {
-            PathBuf::from(STORAGE_FILE_NAME)
-        },
+        store_path: storage_file_path.clone(),
         storage_file_path,
         portable,
     })
@@ -533,6 +532,7 @@ pub fn updater_get_storage_state(app: AppHandle) -> Result<StorageStartupState, 
 /// owns their lifetime.
 #[derive(Default)]
 pub struct BackendProcessManager {
+    shutting_down: AtomicBool,
     instances: Mutex<Vec<BackendInstance>>,
 }
 
@@ -562,6 +562,19 @@ impl BackendInstance {
 }
 
 impl BackendProcessManager {
+    /// Stopping Python closes the transport. Reject recovery requests from the
+    /// still-live WebView before the first shutdown signal reaches the child.
+    pub fn begin_shutdown(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+    }
+
+    fn ensure_running(&self) -> Result<(), String> {
+        if self.shutting_down.load(Ordering::Acquire) {
+            return Err("Application is shutting down".into());
+        }
+        Ok(())
+    }
+
     /// Remembers the ownership information needed during application shutdown.
     pub fn remember_config(&self, config: &UpdaterConfig) -> Result<(), String> {
         self.remember_instance(&BackendInstance::from_config(config)?)
@@ -591,6 +604,7 @@ impl BackendProcessManager {
     }
 
     fn remember_instance(&self, instance: &BackendInstance) -> Result<(), String> {
+        self.ensure_running()?;
         let mut instances = self
             .instances
             .lock()
@@ -614,22 +628,14 @@ impl Drop for BackendProcessManager {
 pub fn updater_get_startup_state(app: AppHandle) -> Result<UpdaterStartupState, String> {
     system_log("DEBUG", "updater", "Updater startup state requested");
     let portable = is_portable_install(&app);
-    let default_install_path = default_install_path();
-    let stored_install_path = if portable {
-        None
-    } else {
-        read_stored_install_path(&app, false)?.filter(|path| path_exists_non_empty(path))
-    };
-    let install_path = if portable {
-        PathBuf::from(".")
-    } else {
-        stored_install_path
-            .clone()
-            .unwrap_or_else(|| default_install_path.clone())
-    };
-    let manager = config_manager_for_install_path(&app, &install_path, portable)?;
+    let default_install_path = default_install_path(&app)?;
+    let stored_install_path = stored_install_path(&app, portable)?;
+    let install_path = stored_install_path
+        .clone()
+        .unwrap_or_else(|| default_install_path.clone());
+    let manager = config_manager_for_install_path(&app, &install_path)?;
     let config = public_updater_config(&manager.config, &mirrorc_dir(&app)?)?;
-    let baas_root_exists_non_empty = portable || stored_install_path.is_some();
+    let baas_root_exists_non_empty = stored_install_path.is_some();
     let has_previous_setup = if portable {
         // Portable storage sets base_dir to "." even on its first launch.
         read_client_storage(&app, true)?.is_some_and(|value| {
@@ -717,13 +723,7 @@ pub fn updater_update_config(
                 .is_some_and(|value| !value.is_empty())
         ),
     );
-    let portable = is_portable_install(&app);
-    let request_baas_root_path = if portable {
-        Some(PathBuf::from("."))
-    } else {
-        request.baas_root_path.clone()
-    };
-    let mut manager = ensure_config_for_install_path(&app, request_baas_root_path.as_deref())?;
+    let mut manager = ensure_config_for_install_path(&app, request.baas_root_path.as_deref())?;
     let parsed_channel = match request.channel.as_deref() {
         Some(value) => Some(UpdateChannel::parse(value).map_err(|error| error.message())?),
         None => None,
@@ -747,9 +747,6 @@ pub fn updater_update_config(
         .map_err(|error| error.message())?;
     manager
         .update(|config| {
-            if let Some(path) = request_baas_root_path {
-                config.paths.baas_root_path = persisted_baas_root_path(&path, portable);
-            }
             if let Some(channel) = parsed_channel {
                 config.general.channel = channel;
             }
@@ -1259,6 +1256,7 @@ pub fn updater_start_workflow(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<SessionMetadata, String> {
+    backend.ensure_running()?;
     system_log(
         "INFO",
         "updater",
@@ -1282,44 +1280,27 @@ pub fn updater_start_workflow(
     } else {
         None
     };
-    let (install_path, mut config_manager) = if let Some((_, path)) = &legacy_migration {
-        let config_path = if portable {
-            portable_config_path(&app)?
+    let mut config_manager = if let Some((_, path)) = &legacy_migration {
+        let root = if portable {
+            client_directory(&app)?
         } else {
-            path.join("setup.toml")
+            desktop_install_path(&app, path)?
         };
+        let config_path = root.join("setup.toml");
         validate_persistent_client_path(&app, &config_path)?;
         let mut manager = load_config_recovering_invalid(config_path)?;
-        manager.config.paths.baas_root_path = persisted_baas_root_path(path, portable);
-        let install_path = if portable {
-            PathBuf::from(".")
-        } else {
-            path.clone()
-        };
-        (install_path, manager)
+        manager.config.paths.baas_root_path = root.to_string_lossy().into_owned();
+        manager
     } else {
-        let initial_config_manager = ensure_default_config(&app)?;
-        let install_path = if portable {
-            PathBuf::from(".")
-        } else {
-            request.install_path
-                .or_else(|| non_empty_path(&initial_config_manager.config.paths.baas_root_path))
-                .unwrap_or_else(default_install_path)
-        };
-        let manager = ensure_config_for_install_path(&app, Some(&install_path))?;
-        (install_path, manager)
+        ensure_config_for_install_path(&app, request.install_path.as_deref())?
     };
+    let install_path = config_manager.config.baas_root();
     backend.stop_for_config(&config_manager.config)?;
-    let mut next_config = config_manager.config.clone();
-    next_config.paths.baas_root_path = persisted_baas_root_path(&install_path, portable);
-    backend.stop_for_config(&next_config)?;
-    backend.remember_config(&next_config)?;
 
     // The updater launch stage checks both WorkflowOptions.launch and
     // general.launch. Persisting this makes setup.toml reflect the app mode.
     config_manager
         .update(|config| {
-            config.paths.baas_root_path = persisted_baas_root_path(&install_path, portable);
             config.general.launch = request.launch.unwrap_or(true);
         })
         .map_err(|error| error.message())?;
@@ -1375,6 +1356,7 @@ pub fn updater_reset_backend_auth_and_restart(
     pipe: State<'_, BackendPipeManager>,
     shm: State<'_, BackendShmManager>,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     system_log(
         "WARNING",
         "backend_auth",
@@ -1433,6 +1415,7 @@ pub fn backend_transport_start(
     shm: State<'_, BackendShmManager>,
     mode: String,
 ) -> Result<BackendReadyPayload, String> {
+    backend.ensure_running()?;
     let transport = BackendTransport::parse(&mode).map_err(|error| error.message())?;
     let mut manager = ensure_default_config(&app)?;
     manager
@@ -1611,9 +1594,10 @@ fn git_ls_remote_with_timeout(
     branch: &str,
     timeout: Duration,
 ) -> Result<String, String> {
-    let mut command = Command::new("git");
+    let git = git_cli_executable().ok_or_else(|| "git CLI executable not found".to_string())?;
+    let mut command = Command::new(git);
     hide_command_window(&mut command);
-    configure_git_environment(&mut command);
+    baas_updater::repo::configure_git_cli_command(&mut command);
     command
         .arg("-c")
         .arg("credential.interactive=never")
@@ -1635,14 +1619,14 @@ fn git_ls_remote_with_timeout(
                 .wait_with_output()
                 .map_err(|error| error.to_string())?;
             if !output.status.success() {
-                return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+                return Err(baas_updater::repo::git_probe_reason(&output.stderr).into());
             }
             return String::from_utf8_lossy(&output.stdout)
                 .split_whitespace()
                 .next()
                 .filter(|sha| !sha.is_empty())
                 .map(ToOwned::to_owned)
-                .ok_or_else(|| format!("remote branch not found: {url} {branch}"));
+                .ok_or_else(|| "remote branch not found".to_string());
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
@@ -1654,24 +1638,6 @@ fn git_ls_remote_with_timeout(
         }
         thread::sleep(Duration::from_millis(25));
     }
-}
-
-/// Handles the configure git environment workflow.
-fn configure_git_environment(command: &mut Command) {
-    command
-        .arg("-c")
-        .arg("credential.helper=")
-        .arg("-c")
-        .arg("credential.interactive=never")
-        .arg("-c")
-        .arg("core.askPass=echo")
-        .arg("-c")
-        .arg("core.sshCommand=ssh -o BatchMode=yes")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .env("GCM_MODAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "echo")
-        .env("SSH_ASKPASS", "echo");
 }
 
 /// Handles the hide command window workflow.
@@ -1693,8 +1659,106 @@ fn normalized_adb_serial(serial: Option<&str>) -> Result<String, String> {
     Ok(serial.to_string())
 }
 
+#[cfg(not(target_os = "macos"))]
+fn adb_executable() -> PathBuf {
+    PathBuf::from("adb")
+}
+
+#[cfg(target_os = "macos")]
+fn adb_executable() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let android_home = std::env::var_os("ANDROID_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let android_sdk_root = std::env::var_os("ANDROID_SDK_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let fallbacks = macos_adb_fallback_candidates(
+        home.as_deref(),
+        android_home.as_deref(),
+        android_sdk_root.as_deref(),
+    );
+    discover_macos_adb(std::env::var_os("PATH").as_deref(), &fallbacks)
+        .unwrap_or_else(|| PathBuf::from("adb"))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn macos_adb_fallback_candidates(
+    home: Option<&Path>,
+    android_home: Option<&Path>,
+    android_sdk_root: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/opt/homebrew/bin/adb"),
+        PathBuf::from("/usr/local/bin/adb"),
+    ];
+    for sdk_root in [android_home, android_sdk_root].into_iter().flatten() {
+        candidates.push(sdk_root.join("platform-tools").join("adb"));
+    }
+    if let Some(home) = home {
+        candidates.push(home.join("Library/Android/sdk/platform-tools/adb"));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+    ));
+    if let Some(home) = home {
+        candidates.push(home.join(
+            "Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+        ));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayer.app/Contents/MacOS/tools/adb",
+    ));
+    if let Some(home) = home {
+        candidates.push(home.join("Applications/MuMuPlayer.app/Contents/MacOS/tools/adb"));
+    }
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayerPro.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+    ));
+    candidates.push(PathBuf::from(
+        "/Applications/MuMuPlayerPro.app/Contents/MacOS/tools/adb",
+    ));
+    candidates
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn discover_macos_adb(
+    path_env: Option<&std::ffi::OsStr>,
+    fallback_candidates: &[PathBuf],
+) -> Option<PathBuf> {
+    let path_candidates = path_env
+        .into_iter()
+        .flat_map(std::env::split_paths)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join("adb"));
+    path_candidates
+        .chain(fallback_candidates.iter().cloned())
+        .find(|candidate| is_executable_file(candidate))
+}
+
 fn adb_output(serial: &str, args: &[&str], log: &mut Vec<String>) -> Result<String, String> {
-    let mut command = Command::new("adb");
+    let mut command = Command::new(adb_executable());
     command.arg("-s").arg(serial).args(args);
     hide_command_window(&mut command);
     let output = command.output().map_err(|error| {
@@ -1762,50 +1826,31 @@ fn resolve_blue_archive_package(serial: &str, log: &mut Vec<String>) -> Result<S
 
 /// Returns the active setup.toml manager without using app-data setup storage.
 pub fn ensure_default_config(app: &AppHandle) -> Result<ConfigManager, String> {
-    let portable = is_portable_install(app);
-    let default_install_path = default_install_path();
-    let install_path = startup_install_path(app, portable, &default_install_path)?;
-    config_manager_for_install_path(app, &install_path, portable)
+    ensure_config_for_install_path(app, None)
 }
 
-/// Performs the ensure config for install path operation.
 fn ensure_config_for_install_path(
     app: &AppHandle,
     install_path: Option<&Path>,
 ) -> Result<ConfigManager, String> {
     let portable = is_portable_install(app);
-    if portable {
-        return config_manager_for_install_path(app, Path::new("."), true);
-    }
-
-    let install_path = match install_path {
-        Some(path) => path.to_path_buf(),
-        None => startup_install_path(app, false, &default_install_path())?,
+    let root = match install_path {
+        Some(path) if !portable => desktop_install_path(app, path)?,
+        _ => match stored_install_path(app, portable)? {
+            Some(path) => path,
+            None => default_install_path(app)?,
+        },
     };
-    let mut manager = config_manager_for_install_path(app, &install_path, false)?;
-    manager
-        .update(|config| {
-            config.paths.baas_root_path = install_path.to_string_lossy().to_string();
-        })
-        .map_err(|error| error.message())?;
-    Ok(manager)
+    config_manager_for_install_path(app, &root)
 }
 
-/// Handles the config manager for install path workflow.
-fn config_manager_for_install_path(
-    app: &AppHandle,
-    install_path: &Path,
-    portable: bool,
-) -> Result<ConfigManager, String> {
-    let path = if portable { portable_config_path(app)? } else { install_path.join("setup.toml") };
+fn config_manager_for_install_path(app: &AppHandle, root: &Path) -> Result<ConfigManager, String> {
+    let path = root.join("setup.toml");
     validate_persistent_client_path(app, &path)?;
     let mut manager = load_config_recovering_invalid(path)?;
     mirrorc_credentials::migrate(&mut manager, &mirrorc_dir(app)?)?;
-    if portable {
-        normalize_portable_config(&mut manager)?;
-    } else {
-        manager.config.paths.baas_root_path = install_path.to_string_lossy().to_string();
-    }
+    // The selected root also anchors the PID, transport and version probes.
+    manager.config.paths.baas_root_path = root.to_string_lossy().into_owned();
     Ok(manager)
 }
 
@@ -1877,64 +1922,28 @@ fn backup_invalid_config(config_path: &Path, backup_path: &Path) -> Result<(), S
         .map(|_| ())
 }
 
-/// Performs the startup install path operation.
-fn startup_install_path(
-    app: &AppHandle,
-    portable: bool,
-    default_install_path: &Path,
-) -> Result<PathBuf, String> {
-    if portable {
-        return Ok(PathBuf::from("."));
-    }
-
-    Ok(read_stored_install_path(app, portable)?
-        .filter(|path| path_exists_non_empty(path))
-        .unwrap_or_else(|| default_install_path.to_path_buf()))
-}
-
-/// Handles the configure portable working dir workflow.
-pub fn configure_portable_working_dir(app: &AppHandle) -> Result<(), String> {
-    if !is_portable_install(app) {
-        return Ok(());
-    }
-    let Some(dir) = current_exe_dir(app) else {
-        return Ok(());
-    };
-    std::env::set_current_dir(&dir).map_err(|error| error.to_string())
-}
-
-/// Returns the normalize portable config result.
-fn normalize_portable_config(manager: &mut ConfigManager) -> Result<(), String> {
-    if manager.config.paths.baas_root_path == "." {
-        return Ok(());
-    }
-    manager
-        .update(|config| {
-            config.paths.baas_root_path = ".".to_string();
-        })
-        .map_err(|error| error.message())
-}
-
-/// Handles the persisted baas root path workflow.
-fn persisted_baas_root_path(path: &Path, portable: bool) -> String {
-    if portable {
-        ".".to_string()
-    } else {
-        path.to_string_lossy().to_string()
-    }
-}
-
-/// Returns the is portable install result.
-fn is_portable_install(app: &AppHandle) -> bool {
-    portable_config_path(app)
-        .map(|path| path.is_file())
-        .unwrap_or(false)
-}
-
-/// Handles the portable config path workflow.
-fn portable_config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    current_exe_dir(app).map(|directory| directory.join("setup.toml"))
+fn client_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    current_exe_dir(app)
         .ok_or_else(|| "Cannot locate a persistent directory beside this client".into())
+}
+
+fn desktop_install_path(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
+    let root =
+        resolve_install_root(&client_directory(app)?, path).map_err(|error| error.message())?;
+    validate_persistent_client_path(app, &root)?;
+    Ok(root)
+}
+
+fn is_portable_install(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    let installed = !crate::portable_client_update::is_portable_client(app);
+    #[cfg(not(windows))]
+    let installed = false;
+    current_exe_dir(app).is_some_and(|dir| portable_layout(&dir, installed))
+}
+
+fn portable_layout(dir: &Path, installed: bool) -> bool {
+    !installed && dir.join("setup.toml").is_file()
 }
 
 /// Handles the current exe dir workflow.
@@ -1962,32 +1971,46 @@ fn validate_persistent_client_path(app: &AppHandle, path: &Path) -> Result<(), S
     Ok(())
 }
 
-/// Handles the storage file path workflow.
 fn storage_file_path(app: &AppHandle, portable: bool) -> Result<PathBuf, String> {
     if portable {
-        return Ok(current_exe_dir(app)
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(STORAGE_FILE_NAME));
+        return Ok(client_directory(app)?.join(STORAGE_FILE_NAME));
     }
-    Ok(app
+    let storage = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?
-        .join(STORAGE_FILE_NAME))
+        .join(STORAGE_FILE_NAME);
+    #[cfg(windows)]
+    if let Some(dir) = current_exe_dir(app) {
+        return Ok(installed_storage_path(&dir, storage));
+    }
+    Ok(storage)
 }
 
-/// Returns the read stored install path result.
-fn read_stored_install_path(app: &AppHandle, portable: bool) -> Result<Option<PathBuf>, String> {
-    let Some(value) = read_client_storage(app, portable)? else {
+// An in-place NSIS upgrade can inherit the only copy of the user's preferences
+// next to the client. Reuse that store without forcing portable mode.
+#[cfg(any(windows, test))]
+fn installed_storage_path(dir: &Path, storage: PathBuf) -> PathBuf {
+    let adjacent = dir.join(STORAGE_FILE_NAME);
+    if !storage.exists() && dir.join("setup.toml").is_file() && adjacent.is_file() {
+        return adjacent;
+    }
+    storage
+}
+
+fn stored_install_path(app: &AppHandle, portable: bool) -> Result<Option<PathBuf>, String> {
+    if portable {
+        return client_directory(app).map(Some);
+    }
+    let Some(value) = read_client_storage(app, false)? else {
         return Ok(None);
     };
     Ok(value
         .get(STORAGE_INSTALL_DIR_KEY)
         .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .filter(|path| validate_persistent_client_path(app, path).is_ok()))
+        .and_then(non_empty_path)
+        .and_then(|path| desktop_install_path(app, &path).ok())
+        .filter(|path| path_exists_non_empty(path)))
 }
 
 fn read_client_storage(app: &AppHandle, portable: bool) -> Result<Option<serde_json::Value>, String> {
@@ -2000,9 +2023,9 @@ fn read_client_storage(app: &AppHandle, portable: bool) -> Result<Option<serde_j
 }
 
 /// Handles the default install path workflow.
-fn default_install_path() -> PathBuf {
-    if cfg!(target_os = "windows") {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+fn default_install_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = if cfg!(target_os = "windows") {
+        return client_directory(app);
     } else if cfg!(target_os = "macos") {
         std::env::current_exe()
             .ok()
@@ -2016,7 +2039,8 @@ fn default_install_path() -> PathBuf {
         directories::BaseDirs::new()
             .map(|dirs| dirs.home_dir().join(".baas"))
             .unwrap_or_else(|| PathBuf::from(".baas"))
-    }
+    };
+    desktop_install_path(app, &path)
 }
 
 /// Handles the macos app adjacent install path from exe workflow.
@@ -2501,16 +2525,42 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let script = format!(
         "cmdline=$(ps -p {pid} -o command= 2>/dev/null); \
          {ownership} \
+         caller_pgid=$(ps -p \"$2\" -o pgid= 2>/dev/null | tr -d ' '); \
+         sh_pgid=$(ps -p $$ -o pgid= 2>/dev/null | tr -d ' '); \
+         target_pgid=$(ps -p {pid} -o pgid= 2>/dev/null | tr -d ' '); \
+         if [ -n \"$target_pgid\" ] && [ \"$target_pgid\" = \"{pid}\" ] \
+            && [ -n \"$caller_pgid\" ] && [ \"$target_pgid\" != \"$caller_pgid\" ] \
+            && [ \"$target_pgid\" != \"$sh_pgid\" ]; then \
+             use_pgid=1; \
+         else \
+             use_pgid=0; \
+         fi; \
          backend_alive() {{ \
              stat=$(ps -p {pid} -o stat= 2>/dev/null); \
-             [ -z \"$stat\" ] && return 1; \
-             case \"$stat\" in Z*) return 1 ;; esac; \
-             return 0; \
+             if [ -n \"$stat\" ]; then \
+                 case \"$stat\" in Z*) ;; *) return 0 ;; esac; \
+             fi; \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 live=$(ps -A -o pgid=,stat= 2>/dev/null | while read -r g s; do \
+                     [ \"$g\" = \"$target_pgid\" ] || continue; \
+                     [ \"${{s#Z}}\" != \"$s\" ] && continue; \
+                     printf alive; \
+                     break; \
+                 done); \
+                 [ -n \"$live\" ] && return 0; \
+             fi; \
+             return 1; \
          }}; \
-         kill -TERM {pid} >/dev/null 2>&1 || true; \
+         signal_backend() {{ \
+             if [ \"$use_pgid\" = 1 ]; then \
+                 kill -\"$1\" -\"$target_pgid\" >/dev/null 2>&1 || true; \
+             fi; \
+             kill -\"$1\" {pid} >/dev/null 2>&1 || true; \
+         }}; \
+         signal_backend TERM; \
          n=0; while [ $n -lt 3 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          if backend_alive; then \
-             kill -KILL {pid} >/dev/null 2>&1 || true; \
+             signal_backend KILL; \
              n=0; while [ $n -lt 2 ] && backend_alive; do sleep 1; n=$((n+1)); done; \
          fi; \
          if backend_alive; then exit 1; fi; \
@@ -2519,6 +2569,7 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
     let output = Command::new("sh")
         .args(["-c", &script, "baas-backend-stop"])
         .arg(service_path.unwrap_or_else(|| Path::new("")))
+        .arg(std::process::id().to_string())
         .output()
         .map_err(|error| error.to_string())?;
     if output.status.success() {
@@ -2547,6 +2598,62 @@ fn kill_backend_pid(pid: u32, service_path: Option<&Path>) -> Result<(), String>
 mod tests {
     use super::*;
 
+    #[test]
+    fn installed_client_keeps_legacy_settings_without_becoming_portable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("BAAS Tauri");
+        fs::create_dir_all(&dir).unwrap();
+        let storage = tmp.path().join("appdata").join(STORAGE_FILE_NAME);
+        let adjacent = dir.join(STORAGE_FILE_NAME);
+        assert!(!portable_layout(&dir, false));
+        fs::write(dir.join("setup.toml"), "[paths]\nbaas_root_path = '.'").unwrap();
+        fs::write(&adjacent, r#"{"base_dir":".","hotkey":"Ctrl+1"}"#).unwrap();
+        assert!(!portable_layout(&dir, true));
+        assert!(portable_layout(&dir, false));
+        assert_eq!(installed_storage_path(&dir, storage.clone()), adjacent);
+        let mut manager = ConfigManager::load_from(dir.join("setup.toml")).unwrap();
+        let root = resolve_install_root(&dir, &manager.config.baas_root()).unwrap();
+        assert_eq!(root, dir);
+        manager.set_baas_root_path(&root).unwrap();
+        let instance = BackendInstance::from_config(&manager.config).unwrap();
+        assert_eq!(instance.pid_file, dir.join(".baas-updater/backend.pid"));
+        assert_eq!(instance.service_path, dir.join("main.service.py"));
+        assert_eq!(
+            ConfigManager::load_from(dir.join("setup.toml"))
+                .unwrap()
+                .config
+                .baas_root(),
+            dir
+        );
+
+        // The installed client's existing AppData selection takes precedence.
+        fs::create_dir_all(storage.parent().unwrap()).unwrap();
+        fs::write(&storage, r#"{"base_dir":"other"}"#).unwrap();
+        assert_eq!(installed_storage_path(&dir, storage.clone()), storage);
+        assert_eq!(
+            fs::read_to_string(adjacent).unwrap(),
+            r#"{"base_dir":".","hotkey":"Ctrl+1"}"#
+        );
+    }
+
+    #[test]
+    fn desktop_shutdown_blocks_late_recovery_but_allows_repeated_cleanup() {
+        let manager = BackendProcessManager::default();
+        assert!(manager.ensure_running().is_ok());
+        manager.begin_shutdown();
+        assert!(manager.ensure_running().is_err());
+        let late = BackendInstance {
+            pid_file: "unused.pid".into(),
+            service_path: "main.service.py".into(),
+        };
+        assert!(manager.remember_instance(&late).is_err());
+        assert!(manager.instances.lock().unwrap().is_empty());
+        manager.stop_all().unwrap();
+        manager.begin_shutdown();
+        manager.stop_all().unwrap();
+        assert!(manager.ensure_running().is_err());
+    }
+
     /// Handles the detects existing non empty root workflow.
     #[test]
     fn detects_existing_non_empty_root() {
@@ -2554,6 +2661,86 @@ mod tests {
         assert!(!path_exists_non_empty(dir.path()));
         fs::write(dir.path().join("marker.txt"), "ok").unwrap();
         assert!(path_exists_non_empty(dir.path()));
+    }
+
+    fn write_test_executable(path: &Path) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(path, permissions).unwrap();
+        }
+    }
+
+    #[test]
+    fn macos_adb_discovery_prefers_path_hit_over_fallbacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path_bin = dir.path().join("path-bin");
+        let path_adb = path_bin.join("adb");
+        let fallback_adb = dir.path().join("homebrew/bin/adb");
+        write_test_executable(&path_adb);
+        write_test_executable(&fallback_adb);
+
+        let path_env = std::env::join_paths([&path_bin]).unwrap();
+        let found = discover_macos_adb(Some(path_env.as_os_str()), &[fallback_adb]);
+        assert_eq!(found, Some(path_adb));
+    }
+
+    #[test]
+    fn macos_adb_discovery_falls_back_when_path_lacks_adb() {
+        let dir = tempfile::tempdir().unwrap();
+        let minimal_path_bin = dir.path().join("usr-bin");
+        fs::create_dir_all(&minimal_path_bin).unwrap();
+        let dir_adb = dir.path().join("dir-entry/adb");
+        fs::create_dir_all(&dir_adb).unwrap();
+        let missing_adb = dir.path().join("missing/adb");
+        let mumu_adb = dir.path().join(
+            "Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
+        );
+        write_test_executable(&mumu_adb);
+
+        let mut fallbacks = vec![dir_adb, missing_adb];
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let non_exec_adb = dir.path().join("non-exec/adb");
+            fs::create_dir_all(non_exec_adb.parent().unwrap()).unwrap();
+            fs::write(&non_exec_adb, "not executable").unwrap();
+            fs::set_permissions(&non_exec_adb, fs::Permissions::from_mode(0o644)).unwrap();
+            fallbacks.push(non_exec_adb);
+        }
+        fallbacks.push(mumu_adb.clone());
+
+        let path_env = std::env::join_paths([&minimal_path_bin]).unwrap();
+        let found = discover_macos_adb(Some(path_env.as_os_str()), &fallbacks);
+        assert_eq!(found, Some(mumu_adb));
+    }
+
+    #[test]
+    fn macos_adb_fallback_candidates_cover_homebrew_sdk_and_mumu() {
+        let candidates = macos_adb_fallback_candidates(
+            Some(Path::new("/mock-home")),
+            Some(Path::new("/opt/android-sdk")),
+            Some(Path::new("/opt/android-sdk-alt")),
+        );
+        assert_eq!(candidates[0], PathBuf::from("/opt/homebrew/bin/adb"));
+        assert_eq!(candidates[1], PathBuf::from("/usr/local/bin/adb"));
+        assert!(candidates.contains(&PathBuf::from("/opt/android-sdk/platform-tools/adb")));
+        assert!(candidates.contains(&PathBuf::from("/opt/android-sdk-alt/platform-tools/adb")));
+        assert!(candidates.contains(&PathBuf::from(
+            "/mock-home/Library/Android/sdk/platform-tools/adb"
+        )));
+        assert!(candidates.contains(&PathBuf::from(
+            "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
+        )));
+        assert!(candidates.contains(&PathBuf::from(
+            "/mock-home/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb"
+        )));
     }
 
     /// Returns the parses non empty path only result.
@@ -2785,6 +2972,61 @@ mod tests {
             .status();
         let _ = child.wait();
         result.unwrap();
+    }
+
+    /// When a backend runs in its own isolated Unix process group, stopping
+    /// it must terminate grandchildren (such as `BAAS_ocr_server`) even when
+    /// the parent exits immediately on SIGTERM and the grandchild ignores it.
+    #[cfg(unix)]
+    #[test]
+    fn kill_backend_pid_terminates_isolated_process_group_including_grandchild() {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::CommandExt;
+
+        let mut command = std::process::Command::new("sh");
+        command
+            .args([
+                "-c",
+                "sh -c \"trap '' TERM; while true; do sleep 1; done\" & \
+                 gc=$!; \
+                 trap 'exit 0' TERM; \
+                 printf '%s\\n' \"$gc\"; \
+                 while true; do sleep 1; done # main.service.py",
+            ])
+            .stdout(Stdio::piped())
+            .process_group(0);
+        let mut child = command.spawn().unwrap();
+        let pid = child.id();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let grandchild_pid = line
+            .trim()
+            .parse::<u32>()
+            .unwrap_or_else(|error| panic!("invalid grandchild pid {line:?}: {error}"));
+
+        let result = kill_backend_pid(pid, None);
+        let grandchild_alive = std::process::Command::new("kill")
+            .args(["-0", &grandchild_pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        let _ = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("kill -KILL -{pid} {pid} {grandchild_pid} >/dev/null 2>&1 || true"),
+            ])
+            .status();
+        let _ = child.wait();
+
+        result.unwrap();
+        assert!(
+            !grandchild_alive,
+            "grandchild pid {grandchild_pid} in backend pgid {pid} survived kill_backend_pid"
+        );
     }
 
     /// Encodes `text` as UTF-16LE base64 for PowerShell `-EncodedCommand`.

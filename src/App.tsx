@@ -15,6 +15,7 @@ import { TauriShortcutProvider } from "@/context/TauriShortcutProvider.tsx";
 import { TauriSelfUpdateProvider } from "@/context/TauriSelfUpdateProvider";
 import ConfigArchiveDropOverlay from "@/components/ConfigArchiveDropOverlay";
 import GlobalAppearanceEffects from "@/components/GlobalAppearanceEffects";
+import { DesktopTrayProvider } from "@/components/DesktopTray";
 import TauriScriptNotifier from "@/components/TauriScriptNotifier";
 import TauriServiceNotifier from "@/components/TauriServiceNotifier";
 import LoadingPage from "@/pages/LoadingPage";
@@ -314,7 +315,9 @@ const WrappedApp: React.FC = () => {
                 <GlobalAppearanceEffects />
                 {__WITH_TAURI__ && <TauriServiceNotifier />}
                 {__WITH_TAURI__ && <TauriScriptNotifier />}
-                <Main />
+                <DesktopTrayProvider>
+                  <Main />
+                </DesktopTrayProvider>
                 <ConfigArchiveDropOverlay />
                 {__WITH_WEBUI__ && !ready && <ReconnectingOverlay />}
                 <Toaster />

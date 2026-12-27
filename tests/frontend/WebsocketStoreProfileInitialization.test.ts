@@ -12,7 +12,7 @@ test("the real Android store accepts an empty user-profile list and keeps late p
   expect(result.exitCode, output).toBe(0);
 }, 20_000);
 
-test.each(["fresh", "reloaded", "restoring"])(
+test.each(["fresh", "reloaded", "restoring", "lightweight"])(
   "desktop initialization handles OCR readiness and startup scheduling (%s)",
   (startupKind) => {
     const result = Bun.spawnSync({

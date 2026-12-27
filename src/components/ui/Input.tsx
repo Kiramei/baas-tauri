@@ -27,6 +27,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         <div className="absolute inset-y-0 right-1 flex flex-col justify-center">
           <button
             type="button"
+            disabled={props.disabled}
             tabIndex={-1}
             className="hover:text-primary transition-colors"
             onClick={(e) => {
@@ -40,6 +41,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
           </button>
           <button
             type="button"
+            disabled={props.disabled}
             tabIndex={-1}
             className="hover:text-primary transition-colors"
             onClick={(e) => {

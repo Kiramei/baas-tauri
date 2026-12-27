@@ -3,9 +3,25 @@ title: Plugins and Tools
 description: Install and trust plugins, configure bundled tools, and inspect job results.
 ---
 
-On desktop, open **Plugins** from the navigation rail and select a plugin below the profile list. On Android, open **Configuration → Plugins**. On narrow WebUI layouts, use **Settings → General → Plugins**. The catalog shows bundled and installed packages, versions, compatibility, and permissions. Browsing or installing a ZIP does not require a selected profile; enabling, trusting, configuring, and running a plugin does.
+On desktop, open **Plugins** from the navigation rail and select a plugin below the profile list. On Android, open **Configuration → Plugins**. On narrow WebUI layouts, use **Preferences → General → Plugins**. A download icon marks optional packages available to install.
 
-## Enable and Save
+## BA appearance
+
+1. Open **Preferences → Appearance → View and install plugin** or **Plugins → BA appearance**. The artwork ships separately. Opening the page does not start a download.
+2. Choose **Install** to download the 458 KiB pack, or save the [offline ZIP](/plugins/baas-legacy-ui-1.0.1.zip) and choose **Install from file** in the plugin details. The client checks the size and SHA-256 digest before opening the pack. Its images and manifest stay on the client.
+3. Preview the banner, then turn on **Enable BA style**. You can toggle the blue accent, category thumbnails, banner, resource icons and relative times individually. Turn off the plugin to restore your previous appearance.
+
+<img className="baas-screenshot" src="/media/webui/en/plugin-legacy.webp" alt="BA appearance with the banner preview, accent, category cards and resource settings" />
+
+Place the banner at the top of Home or above the logs and choose 60%, 80% or 100% width. You can use your own PNG, JPG, WebP or GIF up to 5 MB. Category search still works with thumbnails enabled. The resource strip respects the Home editor and visibility preferences. Only recorded readings show an age. Hover to see the exact time.
+
+The 16 category thumbnails come from the Chinese version of Blue Archive. For example, Shop shows the counter and Tactical Challenge shows the defense arena. General settings such as Server and Emulator use scenes from Kivotos and the lobby. The images are static. The plugin never captures your game screen.
+
+The default banner comes from [legacy BAAS](https://github.com/pur1fying/blue_archive_auto_script/tree/7ad5f0fd4881a40dcae7c0b61946aa7a45eb3439/gui/assets). The resource icons come from the original client. See `manifest.json` for sources and crop coordinates. All profiles share the pack and preferences on this device. WebUI uses browser storage for the current site, so choose a smaller image if space runs out. **Uninstall** removes the pack, its settings and the saved banner copy. Your original file stays intact.
+
+## Enable and save automation plugins
+
+Browsing and installing a backend ZIP work without a selected profile. Select a profile to enable, trust, configure or run an automation plugin.
 
 1. Select a profile, open the plugin, and review its source and permissions.
 2. Use the power button beside the plugin name to enable it, then edit its settings. Auto push saves edits automatically. Use **Save** for the other plugins that have settings.

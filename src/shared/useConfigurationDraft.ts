@@ -7,6 +7,8 @@ import {
 } from "react";
 import { useWebSocketStore } from "@/store/WebsocketStore";
 import { shopDefinitions } from "./ShopSelection";
+import { lessonRegionFields } from "./LessonRegions";
+import { beforeLightweightMode } from "./LightweightMode";
 import {
   ConfigurationHistory,
   serializeConfigurationDraft,
@@ -15,7 +17,10 @@ import {
 } from "./ConfigurationHistory";
 
 export const configurationHistory = new ConfigurationHistory({
-  fieldGroups: Object.values(shopDefinitions).map(({ listKey, catalogKey }) => [listKey, catalogKey]),
+  fieldGroups: [
+    ...Object.values(shopDefinitions).map(({ listKey, catalogKey }) => [listKey, catalogKey]),
+    lessonRegionFields,
+  ],
   persist: (profileId, patch) => useWebSocketStore.getState().modify(`${profileId}::config`, patch),
 });
 
@@ -55,7 +60,12 @@ export function useConfigurationDraft<T>(
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
+    const unsubscribe = beforeLightweightMode(() => {
+      flush();
+      return true;
+    });
     return () => {
+      unsubscribe();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);

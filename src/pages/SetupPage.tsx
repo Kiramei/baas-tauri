@@ -16,7 +16,12 @@ import {
 } from "@/shared/IdleUpdateState";
 import { isApplicationBackground } from "@/shared/SystemNotificationDelivery";
 import { loadLocale } from "@/shared/I18nTranslator";
-import { resetSetupConnection, waitForNormal, useWebSocketStore } from "@/store/WebsocketStore";
+import {
+  resetSetupConnection,
+  markDesktopAutostartHandled,
+  waitForNormal,
+  useWebSocketStore,
+} from "@/store/WebsocketStore";
 import { copyBrowserText } from "@/shared/BrowserClipboard";
 import {
   finishTerminalCapture,
@@ -112,6 +117,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
   const enteringRef = useRef(false);
   const setupCompletedRef = useRef(false);
   const resumingIdleUpdate = useRef(false);
+  const resumingWindow = useRef(false);
   const abortingRef = useRef(false);
   const pendingWorkflowRef = useRef<{
     path: string;
@@ -204,7 +210,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
 
   useEffect(() => {
     if (!canEnter) return;
-    if (autoEnterAfterInstall) {
+    if (resumingWindow.current || autoEnterAfterInstall) {
       onEnter();
       return;
     }
@@ -258,7 +264,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       migrate = false,
       resume?: UpdateResumeState
     ) => {
-      const targetPath = portable ? "." : path || installPath;
+      const targetPath = path || installPath;
       abortingRef.current = false;
       workflowStartedRef.current = false;
       pendingWorkflowRef.current = { path: targetPath, config: nextConfig, migrate, resume };
@@ -269,9 +275,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       setBackendReady(null);
       setSetupPhase(false);
       setStarted(true);
-      if (!migrate) StorageUtil.set("base_dir", targetPath);
     },
-    [config, installPath, portable]
+    [config, installPath]
   );
 
   const startWorkflowWhenTerminalReady = useCallback(async () => {
@@ -280,9 +285,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     const pendingWorkflow = pendingWorkflowRef.current;
     const { path, config: requestConfig, migrate, resume } = pendingWorkflow;
     try {
+      let root = path;
       if (!migrate) {
-        StorageUtil.set("base_dir", path);
-        await persistConfig(path, requestConfig);
+        const saved = await persistConfig(path, requestConfig);
+        root = saved.paths?.baas_root_path || saved.paths?.baasRootPath || path;
+        // Only portable UI storage uses the relocatable marker. Native paths are absolute.
+        StorageUtil.set("base_dir", portable ? "." : root);
       }
       const update =
         !resume?.updateStarted && isCheckedBackendUpdateTarget(resume?.update)
@@ -298,7 +306,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
       captureRef.current = capture;
       const session = await invoke<{ sessionId: string } | null>("updater_start_workflow", {
         request: {
-          installPath: path,
+          installPath: root,
           launch: true,
           legacyMigration: migrate,
           ...(resume ? { backendUpdate: update ?? { mode: "resume" } } : {}),
@@ -320,7 +328,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     } finally {
       if (pendingWorkflowRef.current === pendingWorkflow) pendingWorkflowRef.current = null;
     }
-  }, [persistConfig, showWorkflowFailure]);
+  }, [persistConfig, portable, showWorkflowFailure]);
 
   const ensureAutoPassword = (forceNew = false) => {
     let password = StorageUtil.get<string>("baasAutoPassword");
@@ -394,6 +402,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           await authenticateBackend(payload);
         } catch (error) {
           if (abortingRef.current) return;
+          // Reopening a window must not reset credentials or stop a live scheduler.
+          if (resumingWindow.current) throw error;
           firstError = error;
           const recovered = await invoke<BackendReadyPayload>(
             "updater_reset_backend_auth_and_restart"
@@ -405,7 +415,10 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         if (!abortingRef.current) void useWebSocketStore.getState().init();
       } catch (retryError) {
         if (!abortingRef.current)
-          showWorkflowFailure({ step: "auth", message: `${firstError}\n\n${retryError}` });
+          showWorkflowFailure({
+            step: "auth",
+            message: firstError ? `${firstError}\n\n${retryError}` : String(retryError),
+          });
       } finally {
         enteringRef.current = false;
         setEntering(false);
@@ -438,6 +451,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
     if (abortingRef.current) return;
     abortingRef.current = true;
     resumingIdleUpdate.current = false;
+    resumingWindow.current = false;
     pendingWorkflowRef.current = null;
     workflowStartedRef.current = false;
     setBackendReady(null);
@@ -548,12 +562,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
 
     (async () => {
       try {
-        await invoke("updater_abort_workflow", {
-          request: {
-            cleanup: false,
-            emitEvents: false,
-          },
-        }).catch(() => undefined);
+        resumingWindow.current = await invoke<boolean>("lightweight_resume");
+        if (!resumingWindow.current) {
+          await invoke("updater_abort_workflow", {
+            request: { cleanup: false, emitEvents: false },
+          }).catch(() => undefined);
+        }
         const startup = await invoke<StartupState>("updater_get_startup_state");
         const root = startup.installPath || startup.defaultInstallPath;
         const configSeparator = Math.max(
@@ -569,6 +583,16 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         setPortable(startup.portable);
         setInstallPath(root);
         setConfig(startup.config);
+        if (resumingWindow.current) {
+          const port = StorageUtil.get<number>("baseBackendPort");
+          if (!port || !Number.isInteger(port) || port < 1 || port > 65535)
+            throw new Error(t("installer.backendNotReady"));
+          markDesktopAutostartHandled();
+          const endpoint = { baseBackendAddr: "127.0.0.1", baseBackendPort: port };
+          setBackendReady(endpoint);
+          await connectBackend(endpoint);
+          return;
+        }
         let migration = startup.legacyMigrationPending;
         let showManualSetup = false;
         if (startup.legacyMigrationAvailable) {
@@ -593,8 +617,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         }
 
         if (migration) {
-          const path = startup.portable ? "." : migration.installPath;
-          migrationAttemptRef.current = { path, fallbackPath: root };
+          const path = startup.portable ? root : migration.installPath;
+          migrationAttemptRef.current = { path: startup.portable ? "." : path, fallbackPath: root };
           setMigrating(true);
           setInstallPath(path);
           const { language, theme } = migration;
@@ -608,7 +632,8 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           await startInstall(path, startup.config, true);
         } else if (startup.baasRootExistsNonEmpty && root) {
           const resume = StorageUtil.get<unknown>(IDLE_UPDATE_RESUME_KEY);
-          const pendingResume = isUpdateResumeStateForRoot(resume, root) ? resume : undefined;
+          const storageRoot = startup.portable ? "." : root;
+          const pendingResume = isUpdateResumeStateForRoot(resume, storageRoot) ? resume : undefined;
           resumingIdleUpdate.current = Boolean(
             pendingResume && Object.keys(pendingResume.running).length
           );
@@ -624,12 +649,12 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
         setStartupPending(false);
       }
     })();
-  }, [setTheme, setUISettings, startInstall, t]);
+  }, [connectBackend, setTheme, setUISettings, startInstall, t]);
 
   return (
     <TauriSelfUpdateProvider backendReady={false}>
       <InstallerLayout title={t("installer.title.wizard")} filling={!setupPhase && started}>
-        {setupPhase && !startupPending && config && (
+        {setupPhase && !startupPending && !backendReady && config && (
           <InstallPreflight
             updatesDisabled={setupNoUpdate(config)}
             channelLabel={
@@ -658,7 +683,7 @@ const SetupPage = ({ onEnter }: { onEnter: () => void }) => {
           </InstallPreflight>
         )}
 
-        {setupPhase && startupPending && (
+        {setupPhase && (startupPending || backendReady) && (
           <div
             className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"
             role="status"

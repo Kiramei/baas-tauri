@@ -1972,5 +1972,264 @@
       "README.md": "151e5887a8fe8d6606e7c01bb3bde1608bd1770d46297e21668a044410789df4",
       "README_zh.md": "0c64c98af048c6c068b9d1d539d24a3650c3c09354c7fc02989cca354ec8f4b0"
     }
+  },
+  "linuxAppImageSupplement": {
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "scope": [
+      "AppImage host process environment and desktop backend shutdown",
+      "Linux managed Python defaults, dependency checks and source failover"
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-term/src/processor.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "5e8a3e3faf0b85e8927b7acd36a8d2945aacac6e3e5bb07705349230cd38ec19",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "9544a54bb4d37acd6aacf9eb2b8bcd8cfbec677f4a1f757aadca754d84505c65",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/environ.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "1c454116a41acd8955fe615a9889c76960a8c080a91ffc0d9da0242ed856f5c6",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "8a1e363b262a6138e694c3b5107c2af8959ee6f63a586958d8a7e543a5acf0cc",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "3566cb35f1d31de4406cd6c347f72c6398c05591d2aacfb0b10fc822a5d12453",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "1f61cdd8d6d798cbfc5f69fd26eb91dcf5aacf59aaa78a83d927195b2e072523",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "c6360aa360ed191f83a7d7966848b3f35f271272",
+        "sha256": "b00fb9de4d82d2c444da83e3f5356ecad80c7f44afa8c399a3ff1dc5f70543fe",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/reference/setup-toml.mdx": "dce417d31180f3b3847f7e4e6daffb3f9c486821b932037cf89e10ae1a464bbf",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "6ab0b5a9e0573aefcde350a4dd309ed39e5736f590068798cab3031827b01751"
+    }
+  },
+  "desktopDiscoverySupplement": {
+    "checkedAt": "2026-12-24",
+    "verificationKind": "code inspection",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Desktop Git commands use the discovered executable. macOS discovery checks developer tools before using the system shim and considers fallback paths for Git and ADB.",
+      "Unix backend startup isolates the process group for cleanup on cancellation.",
+      "Desktop and Android settings and log controls changed their search and layout grouping."
+    ],
+    "sources": [
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "c02eb4a747fdd1f07edbaec045e2a8087692c680c2ad8f383e12ea1a68ea330d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "d4a1ba5348a46489fd0d22735c80649dcd78e60082db16fa43b5b29a045d9b2d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "83298d7f52ddb0f468337faa597209660d236ebd562e5fdf86e27b9e6d4510eb",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/environ.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "6aed00dfef946f3e91b46752b97e9d7a26a30d468cfe032b07868aac5725b497",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "04081d9cf24fb557ebff8e73a90aa5219be80b25ab6d15e8e5e272084b736361",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "303ccc1d5bcbde01936438b93c74c49b37be6913f0a062eccf66c10993c5d380",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/components/SystemLogSettings.tsx",
+        "revision": "71f1ad12b95ef6c2b6ead3c03b72fe9cdc8b725f",
+        "sha256": "d83ac0856ffc12a29bb37cc64e499a151e362bc4ca83d92f6eceb72201fb9156",
+        "gitContentVerified": true
+      }
+    ]
+  },
+  "desktopInstallProtectionSupplement": {
+    "checkedAt": "2026-12-25",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Windows desktop setup uses the NSIS installation record and resolves legacy relative paths from the client directory. A relocated portable client keeps the relative marker only in UI storage.",
+      "An unreadable checkout stays in place. If the system Git client can verify its commit against the remote and requested version, synchronization can skip it without writing to the repository.",
+      "Git clones and retries use dedicated temporary directories. An installation without Git metadata receives a file merge that preserves local settings and profiles and publishes .git last."
+    ],
+    "sources": [
+      {
+        "file": "crates/baas-updater/src/backend_source.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "3ae0ef9f7cd5fda638c2343ff384d56fe606c05091cc0eae4b830a25d717bcaa",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/config.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "5116fa97b298486838bcf05593949e556d508e0a2f417ed3979110c3a6955d33",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/mirrorc.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "9d030c3c81861a453bc8719bf9de51588d28cede782fa68596d2c1586b5fc459",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/repo.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "05f91417257536d98c124f21f5deb28727ba00ad06368dd60cbae85db07cabef",
+        "gitContentVerified": true
+      },
+      {
+        "file": "crates/baas-updater/src/workflow.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "fb15c60726677ea318c9a906f51af97327195801adfd90905af9416d9e5d122d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/commands.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "22046e72cb7eee5a58f13407563b6bdc3493161f09e9953128410825daa2c5ca",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "d615c9560dfc977fd27d1674c76dd72b62054fd02d433e5c1a3daf25ab63a0d8",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "ca44264d0f6539f96c94567586a251874737f7c7",
+        "sha256": "9e800282ed75a1c284d6c8b66a7c44eca67aa567b9fdbb65bb3ca54b8090ebe3",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/guide/install.mdx": "77ed0e2dccfa074471138da8f541d66bc675701b8a4767e83cef50f5248ff98f",
+      "docs/content/docs/en/reference/setup-toml.mdx": "0d0bc6879013adb0f980b34dcaeba5e7d742ed44aed98937ba5400440683f436",
+      "docs/content/docs/en/reference/updater-internals.mdx": "8fefcb9a694081cdc269ca56232247a7a272a358cbfe4ba08197ea887ec0c7ee",
+      "docs/content/docs/zh/guide/install.mdx": "abb3b69dce25c7ec746e5777669064adac2edd7529428742ccf83380f515aec8",
+      "docs/content/docs/zh/reference/setup-toml.mdx": "86c5a8210faa93aecdea004dd304d6fe17a7629889836af4809d101227e8e47b",
+      "docs/content/docs/zh/reference/updater-internals.mdx": "1fe24da2bb583701b480bb9c420fc16e83c8647e693d4150b6e49ea099bf8420"
+    }
+  },
+  "desktopLightweightSupplement": {
+    "checkedAt": "2026-12-26",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "The desktop tray can release the main WebView. Only the resulting implicit exit keeps the existing backend process alive. An explicit quit still runs the normal shutdown path.",
+      "Reopening uses the saved local port and normal authentication. It skips installation, updater cancellation and automatic authentication reset on the resume path.",
+      "The restored WebView marks scheduler autostart handled before reconnecting. The original desktop startup still follows the configured update and autostart preferences."
+    ],
+    "sources": [
+      {
+        "file": "src-tauri/src/behavior.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "bd87c0c804a46e22a76e1d917bda1bb7770859611aa0ea01abc1f0b5d8c60a85",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/lib.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "3f30d2ec2bc9dd1bd53f70d077894839e2cf53c4beb6ffc118de944f7ebb900a",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src-tauri/src/platform/desktop.rs",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "7116e3216603f28b1f9c77a9fafead68e8c6e898a8835fecf64f718d7d27012d",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "b8ddc731fe99529cbad1ec68aad355a05b82b66f2aaaf39c59dec5521c0caa09",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/pages/SetupPage.tsx",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "4bad8f02c45b53579c35182980c151b9fc930c6f5d06f869072e5cc573b7bcad",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/store/WebsocketStore.ts",
+        "revision": "13780b698af84e93a1b03daa001e5f1217bb5c53",
+        "sha256": "5fbd92537c7f5f4de0aae6b563a8a4cc83abbbad0aa65d22d016ee1deff8b5ee",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "c8f235249da26af1745fea3e03b35674d98affaae4bd3af4cb056fa632d7eeea",
+      "docs/content/docs/en/reference/client-api.mdx": "c321ac75730c1391f3017bf4e481a74a5400c06368af1dfb579915802b613b99",
+      "docs/content/docs/zh/features/system.mdx": "3a0f95a3024f78258b64bc59ddcc79a6367fe0805f24b38a14fc0447a347b5c6",
+      "docs/content/docs/zh/reference/client-api.mdx": "5645d4cb9cd21ddee1f28b0f2f3de3165ebc78d0500ad4e99c63b9bbf4b7ccbd"
+    }
+  },
+  "appearanceSupplement": {
+    "checkedAt": "2026-12-26",
+    "verificationKind": "code inspection and pinned Git-content comparison",
+    "runtimeUpdateExecuted": false,
+    "inspectedBehavior": [
+      "Desktop and Android preferences open the optional client appearance plugin and share a local image picker. The appearance pack uses a separate download and storage key. The installer, update channel and backend controls are unchanged.",
+      "Desktop preferences keep the lightweight tray controls alongside the optional appearance plugin. DesktopTrayProvider owns tray configuration and GlobalAppearanceEffects restores the local appearance pack."
+    ],
+    "sources": [
+      {
+        "file": "src/pages/SettingsPage.tsx",
+        "revision": "8f4751bdc94bce79f857eec34d97e0fc3f79a0e8",
+        "sha256": "0152feb12cab156443d12df3d4ae9a90bf72b4cf18725e4da4dd101a394034db",
+        "gitContentVerified": true
+      },
+      {
+        "file": "src/android/pages/SettingsPage.tsx",
+        "revision": "8f4751bdc94bce79f857eec34d97e0fc3f79a0e8",
+        "sha256": "1b91c990a037838546d1d4c3c6865f76e09be7ba373c0188e1d85d86530b0f50",
+        "gitContentVerified": true
+      }
+    ],
+    "testedPages": {
+      "docs/content/docs/en/features/system.mdx": "5a9fb09555d338383643e74ce8df5dc4cc0c2d038db971b6e903142accf36f7b",
+      "docs/content/docs/zh/features/system.mdx": "726c2e73e986e9ab90fa49741a02d5292c10158bb5bafc77a82c0167ccea7db2"
+    }
   }
 }

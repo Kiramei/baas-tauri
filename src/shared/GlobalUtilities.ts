@@ -1,4 +1,5 @@
-import { StringKVMap } from "@/types/app";
+import type { StringKVMap } from "../types/app";
+import type { LessonRegionName } from "../types/static";
 
 export const isPlainObject = (v: any) => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -71,6 +72,12 @@ export const getTimestamp = (): number => Math.floor(Date.now() / 1000);
 
 export const getTimestampMs = (): number => Date.now();
 
+export function epochSecondsToMs(seconds: number | undefined): number | undefined {
+  if (typeof seconds !== "number" || seconds <= 0) return undefined;
+  const milliseconds = seconds * 1000;
+  return Number.isFinite(new Date(milliseconds).getTime()) ? milliseconds : undefined;
+}
+
 export const serverMap: StringKVMap = {
   日服: "JP",
   日服PC端: "JP",
@@ -82,7 +89,7 @@ export const serverMap: StringKVMap = {
   官服: "CN",
 };
 
-export const serverMapSpec: StringKVMap = {
+export const serverMapSpec: Record<string, keyof LessonRegionName> = {
   日服: "JP",
   日服PC端: "JP",
   国际服: "Global_en-us",

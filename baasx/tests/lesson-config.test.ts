@@ -71,3 +71,17 @@ test("saving an expanded lesson table does not overwrite a concurrent count chan
   ).rejects.toThrow("发生变化");
   expect((await client.config("sensei-cn")).lesson_times).toEqual([2]);
 });
+
+test("a pending lesson review keeps old labels and protects both table and row edits", async () => {
+  const client = await lessonClient();
+  const config = { ...(await client.config("sensei-cn")), lesson_region_catalog: ["二"] };
+  const options = { staticData: await client.staticData() };
+  for (const key of ["lesson_times", "lesson_each_region_object_priority"]) {
+    for (const path of [`/${key}`, `/${key}/0`]) {
+      const field = getConfigurationField(config, path, options)!;
+      expect(field.rowLabels).toEqual(["二"]);
+      expect(field.readOnly).toBe(true);
+      expect(() => parseConfigurationValue(field, field.editorValue)).toThrow();
+    }
+  }
+});

@@ -369,7 +369,31 @@ export const CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] =
     group: "feature",
     title: "tactical",
     description: "description.tactical",
-    keywords: ["tactical.hardLevel", "configurationHelp.tacticalDifficulty"],
+    keywords: [
+      "tactical.seasonStatus",
+      "tactical.seasonStart",
+      "tactical.seasonEnd",
+      "tactical.rankRewardTime",
+      "tactical.nextOpen",
+      "tactical.mode",
+      "tactical.manualOnly",
+      "tactical.auto",
+      "tactical.manualHigh",
+      "tactical.hardLevel",
+      "tactical.manualDifficulty",
+      "tactical.reserveTickets",
+      "tactical.unfinishedAction",
+      "tactical.pause",
+      "tactical.cancel",
+      "tactical.rewards",
+      "tactical.accumulatedReward",
+      "tactical.seasonReward",
+      "configurationHelp.tacticalDifficulty",
+      "configurationHelp.tacticalManualHigh",
+      "configurationHelp.tacticalReserveTickets",
+      "configurationHelp.tacticalPause",
+      "configurationHelp.tacticalSeasonReward",
+    ],
   },
   {
     id: "finalRestrictionRls",
@@ -561,7 +585,12 @@ const ANDROID_CONFIGURATION_SECTIONS: readonly ConfigurationSectionDefinition[] 
     section.id === "script"
       ? {
           ...section,
-          keywords: section.keywords.filter((key) => !ANDROID_HIDDEN_SCRIPT_KEYWORDS.has(key)),
+          keywords: [
+            ...section.keywords.filter((key) => !ANDROID_HIDDEN_SCRIPT_KEYWORDS.has(key)),
+            "script.globalGameLanguage",
+            "configurationHelp.globalGameLanguage",
+            "language.traditionalChinese",
+          ] as const,
         }
       : section
   ),

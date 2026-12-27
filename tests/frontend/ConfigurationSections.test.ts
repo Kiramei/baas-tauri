@@ -46,6 +46,11 @@ describe("profile configuration navigation", () => {
         ["push.gotifyToken", "push"],
         ["push.telegramChatId", "push"],
         ["arena.stopAtFirstPlace", "arena"],
+        ["tactical.manualHigh", "tactical"],
+        ["tactical.reserveTickets", "tactical"],
+        ["tactical.unfinishedAction", "tactical"],
+        ["tactical.seasonReward", "tactical"],
+        ["tactical.rankRewardTime", "tactical"],
         ["cafe.interactionShotDelay", "cafe"],
       ] as const) {
         for (const platform of ["desktop", "android", "webui"] as const) {
@@ -154,6 +159,18 @@ describe("profile configuration navigation", () => {
         expect(
           filterConfigurationSections(translate(key), translate, "desktop").map(({ id }) => id)
         ).toContain("emulator");
+      }
+    }
+  });
+
+  test("Global game language is searchable only in Android script settings", () => {
+    for (const locale of locales) {
+      const translate = translator(locale);
+      for (const query of [translate("script.globalGameLanguage"), "繁體中文"]) {
+        for (const platform of ["android", "desktop", "webui"] as const) {
+          const matches = filterConfigurationSections(query, translate, platform);
+          expect(matches.some(({ id }) => id === "script")).toBe(platform === "android");
+        }
       }
     }
   });

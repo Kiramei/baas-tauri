@@ -67,6 +67,15 @@ struct PipeState {
     connections: HashMap<String, PipeConnection>,
 }
 
+impl PipeState {
+    fn disconnect(&mut self) {
+        #[cfg(any(windows, unix))]
+        for (_, connection) in self.connections.drain() {
+            connection.reader.abort();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct BackendPipeManager {
     inner: Mutex<PipeState>,
@@ -79,11 +88,17 @@ impl BackendPipeManager {
             .inner
             .lock()
             .map_err(|_| "pipe transport state lock poisoned".to_string())?;
-        for (_, connection) in state.connections.drain() {
-            connection.reader.abort();
-        }
+        state.disconnect();
         state.pipe_name = Some(pipe_name);
         Ok(())
+    }
+
+    /// Release WebView callbacks but retain the endpoint of the running service.
+    #[cfg(not(mobile))]
+    pub fn detach_webview(&self) {
+        if let Ok(mut state) = self.inner.lock() {
+            state.disconnect();
+        }
     }
 
     pub fn close_all(&self) -> Result<(), String> {
@@ -91,10 +106,7 @@ impl BackendPipeManager {
             .inner
             .lock()
             .map_err(|_| "pipe transport state lock poisoned".to_string())?;
-        #[cfg(any(windows, unix))]
-        for (_, connection) in state.connections.drain() {
-            connection.reader.abort();
-        }
+        state.disconnect();
         state.pipe_name = None;
         Ok(())
     }
@@ -650,6 +662,20 @@ mod tests {
         }))
         .is_err());
         assert!(decode_json_binary_request(&serde_json::json!([66, 80])).is_err());
+    }
+
+    #[cfg(not(mobile))]
+    #[test]
+    fn webview_detach_keeps_the_configured_pipe_endpoint() {
+        let manager = BackendPipeManager::default();
+        manager.configure("test-endpoint".into()).unwrap();
+        manager.detach_webview();
+        assert_eq!(
+            manager.inner.lock().unwrap().pipe_name.as_deref(),
+            Some("test-endpoint")
+        );
+        manager.close_all().unwrap();
+        assert!(manager.inner.lock().unwrap().pipe_name.is_none());
     }
 
     #[test]

@@ -75,15 +75,21 @@ const archiveTasks = __WITH_TAURI__ && !__WITH_ANDROID__ ? createTaskArchive(arc
 const DESKTOP_AUTOSTART_KEY = "baas:desktop-autostart";
 let desktopAutostartHandled = false;
 
-function startConfiguredSchedulers(state: WebSocketState) {
-  if (desktopAutostartHandled || state.connections.trigger?.readyState !== 1) return;
+/** A replacement WebView has fresh session storage but this is still the same app launch. */
+export function markDesktopAutostartHandled() {
+  if (desktopAutostartHandled) return true;
   desktopAutostartHandled = true;
   try {
-    if (sessionStorage.getItem(DESKTOP_AUTOSTART_KEY)) return;
+    if (sessionStorage.getItem(DESKTOP_AUTOSTART_KEY)) return true;
     sessionStorage.setItem(DESKTOP_AUTOSTART_KEY, "true");
   } catch {
-    // The in-memory guard still covers reconnects when session storage is unavailable.
+    // Keep the in-memory guard even if storage is unavailable.
   }
+  return false;
+}
+
+function startConfiguredSchedulers(state: WebSocketState) {
+  if (state.connections.trigger?.readyState !== 1 || markDesktopAutostartHandled()) return;
 
   // The idle updater restores the schedulers' prior state when it reloads the workspace.
   if (
@@ -167,6 +173,8 @@ type PendingSyncPatch = {
 };
 
 const pendingSyncPatches = new Map<number, PendingSyncPatch>();
+export const waitForPendingSyncPatches = () =>
+  waitForNormal(() => pendingSyncPatches.size, (size) => size === 0, 3000);
 let lastRequestTimestamp = 0;
 
 const commandTimestamp = (requested: number, state: WebSocketState): number => {

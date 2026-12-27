@@ -18,7 +18,7 @@ import {
   type ShopKind,
 } from "@/shared/ShopSelection";
 import { ShopGoodsGrid, useShopTitles } from "./ShopGoodsGrid";
-import { OpenShopReview } from "./ShopReview";
+import { OpenConfigReview } from "./ConfigReview";
 
 interface Draft {
   CommonShopList: number[];
@@ -38,7 +38,7 @@ const refreshCount = (value: unknown) => Math.max(0, Math.min(3, Math.trunc(Numb
 const ShopConfig: React.FC<{ profileId: string; onClose: () => void }> = ({ profileId }) => {
   const { t } = useAppTranslation();
   const titles = useShopTitles();
-  const openReview = useContext(OpenShopReview);
+  const openReview = useContext(OpenConfigReview);
   const staticConfig = useWebSocketStore((state) => state.staticStore);
   const settings = useWebSocketStore((state) => state.configStore[profileId]);
   const shops = useMemo(

@@ -827,6 +827,7 @@ fn is_local_path(relative: &Path) -> bool {
         top.as_deref(),
         Some(
             "setup.toml"
+                | ".app_storage.json"
                 | "config"
                 | "output"
                 | "screenshot"
@@ -844,17 +845,30 @@ fn is_local_path(relative: &Path) -> bool {
     ) || relative.starts_with("core/ocr/baas_ocr_client/bin")
 }
 
+fn is_link(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return true;
+        }
+    }
+    meta.is_symlink()
+}
+
 fn checked_destination(root: &Path, relative: &Path) -> UpdaterResult<PathBuf> {
     let mut target = root.to_path_buf();
     for component in relative.components() {
         target.push(component.as_os_str());
-        if target
-            .symlink_metadata()
-            .is_ok_and(|meta| meta.file_type().is_symlink())
-        {
-            return Err(UpdaterError::MirrorC(
-                "MirrorC destination contains a symbolic link".into(),
-            ));
+        match target.symlink_metadata() {
+            Ok(meta) if is_link(&meta) => {
+                return Err(UpdaterError::Local(format!(
+                    "Cannot install through a link at {}",
+                    target.display()
+                )));
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
         }
     }
     Ok(target)
@@ -872,6 +886,16 @@ fn copy_package_file(source: &Path, target: &Path) -> UpdaterResult<()> {
 }
 
 pub fn copy_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
+    install_dir_contents(source, target, false)
+}
+
+/// Both Git and archive installations preserve local paths and merge directories.
+/// Git can move files out of its private checkout to avoid copying large assets.
+pub(crate) fn install_dir_contents(
+    source: &Path,
+    target: &Path,
+    move_files: bool,
+) -> UpdaterResult<()> {
     fs::create_dir_all(target)?;
     let mut dirs = vec![PathBuf::new()];
     let mut files = Vec::new();
@@ -884,10 +908,13 @@ pub fn copy_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
             }
             let destination = checked_destination(target, &relative)?;
             let file_type = entry.file_type()?;
-            if file_type.is_symlink() {
-                return Err(UpdaterError::MirrorC(
-                    "MirrorC staging contains a symbolic link".into(),
-                ));
+            if file_type.is_symlink()
+                || (destination.try_exists()? && destination.is_dir() != file_type.is_dir())
+            {
+                return Err(UpdaterError::Local(format!(
+                    "Cannot merge {} into the installation. Choose a new empty backend directory",
+                    destination.display()
+                )));
             }
             if file_type.is_dir() {
                 dirs.push(relative);
@@ -897,6 +924,12 @@ pub fn copy_dir_contents(source: &Path, target: &Path) -> UpdaterResult<()> {
         }
     }
     for (source, destination) in files {
+        if move_files {
+            fs::create_dir_all(destination.parent().unwrap())?;
+            if fs::rename(&source, &destination).is_ok() {
+                continue;
+            }
+        }
         copy_package_file(&source, &destination)?;
     }
     Ok(())

@@ -1,5 +1,10 @@
 ::highlight(baas-configuration-search-active) {
-  color: inherit;
-  background-color: rgba(248, 190, 44, 0.75);
+  color: #1a1c1f;
+  background-color: rgba(248, 190, 44, 0.85);
+  text-decoration: underline;
+}
+.dark ::highlight(baas-configuration-search-active) {
+  color: #181818;
+  background-color: rgba(250, 204, 21, 0.88);
   text-decoration: underline;
 }

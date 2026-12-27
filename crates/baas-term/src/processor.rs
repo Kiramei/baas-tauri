@@ -23,6 +23,55 @@ use std::{
     time::Duration,
 };
 
+/// Drop AppRun's Python paths and bundled libraries only for host tools.
+/// Keep the GUI's own environment (including WebKit helpers) unchanged.
+pub fn configure_host_command(command: &mut StdCommand) {
+    for (key, value) in appimage_overrides() {
+        match value {
+            Some(value) => {
+                command.env(key, value);
+            }
+            None => {
+                command.env_remove(key);
+            }
+        }
+    }
+}
+
+/// Only linuxdeploy's AppRun injects these paths. Never change the parent
+/// environment: the GTK and WebKit processes still need the bundled libraries.
+pub fn appimage_root() -> Option<std::path::PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let root = std::path::PathBuf::from(std::env::var_os("APPDIR")?);
+    (root.is_absolute() && root.parent().is_some()).then_some(root)
+}
+
+fn appimage_overrides() -> Vec<(&'static str, Option<std::ffi::OsString>)> {
+    let Some(root) = appimage_root() else {
+        return Vec::new();
+    };
+    let mut changes = Vec::new();
+    if std::env::var_os("PYTHONHOME").is_some_and(|home| Path::new(&home).starts_with(&root)) {
+        changes.push(("PYTHONHOME", None));
+    }
+    for key in ["PYTHONPATH", "LD_LIBRARY_PATH"] {
+        if let Some(value) = std::env::var_os(key) {
+            changes.push((key, without_appdir(&root, &value)));
+        }
+    }
+    changes
+}
+
+fn without_appdir(root: &Path, value: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    // AppRun also appends an empty component when the original variable was
+    // unset. Do not leave the current working directory in the loader search.
+    let paths = std::env::split_paths(value)
+        .filter(|p| !p.as_os_str().is_empty() && !p.starts_with(root));
+    std::env::join_paths(paths).ok().filter(|s| !s.is_empty())
+}
+
 /// Command configuration for a process task.
 #[derive(Clone)]
 pub struct ScriptCommand {
@@ -240,6 +289,17 @@ fn run_one_process_command(
         .map_err(|error| error.to_string())?;
 
     let mut command = CommandBuilder::new(&command_spec.program);
+    // The PTY builder captures its own environment instead of using StdCommand.
+    for (key, value) in appimage_overrides() {
+        match value {
+            Some(value) => {
+                command.env(key, value);
+            }
+            None => {
+                command.env_remove(key);
+            }
+        }
+    }
     command.cwd(&command_spec.cwd);
     for (key, value) in &command_spec.env {
         command.env(key.as_str(), value.as_str());
@@ -343,6 +403,7 @@ fn spawn_detached_process_command(
     renderer_tx: &Sender<RendererEvent>,
 ) -> Result<i32, String> {
     let mut command = StdCommand::new(&command_spec.program);
+    configure_host_command(&mut command);
     command
         .args(&command_spec.args)
         .stdin(Stdio::null())
@@ -484,7 +545,31 @@ pub fn run_piped_command(
     script: ScriptCommand,
     renderer_tx: &Sender<RendererEvent>,
 ) -> Result<(), String> {
+    let (code, diagnostics) = run_piped_command_status(
+        inner, session_id, task_id, region_id, script, renderer_tx,
+    )?;
+    let detail = String::from_utf8_lossy(&diagnostics);
+    if code == 0 {
+        Ok(())
+    } else if detail.trim().is_empty() {
+        Err(format!("process exited with code {code}"))
+    } else {
+        Err(format!("process exited with code {code}: {}", detail.trim()))
+    }
+}
+
+/// Stream both pipes and return the exit code and bounded stderr tail separately.
+/// This lets callers classify failures without parsing a formatted error message.
+pub fn run_piped_command_status(
+    inner: &Arc<Mutex<TermState>>,
+    session_id: &str,
+    task_id: &str,
+    region_id: &str,
+    script: ScriptCommand,
+    renderer_tx: &Sender<RendererEvent>,
+) -> Result<(u32, Vec<u8>), String> {
     let mut command = StdCommand::new(&script.program);
+    configure_host_command(&mut command);
     command
         .args(&script.args)
         .current_dir(&script.cwd)
@@ -542,14 +627,7 @@ pub fn run_piped_command(
     }
     let code = exit.map_err(|error| error.to_string())?.expect("child exited").exit_code();
     let diagnostics = diagnostics.join().map_err(|_| "could not read child stderr")?;
-    let detail = String::from_utf8_lossy(&diagnostics);
-    if code == 0 {
-        Ok(())
-    } else if detail.trim().is_empty() {
-        Err(format!("process exited with code {code}"))
-    } else {
-        Err(format!("process exited with code {code}: {}", detail.trim()))
-    }
+    Ok((code, diagnostics))
 }
 
 /// Spawns a process task and blocks until that specific task completes.
@@ -615,6 +693,18 @@ pub fn run_process_commands(
 mod tests {
     use super::*;
     use std::{sync::mpsc, time::Duration};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn appimage_filters_only_its_own_library_tree() {
+        let root = Path::new("/tmp/baas");
+        let paths = "/tmp/baas/usr/lib/:/tmp/baas2/lib::/opt/lib:";
+        assert_eq!(
+            without_appdir(root, paths.as_ref()),
+            Some("/tmp/baas2/lib:/opt/lib".into())
+        );
+        assert_eq!(without_appdir(root, "/tmp/baas/usr/share/pyshared/:".as_ref()), None);
+    }
 
     /// Handles the script workflow.
     #[cfg(windows)]

@@ -55,4 +55,10 @@ Dynamic memorial lobbies, HDR/color transforms, overlays and translation patches
 
 ## Android
 
-Android hides the screenshot/control dropdowns and uses `android_local` internally. Its editor saves common fields without overwriting the desktop method fields. Local capture/input requires the running, authorized Shizuku service and the correct profile/game display; it is not desktop ADB selection. See [Android Client](../guide/android).
+Android uses `android_local` and hides the screenshot and control selectors while preserving desktop settings. Local capture and input require a running, authorized Shizuku service and the correct game display for the profile. See [Android Client](../guide/android).
+
+Global, Global Teen and Korea ONE Store profiles read the text language from the game's `DeviceOption` to select the OCR model and image templates. If detection fails, the script logs a warning and falls back to English.
+
+If `OCR Language` in the log differs from the in-game text, select **繁體中文**, **한국어** or **English** under **Config → Scripts → Global game language** and restart the task. The manual selector requires support from both the client and the script.
+
+The current profile stores this choice in `android_global_ocr_language`. The default is `auto`. Traditional Chinese, Korean and English use `zh-tw`, `ko-kr` and `en-us`, respectively. In automatic mode, a valid `BAAS_ANDROID_GLOBAL_OCR_LANGUAGE` environment variable takes precedence over the game file.

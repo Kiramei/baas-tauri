@@ -10,6 +10,7 @@ import React, {
 import type { UISettings } from "@/types/app";
 import StorageUtil from "@/shared/StorageManager.ts";
 import { normalizeWorkspaceZoom } from "@/shared/ViewActions";
+import { readLegacyAppearance } from "@/shared/LegacyAppearance";
 import i18n from "i18next";
 import { toast } from "sonner";
 
@@ -64,6 +65,9 @@ const loadInitialSettings = (): UISettings => {
   let settings: UISettings = {
     ...DEFAULT_UI_SETTINGS,
     ...(stored ?? {}),
+    legacyAppearance: stored?.legacyAppearance
+      ? readLegacyAppearance(stored.legacyAppearance)
+      : undefined,
     zoomScale: normalizeWorkspaceZoom(stored?.zoomScale),
     // Migrate the former default accent, preserving all explicitly customized
     // colors and other appearance preferences.

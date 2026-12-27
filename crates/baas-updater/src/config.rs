@@ -98,6 +98,20 @@ impl Default for UpdaterConfig {
     }
 }
 
+/// Resolve legacy relative roots against a trusted directory, never the process CWD.
+#[cfg(not(target_os = "android"))]
+pub fn resolve_install_root(base: &Path, path: &Path) -> UpdaterResult<PathBuf> {
+    let root = base.join(path);
+    if !root.is_absolute() {
+        return Err(UpdaterError::Config(format!(
+            "Cannot resolve installation directory {} against {}",
+            path.display(),
+            base.display()
+        )));
+    }
+    Ok(std::path::absolute(root)?)
+}
+
 impl UpdaterConfig {
     /// Returns the BAAS installation root as a path.
     pub fn baas_root(&self) -> PathBuf {
@@ -283,7 +297,13 @@ impl Default for PythonConfig {
     fn default() -> Self {
         Self {
             runtime_path: "default".to_string(),
-            python_version: "3.9.0".to_string(),
+            // cryptography 47 rejects CPython 3.9.0 and 3.9.1. Keep the
+            // backend's minor version and leave explicit configuration intact.
+            python_version: if cfg!(target_os = "linux") {
+                "3.9.25".to_string()
+            } else {
+                "3.9.0".to_string()
+            },
         }
     }
 }
@@ -662,6 +682,15 @@ mod tests {
         assert_eq!(config.general.git_backend, GitBackend::Auto);
         assert_eq!(config.python.runtime_path, "default");
         assert!(!config.general.source_list.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_python_default_preserves_explicit_pins() {
+        let default: PythonConfig = toml::from_str("").unwrap();
+        assert_eq!(default.python_version, "3.9.25");
+        let pinned: PythonConfig = toml::from_str("python_version = '3.11.0'").unwrap();
+        assert_eq!(pinned.python_version, "3.11.0");
     }
 
     /// Handles the migrates legacy setup toml workflow.

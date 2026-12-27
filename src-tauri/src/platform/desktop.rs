@@ -1,6 +1,6 @@
 use crate::{
     behavior::{self, disable_f5_press_event, inject_tray_icon, BehaviorState},
-    commands::{configure_portable_working_dir, ensure_default_config, BackendProcessManager},
+    commands::{ensure_default_config, BackendProcessManager},
     native_window_controls,
     pipe_commands::BackendPipeManager,
     shm_commands::BackendShmManager,
@@ -9,9 +9,23 @@ use crate::{
 #[cfg(windows)]
 #[path = "windows/window_material.rs"]
 mod window_material;
-use baas_shortcut::{install_global_shortcut_plugin, ShortcutRegistry};
+use baas_shortcut::{apply_shortcut_bindings, install_global_shortcut_plugin, ShortcutRegistry};
 use baas_updater::app::UpdaterTermManager;
 use tauri::{Builder, Manager, RunEvent, Wry};
+
+pub(crate) fn prepare_main_window(app: &tauri::AppHandle) {
+    native_window_controls::initialize(app);
+    #[cfg(windows)]
+    window_material::initialize(app);
+    disable_f5_press_event(app);
+}
+
+fn detach_main_window(app: &tauri::AppHandle) {
+    app.state::<BackendPipeManager>().detach_webview();
+    app.state::<BackendShmManager>().detach_webview();
+    // The profile shortcuts dispatch to the WebView. Don't reserve them while it is gone.
+    let _ = apply_shortcut_bindings(app.clone(), &app.state::<ShortcutRegistry>(), Vec::new());
+}
 
 pub(crate) fn run(builder: Builder<Wry>) {
     let app = builder
@@ -28,10 +42,7 @@ pub(crate) fn run(builder: Builder<Wry>) {
             let log_state = initialize_system_logs(app.handle()).map_err(std::io::Error::other)?;
             app.manage(log_state);
             system_log("INFO", "lifecycle", "Desktop setup started");
-            native_window_controls::initialize(app.handle());
-            #[cfg(windows)]
-            window_material::initialize(app.handle());
-            configure_portable_working_dir(app.handle()).map_err(std::io::Error::other)?;
+            prepare_main_window(app.handle());
             app.manage(ShortcutRegistry::default());
             install_global_shortcut_plugin(app.handle()).map_err(std::io::Error::other)?;
 
@@ -48,7 +59,6 @@ pub(crate) fn run(builder: Builder<Wry>) {
             let _ = backend.stop_for_config(&config_manager.config);
             let _ = backend.remember_config(&config_manager.config);
             app.manage(backend);
-            disable_f5_press_event(app);
             system_log("INFO", "lifecycle", "Desktop setup completed");
             Ok(())
         })
@@ -59,15 +69,21 @@ pub(crate) fn run(builder: Builder<Wry>) {
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => behavior::show_main_window(app),
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if behavior::lightweight::keep_alive(app, detach_main_window) => {
+            api.prevent_exit();
+        }
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {
             system_log(
                 "INFO",
                 "lifecycle",
                 "Tauri exit requested; stopping managed processes",
             );
+            let backend = app.state::<BackendProcessManager>();
+            backend.begin_shutdown();
             let updater = app.state::<UpdaterTermManager>();
             let _ = updater.abort(Default::default());
-            let backend = app.state::<BackendProcessManager>();
             let _ = backend.stop_all();
             let pipe = app.state::<BackendPipeManager>();
             let _ = pipe.close_all();

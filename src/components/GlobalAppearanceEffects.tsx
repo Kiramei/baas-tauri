@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo } from "react";
-import { invoke } from "@/shared/TauriInvoke";
 
 import { useUISetting } from "@/context/UISettingsProvider.tsx";
+import { useLegacyPack } from "@/shared/useLegacyAppearance";
+import { effectiveThemeColor } from "@/shared/LegacyAppearance";
 
 const DEFAULT_THEME_COLOR = "#1a1c1f";
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -68,13 +69,11 @@ const GlobalAppearanceEffects: React.FC = () => {
     );
     return () => root.removeAttribute("data-ba-cursors");
   }, [enableBACursors]);
-  const minimizeToTray = useUISetting((settings) => settings.minimizeToTray ?? false);
+  const installed = useLegacyPack((state) => !!state.assets);
   useEffect(() => {
-    if (__WITH_TAURI__ && !__WITH_ANDROID__) {
-      void invoke("set_minimize_to_tray", { enabled: minimizeToTray }).catch(console.error);
-    }
-  }, [minimizeToTray]);
-  const selectedThemeColor = useUISetting((settings) => settings.themeColor);
+    void useLegacyPack.getState().restore();
+  }, []);
+  const selectedThemeColor = useUISetting((state) => effectiveThemeColor(state, installed));
   const backgroundImageBase64 = useUISetting((settings) => settings.backgroundImageBase64);
   const selectedBackgroundOpacity = useUISetting((settings) => settings.backgroundImageOpacity);
   const themeColor = HEX_COLOR_RE.test(selectedThemeColor)

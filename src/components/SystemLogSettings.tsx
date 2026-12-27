@@ -67,7 +67,7 @@ function LaunchLogSettings() {
     }
   };
   return (
-    <div className="mt-4 border-t border-border pt-4">
+    <div className="settings-block">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-muted-foreground">
@@ -251,22 +251,24 @@ export const SystemLogSettings: React.FC = () => {
 
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-muted-foreground">
-            <ScrollText className="size-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-foreground">
-              {t("settings.systemLogs.title")}
+      <div className="settings-block">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-muted-foreground">
+              <ScrollText className="size-5" />
             </div>
-            <div className="text-xs text-muted-foreground">{description}</div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground">
+                {t("settings.systemLogs.title")}
+              </div>
+              <div className="text-xs text-muted-foreground">{description}</div>
+            </div>
           </div>
+          <CButton type="button" variant="secondary" onClick={() => setOpen(true)}>
+            <ScrollText className="size-4" />
+            {t("settings.systemLogs.open")}
+          </CButton>
         </div>
-        <CButton type="button" variant="secondary" onClick={() => setOpen(true)}>
-          <ScrollText className="size-4" />
-          {t("settings.systemLogs.open")}
-        </CButton>
       </div>
 
       {__WITH_TAURI__ && <LaunchLogSettings />}

@@ -140,6 +140,38 @@ try {
     "PASS sidebar under profiles, automatic revisioned saves and execution after acknowledgement"
   );
 
+  await page.goto(url + "&failAction=current_stage");
+  await button("接管当前关卡页", stage).click();
+  const failedJob = stage.locator('[data-plugin-job="failed"]');
+  await failedJob.getByText("The host device task did not complete successfully.").waitFor();
+  const eventMission = button("推活动任务", stage);
+  await eventMission.waitFor();
+  const runs = async () =>
+    (await commands()).filter(({ command }) => command === "run_plugin_action");
+  assert.deepEqual(
+    (await runs()).map(({ payload }) => payload.action_id),
+    ["current_stage"]
+  );
+  assert.deepEqual((await runs())[0].payload.input, {});
+  await episodes.fill("2,2");
+  assert(await eventMission.isDisabled());
+  await episodes.fill("2,1");
+  await eventMission.click();
+  await stage.locator('[data-plugin-job="succeeded"]').getByText("推活动任务").waitFor();
+  const requests = await runs();
+  assert.equal(requests.length, 2);
+  const [takeover, mission] = requests;
+  assert.equal(mission.configId, takeover.configId);
+  assert.equal(mission.payload.action_id, "activity_mission");
+  assert.deepEqual(mission.payload.input, {});
+  assert.notEqual(mission.payload.request_id, takeover.payload.request_id);
+  assert.equal(await eventMission.count(), 0);
+  await page.goto(url + "&failAction=current_story");
+  await button("接管当前剧情页", stage).click();
+  await failedJob.waitFor();
+  assert.equal(await eventMission.count(), 0);
+  console.log("PASS event missions require explicit selection after a failed stage takeover");
+
   await page.goto(url + "&legacyStageInput=1&savedPlugin=1");
   await normal.click();
   await stage.locator('[data-plugin-job="succeeded"]').waitFor();
@@ -344,9 +376,50 @@ try {
   );
   console.log("PASS external switches require trust and the uninstall confirmation still works");
 
+  const appearance = page.locator('[data-plugin-detail="client:legacy-ui"]');
+  const packRequests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/plugins/baas-legacy-ui-")) packRequests.push(request.url());
+  });
+  await selectPlugin("BA 风格外观");
+  await button("安装", appearance).waitFor();
+  assert.equal(packRequests.length, 0);
+  assert.equal(await pluginSidebar.getByRole("switch", { name: "BA 风格外观" }).count(), 0);
+  const accent = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--primary"));
+  const originalAccent = await accent();
+  await button("安装", appearance).click();
+  const enable = appearance.getByRole("switch", { name: "启用 BA 风格" });
+  await waitForChecked(enable, false);
+  assert.equal(packRequests.length, 1);
+  assert.equal(await accent(), originalAccent);
+  await enable.click();
+  await waitForChecked(enable, true);
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--primary") === "#128afa");
+  await button("偏好").click();
+  await button("外观").click();
+  const styleSwitch = page.getByRole("switch", { name: "启用 BA 风格", exact: true });
+  await waitForChecked(styleSwitch, true);
+  await styleSwitch.click();
+  await waitForChecked(styleSwitch, false);
+  assert.equal(await accent(), originalAccent);
+  await styleSwitch.click();
+  await waitForChecked(styleSwitch, true);
+  assert.equal(await accent(), "#128afa");
+  await button("插件设置").click();
+  await waitForChecked(enable, true);
+  await button("卸载", appearance).click();
+  await button("卸载", uninstall).click();
+  await button("安装", appearance).waitFor();
+  assert.equal(await accent(), originalAccent);
+  assert.equal(await page.evaluate(() => window.localStorage.getItem("client:legacy-ui")), null);
+  assert(!(await commands()).some(({ command, payload }) =>
+    command === "install_plugin" || payload?.plugin_id === "client:legacy-ui"
+  ));
+  console.log("PASS opt-in appearance install, enable and removal stay on the client");
+
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto(url);
-  const pluginPicker = page.getByRole("combobox", { name: "已安装插件" });
+  const pluginPicker = page.getByRole("combobox", { name: "插件目录" });
   const compactSwitch = page.getByRole("switch", { name: "自动推图", exact: true });
   await compactSwitch.waitFor();
   assert((await compactSwitch.boundingBox()).x > (await pluginPicker.boundingBox()).x);
@@ -377,7 +450,7 @@ try {
   await stage.getByRole("switch", { name: "手动首领战" }).waitFor();
   assert.equal(await compactSwitch.count(), 0);
   assert(await normal.isEnabled());
-  const picker = page.getByRole("combobox", { name: "已安装插件" });
+  const picker = page.getByRole("combobox", { name: "插件目录" });
   await picker.click();
   await page.getByRole("option", { name: "反和谐" }).click();
   await artwork.getByRole("heading", { name: "反和谐", exact: true }).waitFor();

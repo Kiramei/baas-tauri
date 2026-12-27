@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
+import { LocalImagePicker } from "@/components/settings/LocalImagePicker";
+import { LegacyAppearanceEntry } from "@/components/settings/LegacyAppearanceEntry";
+import { useLegacyPack } from "@/shared/useLegacyAppearance";
+import { changeThemeColor, effectiveThemeColor } from "@/shared/LegacyAppearance";
 import { useSettingsSearchHighlight } from "@/shared/useSettingsSearchHighlight";
 import {
   SettingsToggle,
@@ -9,6 +13,7 @@ import {
 } from "@/components/settings/SettingsControls";
 import { MirrorCdkField } from "@/components/settings/MirrorCdkField";
 import { ReloadSettingsRow } from "@/components/settings/ReloadSettingsRow";
+import { LightweightSettings } from "@/components/DesktopTray";
 import { useMirrorCdkSource } from "@/shared/useMirrorCdkSource";
 import { VersionOverview } from "@/components/settings/VersionOverview";
 import { CommitHistorySettings } from "@/components/settings/CommitHistory";
@@ -84,8 +89,6 @@ const backendGitSources = [
 
 const SHA_TEST_TIMEOUT_MS = 10_000;
 const SHA_TEST_TIMEOUT_SECONDS = SHA_TEST_TIMEOUT_MS / 1000;
-const MAX_BACKGROUND_IMAGE_BYTES = 5 * 1024 * 1024;
-const BACKGROUND_IMAGE_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif";
 const THEME_COLOR_PRESETS = [
   "#1a1c1f",
   "#2563eb",
@@ -97,34 +100,9 @@ const THEME_COLOR_PRESETS = [
   "#475569",
 ];
 
-const backgroundMimeByExtension: Record<string, string> = {
-  gif: "image/gif",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-};
-
 const isPresentVersionValue = (value: unknown) => value !== "" && value !== undefined;
 const shortDesktopShaOrNull = (value: unknown) =>
   typeof value === "string" && /^[0-9a-f]{7,64}$/i.test(value) ? value.slice(0, 6) : null;
-
-const bytesToBase64 = (bytes: Uint8Array) => {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-};
-
-const mimeFromFilename = (filename: string) => {
-  const extension = filename.split(".").pop()?.toLowerCase() ?? "";
-  return backgroundMimeByExtension[extension] ?? "";
-};
-
-const isSupportedBackgroundMime = (mime: string) =>
-  ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mime);
 
 const availableSections = __WITH_TAURI__ ? SETTINGS_SECTIONS : WEBUI_SETTINGS_SECTIONS;
 
@@ -142,7 +120,6 @@ const SettingsPage: React.FC = () => {
       scrollRegion.scrollTop = 0;
     }
   }, [section.id]);
-  const backgroundFileInputRef = useRef<HTMLInputElement | null>(null);
   const trigger = useWebSocketStore((state) => state.trigger);
   const triggerStream = useWebSocketStore((state) => state.triggerStream);
   const updateConfig = useWebSocketStore((state) => state.updateStore);
@@ -150,9 +127,9 @@ const SettingsPage: React.FC = () => {
   const modify = useWebSocketStore((state) => state.modify);
   const transportMode = useWebSocketStore((state) => state.transportMode);
   const setTransportMode = useWebSocketStore((state) => state.setTransportMode);
-  const [themeColorInput, setThemeColorInput] = useState(
-    uiSettings.themeColor || DEFAULT_THEME_COLOR
-  );
+  const installed = useLegacyPack((state) => !!state.assets);
+  const selectedColor = effectiveThemeColor(uiSettings, installed);
+  const [themeColorInput, setThemeColorInput] = useState(selectedColor || DEFAULT_THEME_COLOR);
   const activeThemeColor = HEX_COLOR_RE.test(themeColorInput)
     ? themeColorInput
     : DEFAULT_THEME_COLOR;
@@ -179,92 +156,13 @@ const SettingsPage: React.FC = () => {
   const commitThemeColor = (value: string) => {
     const nextColor = value.trim();
     if (!HEX_COLOR_RE.test(nextColor)) {
-      setThemeColorInput(uiSettings.themeColor || DEFAULT_THEME_COLOR);
+      setThemeColorInput(selectedColor || DEFAULT_THEME_COLOR);
       toast.error(t("settings.ui.themeColorInvalid"));
       return;
     }
     const normalizedColor = nextColor.toLowerCase();
     setThemeColorInput(normalizedColor);
-    setUiSettings((state) => ({ ...state, themeColor: normalizedColor }));
-  };
-
-  /** Handles the handle background image bytes interaction. */
-  const handleBackgroundImageBytes = (bytes: Uint8Array, mime: string) => {
-    if (!isSupportedBackgroundMime(mime)) {
-      toast.error(t("settings.ui.backgroundImageInvalidType"));
-      return;
-    }
-    if (bytes.byteLength > MAX_BACKGROUND_IMAGE_BYTES) {
-      toast.error(t("settings.ui.backgroundImageTooLarge"));
-      return;
-    }
-
-    setUiSettings((state) => ({
-      ...state,
-      backgroundImageBase64: `data:${mime};base64,${bytesToBase64(bytes)}`,
-    }));
-  };
-
-  /** Handles the handle web background image change interaction. */
-  const handleWebBackgroundImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
-    const mime = file.type || mimeFromFilename(file.name);
-    if (!isSupportedBackgroundMime(mime)) {
-      toast.error(t("settings.ui.backgroundImageInvalidType"));
-      return;
-    }
-    if (file.size > MAX_BACKGROUND_IMAGE_BYTES) {
-      toast.error(t("settings.ui.backgroundImageTooLarge"));
-      return;
-    }
-
-    try {
-      handleBackgroundImageBytes(new Uint8Array(await file.arrayBuffer()), mime);
-    } catch (error) {
-      toast.error(t("settings.ui.backgroundImageReadFailed"), {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
-
-  /** Handles the handle select background image interaction. */
-  const handleSelectBackgroundImage = async () => {
-    if (!__WITH_TAURI__) {
-      backgroundFileInputRef.current?.click();
-      return;
-    }
-
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const { readFile } = await import("@tauri-apps/plugin-fs");
-      const file = await open({
-        title: t("settings.ui.backgroundImageChoose"),
-        multiple: false,
-        filters: [
-          {
-            name: "Image",
-            extensions: ["png", "jpg", "jpeg", "webp", "gif"],
-          },
-        ],
-      });
-
-      if (typeof file !== "string") return;
-      const mime = mimeFromFilename(file);
-      if (!isSupportedBackgroundMime(mime)) {
-        toast.error(t("settings.ui.backgroundImageInvalidType"));
-        return;
-      }
-
-      const bytes = await readFile(file);
-      handleBackgroundImageBytes(bytes, mime);
-    } catch (error) {
-      toast.error(t("settings.ui.backgroundImageReadFailed"), {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    }
+    setUiSettings((state) => changeThemeColor(state, normalizedColor, installed));
   };
 
   /** Handles the handle remove background image interaction. */
@@ -326,8 +224,8 @@ const SettingsPage: React.FC = () => {
   const shaTestTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setThemeColorInput(uiSettings.themeColor || DEFAULT_THEME_COLOR);
-  }, [uiSettings.themeColor]);
+    setThemeColorInput(selectedColor || DEFAULT_THEME_COLOR);
+  }, [selectedColor]);
 
   const dockerUpdates = __WITH_WEBUI__ && versionStore.method === "docker-git";
   const fetchVersion = async () => {
@@ -590,13 +488,6 @@ const SettingsPage: React.FC = () => {
       <div className="settings-mobile-navigation lg:hidden">
         <SettingsNavigation compact />
       </div>
-      <input
-        ref={backgroundFileInputRef}
-        type="file"
-        accept={BACKGROUND_IMAGE_ACCEPT}
-        className="hidden"
-        onChange={handleWebBackgroundImageChange}
-      />
       <div className="settings-categories">
         {availableSections.map((displayedSection) => (
           <section
@@ -662,6 +553,7 @@ const SettingsPage: React.FC = () => {
                           }
                         />
                       )}
+                      {!__WITH_ANDROID__ && <LightweightSettings />}
                       {!__WITH_ANDROID__ && (
                         <SettingsToggle
                           label={t("installer.autoEnter")}
@@ -678,6 +570,7 @@ const SettingsPage: React.FC = () => {
               )}
               {displayedSection.id === "appearance" && (
                 <div className="settings-sections">
+                  <LegacyAppearanceEntry />
                   <SettingsGroup title={t("common.theme")}>
                     <SettingsRow label={t("common.theme")} className="settings-theme-row">
                       <ThemeSelector value={theme} onChange={handleThemeChange} compact />
@@ -720,9 +613,8 @@ const SettingsPage: React.FC = () => {
                                       aria-label={color}
                                       onClick={() => commitThemeColor(color)}
                                       className={`h-7 w-7 rounded-full border-2 shadow-xs transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${
-                                        (
-                                          uiSettings.themeColor || DEFAULT_THEME_COLOR
-                                        ).toLowerCase() === color
+                                        (selectedColor || DEFAULT_THEME_COLOR).toLowerCase() ===
+                                        color
                                           ? "border-slate-900 ring-2 ring-primary-300 dark:border-white"
                                           : "border-white dark:border-slate-700"
                                       }`}
@@ -762,78 +654,75 @@ const SettingsPage: React.FC = () => {
                     </div>
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.ui.backgroundImage")}>
-                    <div className="settings-block">
-                      <div className="settings-background-controls">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div
-                              className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card text-muted-foreground"
-                              style={
-                                uiSettings.backgroundImageBase64
-                                  ? {
-                                      backgroundImage: `url(${uiSettings.backgroundImageBase64})`,
-                                      backgroundPosition: "center",
-                                      backgroundSize: "cover",
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {!uiSettings.backgroundImageBase64 && (
-                                <ImagePlus className="h-5 w-5" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="truncate text-sm font-medium text-foreground">
-                                {uiSettings.backgroundImageBase64
-                                  ? t("settings.ui.backgroundImageSelected")
-                                  : t("settings.ui.backgroundImageEmpty")}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {t("settings.ui.backgroundImageOpacity")}:{" "}
-                                {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
-                              </div>
-                            </div>
+                    <div className="settings-block settings-background-controls">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card text-muted-foreground"
+                            style={
+                              uiSettings.backgroundImageBase64
+                                ? {
+                                    backgroundImage: `url(${uiSettings.backgroundImageBase64})`,
+                                    backgroundPosition: "center",
+                                    backgroundSize: "cover",
+                                  }
+                                : undefined
+                            }
+                          >
+                            {!uiSettings.backgroundImageBase64 && <ImagePlus className="h-5 w-5" />}
                           </div>
-                          <div className="flex shrink-0 gap-2">
-                            <button
-                              type="button"
-                              onClick={handleSelectBackgroundImage}
-                              className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <ImagePlus className="h-4 w-4" />
-                              {t("settings.ui.backgroundImageChoose")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!uiSettings.backgroundImageBase64}
-                              onClick={handleRemoveBackgroundImage}
-                              className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600  transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              {t("settings.ui.backgroundImageRemove")}
-                            </button>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-medium text-foreground">
+                              {uiSettings.backgroundImageBase64
+                                ? t("settings.ui.backgroundImageSelected")
+                                : t("settings.ui.backgroundImageEmpty")}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {t("settings.ui.backgroundImageOpacity")}:{" "}
+                              {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
+                            </div>
                           </div>
                         </div>
-                        <div className="settings-opacity">
-                          <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                            <span className="font-medium text-muted-foreground">
-                              {t("settings.ui.backgroundImageOpacity")}
-                            </span>
-                            <span className="font-mono tabular-nums text-muted-foreground">
-                              {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={60}
-                            step={1}
-                            value={Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}
-                            onChange={handleBackgroundOpacityChange}
-                            className="block h-2 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-foreground"
-                          />
+                        <div className="flex shrink-0 gap-2">
+                          <LocalImagePicker
+                            label={t("settings.ui.backgroundImageChoose")}
+                            onSelect={(backgroundImageBase64) =>
+                              setUiSettings((state) => ({ ...state, backgroundImageBase64 }))
+                            }
+                            className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <ImagePlus className="h-4 w-4" />
+                          </LocalImagePicker>
+                          <button
+                            type="button"
+                            disabled={!uiSettings.backgroundImageBase64}
+                            onClick={handleRemoveBackgroundImage}
+                            className="max-sm:grow inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600  transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            {t("settings.ui.backgroundImageRemove")}
+                          </button>
                         </div>
                       </div>
+                    </div>
+                    <div className="settings-block settings-opacity">
+                      <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                        <span className="font-medium text-muted-foreground">
+                          {t("settings.ui.backgroundImageOpacity")}
+                        </span>
+                        <span className="font-mono tabular-nums text-muted-foreground">
+                          {Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        step={1}
+                        value={Math.round((uiSettings.backgroundImageOpacity ?? 0.18) * 100)}
+                        onChange={handleBackgroundOpacityChange}
+                        className="block h-2 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-foreground"
+                      />
                     </div>
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.groups.display")}>
@@ -1047,9 +936,7 @@ const SettingsPage: React.FC = () => {
                     />
                   </SettingsGroup>
                   <SettingsGroup title={t("settings.systemLogs.title")}>
-                    <div className="settings-block">
-                      <SystemLogSettings />
-                    </div>
+                    <SystemLogSettings />
                   </SettingsGroup>
                 </div>
               )}

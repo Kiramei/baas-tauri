@@ -92,7 +92,7 @@ localStorage.setItem(
 localStorage.setItem("theme", query.get("theme") || "light");
 const config = {
   general: { channel: "dev", transport: "shm", no_update: false, mirrorc_cdk: "" },
-  paths: { baas_root_path: portable ? "." : previewInstallPath },
+  paths: { baas_root_path: previewInstallPath },
 };
 const nodes = [
   ["main-repository", "Main Repository", "Fetch and verify the delivery commit", 0, 0],
@@ -219,7 +219,7 @@ mockIPC(
           config,
           portable,
           defaultInstallPath: previewInstallPath,
-          installPath: portable ? "." : previewInstallPath,
+          installPath: previewInstallPath,
           baasRootExistsNonEmpty: ["running", "failure", "completed", "runtime-error"].includes(
             mode
           ),
