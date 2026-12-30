@@ -8,7 +8,7 @@ use crate::{
 };
 #[cfg(windows)]
 #[path = "windows/window_material.rs"]
-mod window_material;
+pub(crate) mod window_material;
 use baas_shortcut::{apply_shortcut_bindings, install_global_shortcut_plugin, ShortcutRegistry};
 use baas_updater::app::UpdaterTermManager;
 use tauri::{Builder, Manager, RunEvent, Wry};
@@ -28,6 +28,34 @@ fn detach_main_window(app: &tauri::AppHandle) {
 }
 
 pub(crate) fn run(builder: Builder<Wry>) {
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let (builder, context) = {
+        let mut context = context;
+        // New windows start without an effect. Apply the configured material once
+        // in prepare_main_window, including after lightweight mode recreates it.
+        let effects = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == "main")
+            .and_then(|window| {
+                // Win10 Acrylic paints the invisible resize margins of a shadowed
+                // frameless window. Choose one frame before creation so toggling
+                // the material never changes the window's size.
+                let os = windows_version::OsVersion::current();
+                if os.major == 10
+                    && os.build < 22000
+                    && !window.decorations
+                    && !windows_version::is_server()
+                {
+                    window.shadow = false;
+                }
+                window.window_effects.take()
+            });
+        (builder.manage(window_material::Acrylic(effects)), context)
+    };
     let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             system_log(
@@ -63,7 +91,7 @@ pub(crate) fn run(builder: Builder<Wry>) {
             Ok(())
         })
         .on_window_event(behavior::handle_main_window_event)
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(|app, event| match event {

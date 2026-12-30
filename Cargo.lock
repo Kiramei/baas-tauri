@@ -352,6 +352,7 @@ dependencies = [
  "uuid",
  "windows 0.62.2",
  "windows-registry",
+ "windows-version",
 ]
 
 [[package]]

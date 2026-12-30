@@ -1,6 +1,7 @@
 import type { TranslationKey } from "@/types/i18n";
 import { APPLICATION_SHORTCUTS } from "@/shared/ApplicationShortcuts";
 import { i18nKey } from "@/shared/I18nKeys";
+import { supportsWindowAcrylic } from "@/platform/windows/acrylic";
 
 export const SETTINGS_SECTIONS = [
   {
@@ -24,6 +25,7 @@ export const SETTINGS_SECTIONS = [
       "plugins.legacy.title",
       "plugins.legacy.description",
       "common.theme",
+      ...(supportsWindowAcrylic ? (["settings.ui.windowAcrylic"] as const) : []),
       "settings.ui.themeColor",
       "settings.ui.backgroundImage",
       "ui.zoom",

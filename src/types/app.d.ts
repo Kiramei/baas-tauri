@@ -39,6 +39,7 @@ export interface UISettings {
   enableBAComet: boolean;
   enableBACursors: boolean;
   lowPerformanceMode: boolean;
+  windowAcrylic: boolean;
   enableSystemNotifications: boolean;
   minimizeToTray?: boolean;
   /** Minutes hidden in the tray before releasing the WebView. Omitted means manual only. */

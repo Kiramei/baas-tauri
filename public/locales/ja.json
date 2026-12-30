@@ -116,7 +116,8 @@
       "lowPerformanceMode": "アニメーションや視覚効果を減らし、画面描画の負荷を抑えます。",
       "minimizeToTray": "ウィンドウを最小化するか閉じたときにシステムトレイに隠し、アプリをバックグラウンドで実行し続けます。",
       "safeStream": "WebSocket 経由のリモートプレビューを暗号化します。",
-      "systemNotifications": "タスクの状態変更やサービスの切断時にシステム通知を表示します。"
+      "systemNotifications": "タスクの状態変更やサービスの切断時にシステム通知を表示します。",
+      "windowAcrylic": "ウィンドウの背景をぼかします。移動やサイズ変更が重い場合はオフにしてください。"
     },
     "feature": "機能",
     "general": "共通",
@@ -221,7 +222,9 @@
       "storageFailed": "このブラウザーに設定を保存できません。サイトの保存領域を空けるか、より小さい背景画像を選んでください。",
       "themeColor": "テーマカラー",
       "themeColorInvalid": "#RRGGBB 形式でテーマカラーを入力してください。",
-      "themeColorReset": "テーマカラーをリセット"
+      "themeColorReset": "テーマカラーをリセット",
+      "windowAcrylic": "ウィンドウのすりガラス効果",
+      "windowAcrylicFailed": "すりガラス効果を変更できませんでした。元の設定を維持します。"
     },
     "updateSuccess": "設定の更新に成功しました"
   },

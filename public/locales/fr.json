@@ -116,7 +116,8 @@
       "lowPerformanceMode": "Réduire les animations et les effets visuels pour alléger l’interface.",
       "minimizeToTray": "Masquer la fenêtre dans la zone de notification lors de sa réduction ou de sa fermeture et laisser l’application s’exécuter en arrière-plan.",
       "safeStream": "Chiffrer les données d’aperçu à distance transmises par WebSocket.",
-      "systemNotifications": "Afficher des notifications système lors des changements d’état des tâches ou des déconnexions du service."
+      "systemNotifications": "Afficher des notifications système lors des changements d’état des tâches ou des déconnexions du service.",
+      "windowAcrylic": "Floute l’arrière-plan de la fenêtre. Désactivez cette option si le déplacement ou le redimensionnement est lent."
     },
     "feature": "Fonctions",
     "general": "Général",
@@ -221,7 +222,9 @@
       "storageFailed": "Impossible d’enregistrer les préférences dans ce navigateur. Libérez de l’espace pour ce site ou choisissez une image de fond plus petite.",
       "themeColor": "Couleur du theme",
       "themeColorInvalid": "Saisissez une couleur de theme au format #RRGGBB.",
-      "themeColorReset": "Reinitialiser la couleur du theme"
+      "themeColorReset": "Reinitialiser la couleur du theme",
+      "windowAcrylic": "Effet de verre dépoli",
+      "windowAcrylicFailed": "Impossible de modifier l’effet de verre dépoli. Le réglage précédent est conservé."
     },
     "updateSuccess": "Paramètres mis à jour avec succès"
   },

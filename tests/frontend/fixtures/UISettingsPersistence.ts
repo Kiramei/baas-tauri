@@ -16,6 +16,12 @@ Object.defineProperty(globalThis, "localStorage", {
   },
 });
 const { createUISettingsStore } = await import("../../../src/context/UISettingsProvider");
+for (const windowAcrylic of [undefined, null, 0, 1, "", "false", [], {}, true, false]) {
+  const saved = JSON.stringify({ windowAcrylic, zoomScale: 100, themeColor: "#112233" });
+  values.set("uiSettings", saved);
+  assert.equal(createUISettingsStore().getSnapshot().windowAcrylic, windowAcrylic !== false);
+  assert.equal(values.get("uiSettings"), saved);
+}
 for (const zoomScale of [0, null, -10]) {
   values.set("uiSettings", JSON.stringify({ zoomScale, theme: "dark" }));
   const repaired = createUISettingsStore();
@@ -24,6 +30,9 @@ for (const zoomScale of [0, null, -10]) {
   assert.equal(repaired.getSnapshot().theme, "dark");
 }
 const store = createUISettingsStore();
+assert.equal(store.getSnapshot().windowAcrylic, true);
+store.set((settings) => ({ ...settings, windowAcrylic: false }));
+assert.equal(createUISettingsStore().getSnapshot().windowAcrylic, false);
 store.set((settings) => ({ ...settings, zoomScale: 125 }));
 store.set((settings) => ({ ...settings, zoomScale: Number("") }));
 assert.equal(store.getSnapshot().zoomScale, 125);

@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/windows-schema.json",
+  "identifier": "windows-acrylic",
+  "description": "Allow only the main Windows webview to toggle the configured acrylic effect.",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "permissions": ["allow-window-acrylic"]
+}

@@ -116,7 +116,8 @@
       "lowPerformanceMode": "减少动画和视觉效果，降低界面开销。",
       "minimizeToTray": "最小化或关闭窗口时隐藏到系统托盘，应用继续在后台运行。",
       "safeStream": "加密 WebSocket 远程预览数据传输。",
-      "systemNotifications": "在任务状态变化或服务断开时显示系统通知。"
+      "systemNotifications": "在任务状态变化或服务断开时显示系统通知。",
+      "windowAcrylic": "让窗口背景呈现磨砂玻璃效果。如果拖动或调整窗口大小时卡顿，请关闭此选项。"
     },
     "feature": "功能",
     "general": "通用",
@@ -221,7 +222,9 @@
       "storageFailed": "无法在此浏览器保存偏好设置，请清理站点存储或选择更小的背景图片。",
       "themeColor": "主题色",
       "themeColorInvalid": "请输入 #RRGGBB 格式的主题色。",
-      "themeColorReset": "重置主题色"
+      "themeColorReset": "重置主题色",
+      "windowAcrylic": "窗口毛玻璃效果",
+      "windowAcrylicFailed": "无法切换窗口毛玻璃效果，已保留原设置。"
     },
     "updateSuccess": "设置更新成功"
   },
