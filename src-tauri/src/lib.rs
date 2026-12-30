@@ -95,6 +95,8 @@ pub fn run() {
         .plugin(baas_notifier::init_plugin())
         .invoke_handler(tauri::generate_handler![
             baas_notify,
+            #[cfg(windows)]
+            platform::window_material::set_window_acrylic,
             native_window_controls_state,
             native_window_controls_set_blocked,
             splash_off,

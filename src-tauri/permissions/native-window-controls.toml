@@ -7,3 +7,8 @@ commands.allow = [
   "enter_lightweight_mode",
   "lightweight_resume",
 ]
+
+[[permission]]
+identifier = "allow-window-acrylic"
+description = "Toggle the main window's configured acrylic material."
+commands.allow = ["set_window_acrylic"]

@@ -2022,6 +2022,17 @@ fn read_client_storage(app: &AppHandle, portable: bool) -> Result<Option<serde_j
     Ok(serde_json::from_str(&content).ok())
 }
 
+/// Do not register a writable store just to choose the native window material.
+#[cfg(windows)]
+pub(crate) fn saved_window_acrylic(app: &AppHandle) -> Result<bool, String> {
+    let storage = read_client_storage(app, is_portable_install(app))?;
+    Ok(storage
+        .as_ref()
+        .and_then(|value| value.pointer("/uiSettings/windowAcrylic"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true))
+}
+
 /// Handles the default install path workflow.
 fn default_install_path(app: &AppHandle) -> Result<PathBuf, String> {
     let path = if cfg!(target_os = "windows") {

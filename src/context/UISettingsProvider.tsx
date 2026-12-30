@@ -39,6 +39,7 @@ const DEFAULT_UI_SETTINGS: UISettings = {
   enableBAComet: false,
   enableBACursors: true,
   lowPerformanceMode: false,
+  windowAcrylic: true,
   enableSystemNotifications: true,
   minimizeToTray: false,
   idleAutoUpdate: true,
@@ -65,6 +66,10 @@ const loadInitialSettings = (): UISettings => {
   let settings: UISettings = {
     ...DEFAULT_UI_SETTINGS,
     ...(stored ?? {}),
+    windowAcrylic:
+      typeof stored?.windowAcrylic === "boolean"
+        ? stored.windowAcrylic
+        : DEFAULT_UI_SETTINGS.windowAcrylic,
     legacyAppearance: stored?.legacyAppearance
       ? readLegacyAppearance(stored.legacyAppearance)
       : undefined,

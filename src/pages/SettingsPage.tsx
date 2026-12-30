@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAppTranslation } from "@/shared/useAppTranslation";
+import { supportsWindowAcrylic } from "@/platform/windows/acrylic";
 import { LocalImagePicker } from "@/components/settings/LocalImagePicker";
 import { LegacyAppearanceEntry } from "@/components/settings/LegacyAppearanceEntry";
 import { useLegacyPack } from "@/shared/useLegacyAppearance";
@@ -111,6 +112,21 @@ const SettingsPage: React.FC = () => {
   const { t, language } = useAppTranslation();
   const { theme, setTheme } = useTheme();
   const { uiSettings, setUiSettings } = useUISettings();
+  const acrylicPending = useRef(false);
+  const changeWindowAcrylic = async (enabled: boolean) => {
+    if (acrylicPending.current) return;
+    acrylicPending.current = true;
+    try {
+      const { invoke } = await import("@/shared/TauriInvoke");
+      await invoke("set_window_acrylic", { enabled });
+      setUiSettings((state) => ({ ...state, windowAcrylic: enabled }));
+    } catch (error) {
+      console.warn("[window] acrylic update failed", error);
+      toast.error(t("settings.ui.windowAcrylicFailed"));
+    } finally {
+      acrylicPending.current = false;
+    }
+  };
   const section = resolveSettingsSection(uiSettings.settingsSection, availableSections);
   const pageRef = useRef<HTMLDivElement>(null);
   useSettingsSearchHighlight(pageRef, section.id, language);
@@ -575,6 +591,14 @@ const SettingsPage: React.FC = () => {
                     <SettingsRow label={t("common.theme")} className="settings-theme-row">
                       <ThemeSelector value={theme} onChange={handleThemeChange} compact />
                     </SettingsRow>
+                    {supportsWindowAcrylic && (
+                      <SettingsToggle
+                        label={t("settings.ui.windowAcrylic")}
+                        description={t("settings.descriptions.windowAcrylic")}
+                        checked={uiSettings.windowAcrylic}
+                        onChange={changeWindowAcrylic}
+                      />
+                    )}
                     <div className="settings-block">
                       <label className="settings-block-label">
                         <Palette className="h-4 w-4 text-muted-foreground" />

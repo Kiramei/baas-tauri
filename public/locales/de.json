@@ -116,7 +116,8 @@
       "lowPerformanceMode": "Animationen und visuelle Effekte reduzieren, um die Oberfläche zu entlasten.",
       "minimizeToTray": "Das Fenster beim Minimieren oder Schließen im Infobereich ausblenden und die App im Hintergrund weiter ausführen.",
       "safeStream": "Über WebSocket gesendete Daten der Fernvorschau verschlüsseln.",
-      "systemNotifications": "Systembenachrichtigungen bei geändertem Aufgabenstatus oder unterbrochener Dienstverbindung anzeigen."
+      "systemNotifications": "Systembenachrichtigungen bei geändertem Aufgabenstatus oder unterbrochener Dienstverbindung anzeigen.",
+      "windowAcrylic": "Zeigt den Fensterhintergrund unscharf an. Bei Verzögerungen beim Verschieben oder Skalieren des Fensters deaktivieren."
     },
     "feature": "Funktionen",
     "general": "Allgemein",
@@ -221,7 +222,9 @@
       "storageFailed": "Einstellungen konnten in diesem Browser nicht gespeichert werden. Geben Sie Website-Speicher frei oder wählen Sie ein kleineres Hintergrundbild.",
       "themeColor": "Designfarbe",
       "themeColorInvalid": "Geben Sie eine Designfarbe im Format #RRGGBB ein.",
-      "themeColorReset": "Designfarbe zuruecksetzen"
+      "themeColorReset": "Designfarbe zuruecksetzen",
+      "windowAcrylic": "Milchglaseffekt",
+      "windowAcrylicFailed": "Der Milchglaseffekt konnte nicht geändert werden. Die bisherige Einstellung bleibt erhalten."
     },
     "updateSuccess": "Einstellungen erfolgreich aktualisiert"
   },

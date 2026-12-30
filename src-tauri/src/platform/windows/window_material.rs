@@ -3,7 +3,7 @@
 
 use crate::system_logs::system_log;
 use std::mem::size_of;
-use tauri::{AppHandle, Manager};
+use tauri::{utils::config::WindowEffectsConfig, AppHandle, Manager, WebviewWindow};
 use windows::Win32::{
     Foundation::HWND,
     Graphics::Dwm::{
@@ -12,6 +12,24 @@ use windows::Win32::{
     },
 };
 
+pub(crate) struct Acrylic(pub Option<WindowEffectsConfig>);
+
+#[tauri::command]
+pub(crate) fn set_window_acrylic(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    let effects = if enabled {
+        let config = window.state::<Acrylic>();
+        Some(
+            config
+                .0
+                .clone()
+                .ok_or("Missing Windows acrylic configuration")?,
+        )
+    } else {
+        None
+    };
+    window.set_effects(effects).map_err(|error| error.to_string())
+}
+
 /// Request compositor rounding and record the actual native material settings.
 /// Older Windows versions may reject these preferences; startup still succeeds.
 pub fn initialize(app: &AppHandle) {
@@ -19,6 +37,15 @@ pub fn initialize(app: &AppHandle) {
         system_log("WARNING", "window_material", "Main window is unavailable");
         return;
     };
+    let enabled = crate::commands::saved_window_acrylic(app).unwrap_or_else(|error| {
+        system_log("WARNING", "window_material", error);
+        true
+    });
+    if enabled {
+        if let Err(error) = set_window_acrylic(window.clone(), true) {
+            system_log("WARNING", "window_material", error);
+        }
+    }
     let hwnd = match window.hwnd() {
         Ok(hwnd) => HWND(hwnd.0),
         Err(error) => {

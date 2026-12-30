@@ -2,6 +2,8 @@ import { IconTooltip } from "@/components/ui/Tooltip";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useUISetting } from "@/context/UISettingsProvider";
+import { supportsWindowAcrylic } from "@/platform/windows/acrylic";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -19,6 +21,7 @@ const linuxDesktop = typeof navigator !== "undefined" && navigator.platform.star
 export default function WindowTitlebar() {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const windowAcrylic = useUISetting((settings) => settings.windowAcrylic);
   const {
     expanded,
     available,
@@ -103,7 +106,6 @@ export default function WindowTitlebar() {
     rootStyle.setProperty(property, `${titlebarHeight}px`);
     const previousPlatform = root.dataset.windowPlatform;
     const previousMaterial = root.dataset.windowMaterial;
-    const windowsDesktop = navigator.userAgent.includes("Windows");
     root.dataset.windowPlatform = webUI
       ? "webui"
       : linuxDesktop
@@ -112,7 +114,8 @@ export default function WindowTitlebar() {
           ? "macos"
           : "windows";
     if (webUI || linuxDesktop) root.dataset.windowMaterial = "solid";
-    else if (windowsDesktop) root.dataset.windowMaterial = "acrylic";
+    else if (supportsWindowAcrylic)
+      root.dataset.windowMaterial = windowAcrylic ? "acrylic" : "solid";
     return () => {
       if (previousValue) rootStyle.setProperty(property, previousValue, previousPriority);
       else rootStyle.removeProperty(property);
@@ -121,7 +124,7 @@ export default function WindowTitlebar() {
       if (previousMaterial) root.dataset.windowMaterial = previousMaterial;
       else delete root.dataset.windowMaterial;
     };
-  }, [customFrame, titlebarHeight, webUI]);
+  }, [customFrame, titlebarHeight, webUI, windowAcrylic]);
 
   useEffect(() => {
     if (!__WITH_TAURI__ || __WITH_ANDROID__ || !customFrame) return;
