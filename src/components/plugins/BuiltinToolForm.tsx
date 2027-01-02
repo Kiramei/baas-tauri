@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import PluginSchemaForm from "./PluginSchemaForm";
+import PluginSchemaForm, { type PluginCustomField } from "./PluginSchemaForm";
 import HomeLayoutEditor from "./HomeLayoutEditor";
 import { InventoryToolForm } from "./InventoryTool";
 import { isBuiltinTool } from "@/shared/PluginTools";
@@ -17,6 +17,7 @@ export default function BuiltinToolForm({
   value: JsonValue;
   onChange: (value: JsonValue) => void;
   onInvalid: (path: string, invalid: boolean) => void;
+  customFields?: Record<string, PluginCustomField>;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();

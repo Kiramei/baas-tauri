@@ -108,7 +108,7 @@ const TaskRow = React.memo(function TaskRow({
 });
 
 /** Renders the scheduler page component. */
-const SchedulerPage: React.FC<ProfileProps> = ({ profileId }) => {
+const SchedulerPage: React.FC<ProfileProps> = ({ profileId, setActivePage }) => {
   const { t } = useTranslation();
   const { profiles, activeProfile } = useApp();
 
@@ -385,6 +385,8 @@ const SchedulerPage: React.FC<ProfileProps> = ({ profileId }) => {
           task={modalTask}
           onClose={() => setModalTask(null)}
           onSave={handleUpdateTask}
+          profileId={pid}
+          setActivePage={setActivePage}
           allTasks={eventConfigs
             .filter((e) => e.func_name != modalTask.func_name)
             .map((e) => e.func_name)}
