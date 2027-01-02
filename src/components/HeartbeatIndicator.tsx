@@ -9,6 +9,8 @@ import {
 } from "@/shared/useBackendConnectionStatus";
 import { cn } from "@/shared/cn";
 
+const isPageHidden = () => document.hidden || document.visibilityState === "hidden";
+
 /** One persistent logo badge also owns heartbeat recovery, including on small screens. */
 export default function HeartbeatIndicator({ className, ...props }: ComponentProps<"span">) {
   const { t } = useTranslation();
@@ -20,7 +22,7 @@ export default function HeartbeatIndicator({ className, ...props }: ComponentPro
     let previousMode: string | undefined;
     let previousAuth: string | undefined;
     let previousHeartbeat: number | undefined;
-    const updateWatchdog = () => {
+    const syncWatchdog = (now: number) => {
       const state = useWebSocketStore.getState();
       if (
         state.transportMode !== previousMode ||
@@ -32,25 +34,35 @@ export default function HeartbeatIndicator({ className, ...props }: ComponentPro
         previousAuth = state._auth_phase;
         previousHeartbeat = state._heartbeat_time;
       }
-      watchdog.current.update(
-        state.transportMode,
-        state._auth_phase,
-        state._heartbeat_time,
-        Date.now()
-      );
+      watchdog.current.update(state.transportMode, state._auth_phase, state._heartbeat_time, now);
     };
-    updateWatchdog();
-    const unsubscribe = useWebSocketStore.subscribe(updateWatchdog);
-    const checkInterval = setInterval(async () => {
-      updateWatchdog();
-      if (watchdog.current.shouldRecover(Date.now())) {
+    const handleStoreChange = () => {
+      syncWatchdog(Date.now());
+    };
+    const handleVisibilityChange = () => {
+      watchdog.current.setHidden(isPageHidden(), Date.now());
+    };
+
+    const initialNow = Date.now();
+    syncWatchdog(initialNow);
+    watchdog.current.setHidden(isPageHidden(), initialNow);
+
+    const unsubscribe = useWebSocketStore.subscribe(handleStoreChange);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const checkInterval = setInterval(() => {
+      const now = Date.now();
+      syncWatchdog(now);
+      if (watchdog.current.poll(now, isPageHidden())) {
         markBackendHeartbeatTimeout(useWebSocketStore.getState()._heartbeat_time);
-        await recoverTransport();
+        void recoverTransport().catch((error) => {
+          console.error("[heartbeat] transport recovery failed", error);
+        });
       }
     }, 1000);
     return () => {
       clearInterval(checkInterval);
       unsubscribe();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [recoverTransport]);
 
